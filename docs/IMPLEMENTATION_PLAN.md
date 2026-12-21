@@ -1,0 +1,355 @@
+# EVA — Implementation Plan
+
+| | |
+|---|---|
+| Status | **Draft for owner review.** No code written. Implementation starts only after the owner approves this plan, and only for the milestone the owner names. |
+| Date | 2026-12-21 |
+| Inputs | `Eva-Standalone-Plan.md` v1.1, `ARCHITECTURE.md`, `SECURITY.md`, a read-only inventory of this PC's runtimes and hardware |
+
+---
+
+## 1. Working rules
+
+1. **One milestone at a time.** Build only the milestone the owner names; stop at its exit evidence and wait for permission (spec §9).
+2. **Test first.** Each behaviour gets a failing test, then the code. Spec-required tests are listed per milestone and traced in §2.
+3. **Honest reporting.** `TEST_REPORT.md` records the exact commands and real output. Untested features are labelled untested. Fixture adapters are labelled in the UI and in the docs. No fake completion states.
+4. **Synthetic data only.** All fixtures are invented. No access to company projects, personal documents, microphone, camera, screen, contacts or paid accounts without explicit owner permission for that specific step.
+5. **Docs kept current.** Every working session updates `PROGRESS.md`, `TEST_REPORT.md` and `CHANGELOG.md`; architecture or security changes update `ARCHITECTURE.md` / `SECURITY.md` in the same change.
+6. **Never automatic:** publishing, sending, buying, deploying, pushing, renting numbers, installing software outside the project's virtual environment.
+
+---
+
+## 2. Requirements traceability
+
+Every requirement in the spec has an id, a milestone and a verification method. Nothing is dropped silently; anything deferred says where it went.
+
+Legend: **T** automated test, **M** manual check (Windows checklist or real device), **R** review/inspection, **B** benchmark report.
+
+### 2.1 Product rules and permission model
+
+| Id | Requirement (spec section) | Milestone | Verify |
+|---|---|---|---|
+| R01 | One owner per installation; independent of Kris and Soteria (§1) | All | R |
+| R02 | Windows first, Java Android second (§1) | Roadmap | R |
+| R03 | Direct questions answered in an authenticated conversation; any new access or outside change needs a scoped owner decision; no standing permission (§1) | E0 | T |
+| R04 | Clap, wake phrase, voice, caller ID and model output grant zero permissions (§1) | E0 policy, E1, E6 | T |
+| R05 | Typed proposal; separate policy service resolves owner, resource, destination, action, cost, scope (§4) | E0 | T |
+| R06 | Fixed preview generated from exact fields (§4) | E0 | T |
+| R07 | Short expiry, single-use request id (§4) | E0 | T |
+| R08 | Device-bound, user-verified approval (§4) | E1 desktop, E3 phone | T + M |
+| R09 | Approval bound to action version and content digest; any change invalidates (§4) | E0 | T |
+| R10 | Recheck state and permissions at execution (§4) | E0 | T |
+| R11 | Atomic consume; deduplicate retries; unknown results reconciled (§4) | E0 | T |
+| R12 | Reject on timeout, denied permission, failed verification, missing audit capability or ambiguity (§4) | E0 | T |
+| R13 | A chat message saying "approved" never authorises (§4) | E0 | T |
+| R14 | No hidden tool calls; local activity without raw audio, transcripts, tokens, content or full sensitive filenames (§4) | E0 | T |
+| R15 | Single control disables all remote requests and revokes pending approvals (§4) | E0 (pending approvals), E3/E5 (remote) | T |
+| R16 | Execution states and terminal states (§7) | E0 | T |
+| R17 | Shared versioned schemas Python/Java; proposal fields; owner derived from authentication (§7) | E0 schemas, E3 Java | T |
+| R18 | Windows usable without the public gateway (§7) | All | T (E0 no network) |
+
+### 2.2 First use, interface and activation
+
+| Id | Requirement | Milestone | Verify |
+|---|---|---|---|
+| R19 | Fresh install: manual mode; startup, microphone, folders, cloud, remote all off (§1) | E0 | T (defaults) + M |
+| R20 | Windows Hello or passkey with user verification; recovery; local emergency stop; no support override (§1) | E0 emergency stop; E1 Hello; E1/E7 recovery | T + M |
+| R21 | Choose language, voice, local model, accessibility; test speech; enable each listening option separately (§1) | E1–E2 | M |
+| R22 | Install signed APK from desktop panel; QR pairing, code comparison, authentication on both; device list and revocation (§1) | E3 | M (real phone) |
+| R23 | Eva Share folder, document types, background availability authorised separately; grant is a boundary, each search and transfer approved (§1) | E5 | T + M |
+| R24 | Guided demo: reject first, verify nothing changed, approve, check receipt (§1) | E0 reminder demo; E5 document demo | M |
+| R25 | Tray and compact overlay: text input, keyboard shortcut, stop, lock (§2) | E0 | M |
+| R26 | Push-to-talk and microphone state in overlay (§2) | E1 | M |
+| R27 | Home: today's reminders, quick actions, connection status; chat history if enabled (§2) | E0; history E2 | M |
+| R28 | Screen and code screen (§2) | E2 | M |
+| R29 | Permission inbox: device, action, exact target, data, cost, expiry, approve once, deny (§2) | E0 desktop; E3 phone | T + M |
+| R30 | Privacy screen: devices, voice, microphone, folders, cloud routing, delete history, remote kill switch (§2) | E0 shows real states; controls arrive with their features | M |
+| R31 | Activity: timestamp, device, decision, sanitised outcome, receipt, error (§2) | E0 | T + M |
+| R32 | Get Android app panel; "Android release unavailable" until a verified release (§2, §8) | E0 panel; E3 release | M |
+| R33 | Keyboard navigation, large targets, text alternatives, visible state labels (§2) | E0 | M + T (accessible names) |
+| R34 | Lock-screen alerts say only "Review a request in Eva." (§2) | E0 none shown; E3 notifications | M |
+| R35 | Approval screen native and outside model-generated chat (§2) | E0 | T + M |
+| R36 | Manual activation always available (§3) | E0 | M |
+| R37 | Local wake phrase with short listening window (§3) | E1 | T + M + B |
+| R38 | Double-clap default; configurable after calibration (§3) | E1 | T + M + B |
+| R39 | Optional launch at sign-in, starts locked, restores only enabled listening (§3) | E1 | M |
+| R40 | Never claim wake from shutdown; on Windows lock stop private output and capture; never unlock remotely (§3) | E1, E5 | M |
+| R41 | Rolling in-memory buffer, discard idle audio, indicator, tone, timeout; mute stops all capture (§3) | E1 | T + M |
+| R42 | Optional voice enrolment, protected local template, delete and re-enrol (§3) | E1 | T + M |
+| R43 | Speaker similarity is a filter, never a credential; uncertain → manual verification (§3) | E1 | T |
+| R44 | Show transcript; flag uncertain names, numbers, dates, filenames, amounts; clarify instead of guessing; no self-hearing (§3) | E1–E2 | T + M |
+| R45 | Stop cancels pending work immediately; report whether an external step already completed (§3) | E0 (local), E4+ (external) | T |
+| R46 | Recognition test plan: rooms, distances, English, Tamil, mixed, false accepts and rejects, wake-ups per hour, held-out set (§3) | E1 | B |
+
+### 2.3 Capabilities
+
+| Id | Requirement | Milestone | Verify |
+|---|---|---|---|
+| R47 | Deterministic offline help and clearly labelled sample translations (§9) | E0 | T |
+| R48 | Real one-time reminders: persistent, preview, approve once, deny; in-app display; missed on restart; injectable clock (§9) | E0 | T + M |
+| R49 | Chat and translation: spoken and typed, interruptible, text-only privacy mode, English and Tamil, then Malay; live two-language view; preserve names and numbers; show uncertainty (§5) | E2 (Malay after Tamil) | T + M + B |
+| R50 | Ask before reading private text aloud or sharing a translation (§5) | E2 | T |
+| R51 | Memory off until enabled; inspect, correct, erase (§5, §6A) | P1 | T + M |
+| R52 | Screen explanation: one frame, preview, crop, masking, local OCR, approval before hosted excerpt, injected instructions treated as data (§5) | E2 | T + M |
+| R53 | Code edits: approved scope, base revision check, smallest change, recoverable edit, isolated tests or "untested"; never push, deploy, install or run model shell commands (§5) | E2 | T + M |
+| R54 | Contacts via system picker; duplicates prompt choice; WhatsApp compose and dialer flows; no automation or scraping; "Opened composer" (§5) | E4 | M (real phone) |
+| R55 | App launch, media, volume, timers, notes, tasks, calendar, weather, briefing, email drafts via narrow adapters; settings page fallback (§5) | E4 | T + M |
+| R56 | Recurring reminders with recurrence, zone and end condition; changes need fresh approval (§4) | E4 | T |
+| R57 | Ticket booking rules: one provider, disclosure preview, recheck before purchase, official checkout, no credentials in Eva, no blind retry (§5) | E6 sandbox | T + M |
+| R58 | Stage A private app call over outbound connection; PC not exposed (§6) | E5 | T + M |
+| R59 | Stage B telephone: owner approval before renting; verified webhooks; no recording; disclosure (§6) | E6 | T + M |
+| R60 | Away flow steps 1–7 (§6) | E5–E6 | M (acceptance) |
+| R61 | Hard boundaries: no remote screen or shell, no arbitrary paths, no forwarding, no phone recovery, no remote enrolment; safe path resolution; PDF and text only; size cap; refuse if phone offline; new request after sleep; revoke lost peer (§6) | E5 | T + M |
+| R62 | Modes; switching only reduces authority (§6A) | Private/Lockdown E1, Guest E2, layouts P2 | T |
+| R63 | P1–P4 modules opt-in, inherit §4, unavailable ones labelled (§6A) | P1–P4 | T + M |
+| R64 | Dry run for multi-step actions, irreversible labels, undo, partial-failure report (§6A) | P2 | T |
+| R65 | §6A acceptance examples (revoke memory, cancel routine, reject recording, generic lock-screen notification, Guest isolation) | P1–P3 | T + M |
+
+### 2.4 Company, platform and delivery
+
+| Id | Requirement | Milestone | Verify |
+|---|---|---|---|
+| R66 | Company data excluded; no company mode in E0; policy test denies company context, personal sync of work data and cloud fallback (§6B, §9) | E0 | T |
+| R67 | Company pilot is a separate restricted build with §6B evidence (§6B, §8) | Not scheduled; needs employer approval | — |
+| R68 | Python + PySide6 tray and overlay; signed Windows installer (§7) | E0 app; E7 installer | M |
+| R69 | Hardware assumption; benchmark speech, OCR and model separately; load on demand; never auto-switch to paid cloud; spending disabled (§7) | E1–E2 | B |
+| R70 | APK download requirements: HTTPS URL, QR, signing identity, checksum, no debug APK as release, upgrade test, key recovery plan, regional rules (§8) | E3 | M |
+| R71 | Pilot release gate evidence list (§8) | E7 | M |
+| R72 | Pinned dependencies; PowerShell setup documented (§9) | E0 | R |
+| R73 | README.md, docs/STATUS.md, manual Windows test checklist (§9) | E0 | R |
+
+### 2.5 Owner's additional instructions
+
+| Id | Requirement | Where |
+|---|---|---|
+| U1 | Maintain ARCHITECTURE, IMPLEMENTATION_PLAN, SECURITY, PROGRESS, TEST_REPORT, CHANGELOG | Rule 5 above |
+| U2 | Synthetic data | Rule 4; `tests/fixtures/` only |
+| U3 | No access to company projects, personal documents, microphone, camera or screen without permission | Rule 4; each such step is listed under "Owner actions" in §7 |
+| U4 | No fake functionality; no claims for untested features | Rule 3 |
+| U5 | Clean architecture, modularity, separation of concerns, secure coding | `ARCHITECTURE.md` §5; import-scan test |
+
+---
+
+## 3. Missing requirements and proposed resolutions
+
+| # | Gap in the spec | Proposed resolution | Decide by |
+|---|---|---|---|
+| G1 | Recovery is required but not specified | Recovery code shown once at setup wraps a DEK copy; no support override; losing both Hello and the code loses the data | E1 (owner confirms) |
+| G2 | Backup and restore ("restore settings safely", E7) not designed | Encrypted export of settings and reminders, protected by the recovery code; keys never exported in plaintext | E7 |
+| G3 | Update mechanism undefined for personal builds | Manual, signature-verified updates; no silent auto-update | E7 |
+| G4 | Time zone and DST behaviour for reminders | Keep the original zone; ask on nonexistent or ambiguous local times; re-anchoring needs fresh approval | E0 (my call) |
+| G5 | UI language (Tamil interface strings) not specified | English UI first with all strings ready for translation; Tamil UI as a later option | Owner, any time |
+| G6 | Activity retention period | 90 days default, adjustable, delete control | E0 (my call) |
+| G7 | Single-instance behaviour | Lock file; second launch points to the tray | E0 (my call) |
+| G8 | Clock changes (manual change, sleep) | Monotonic + persisted deadlines for approvals; late reminders labelled | E0 (my call) |
+| G9 | Windows toast notifications | In-app only in E0; toasts later, with generic text on the lock screen | E1+ |
+| G10 | Android independent chat and translation need a model on the phone or a cloud route | Decide at E3: on-device small model (device-dependent) or approved hosted route per request | E3 |
+| G11 | Relay hosting (provider, domain, TLS certificate, cost) | Owner selects; Eva never rents or buys anything itself | E5 |
+| G12 | Code-signing certificate for the Windows installer (cost) | Owner selects; options documented at E7 | E7 |
+| G13 | Distribution scope: personal only, or shared/sold | Determines acceptable model and library licences, privacy notice and signing needs | Owner, before E1 |
+| G14 | Owner's country/region | Affects telephony providers, number rules and Android verification enforcement | Owner, before E3 |
+| G15 | Accessibility target | WCAG 2.2 AA-equivalent contrast, keyboard and labelling for the desktop app | E0 (my call) |
+| G16 | Performance budgets | Targets in `ARCHITECTURE.md` §13; measured and reported | E0 (my call) |
+
+## 4. Technical limitations and risks found
+
+| # | Finding | Impact | Response |
+|---|---|---|---|
+| L1 | Only Python 3.11.0 is installed; spec asks for 3.12; 3.12 Windows installers no longer receive security fixes | Need a new interpreter | Install Python 3.14 per-user (owner approval; `ARCHITECTURE.md` D1) |
+| L2 | Windows 11 **Home**, **Insider Preview** build 28120 | No Windows Sandbox, Group Policy or AppLocker; preview APIs may differ from release Windows | Label all results with the build; E2 isolated test runner via WSL2/container or "untested"; E7 sign-off on a stable release |
+| L3 | GPU RTX 2050, 4 GB VRAM; 11.7 GB RAM | Local models limited to roughly 3–4 B parameters at 4-bit; one heavy model at a time | Benchmark in E1/E2; report honestly; no automatic cloud fallback |
+| L4 | Small local models are weak in Tamil and Tamil-English mixed speech and text | Quality may disappoint | Measure with a held-out synthetic set; show uncertainty; owner decides on any hosted route |
+| L5 | No Android SDK or Android Studio; JDK 21 present but not on PATH | E3 needs installs and a real phone | Owner approves installs at E3 |
+| L6 | Google developer verification applies to sideloaded apps on certified devices (regional enforcement from 30 Sep 2026; global from 2027) | APK distribution needs registration | Use the Android Developer Console; a free limited-distribution account covers up to 20 devices |
+| L7 | WhatsApp has no official API for personal accounts | Only share/compose intents and deep links | Matches spec: Eva opens the composer, the owner sends |
+| L8 | Booking providers need commercial agreements | Real bookings may be unavailable | E6 uses sandboxes; real use only with a provider the owner signs up to |
+| L9 | Telephone numbers in some countries need identity documents and local registration | Stage B may be blocked or slow | Confirm country first (G14) |
+| L10 | Licences: openWakeWord pretrained models and NLLB-200 are non-commercial; some Piper builds are GPL; some small LLMs have research-only licences | Conflicts if Eva is ever distributed | Prefer permissive components; record every licence (§5); owner decision G13 |
+| L11 | Windows Graphics Capture picker from Python needs WinRT window interop | Risky integration | E2 spike first; fallback is Eva's own region selector, single frame |
+| L12 | Python cannot guarantee secret zeroing | Residual risk | Documented in `SECURITY.md` R3 |
+
+## 5. Dependencies and hardware
+
+### 5.1 E0 dependencies (to be installed into a project virtual environment)
+
+| Package | Purpose | Licence |
+|---|---|---|
+| Python 3.14 (python.org, per-user) | Runtime | PSF |
+| PySide6 (Qt 6) | UI, tray, timers | LGPL-3.0 (dynamic linking; relinkable in packaged build) |
+| pydantic v2 | Strict validation at boundaries, JSON Schema export | MIT |
+| cryptography | AES-GCM, HKDF, HMAC | Apache-2.0 / BSD |
+| tzdata | IANA time zones on Windows | Apache-2.0 |
+| pytest, pytest-qt, pytest-socket, hypothesis | Tests | MIT, MIT, MIT, MPL-2.0 |
+| ruff, mypy | Lint, types | MIT |
+| pip-tools, pip-audit | Hash-pinned locks, vulnerability audit | BSD, Apache-2.0 |
+| Mukta Malar, JetBrains Mono fonts | UI type | SIL OFL 1.1 (fallback: Windows system fonts) |
+
+No other runtime dependency is added in E0 without updating this table first.
+
+### 5.2 Later milestones (candidates, licence-checked before adoption)
+
+| Milestone | Components |
+|---|---|
+| E1 | WinRT projections (Windows Hello, session events); sounddevice + numpy; openWakeWord (custom model); Silero VAD; faster-whisper; SpeechBrain ECAPA (weights loaded safely); argon2-cffi |
+| E2 | llama.cpp bindings + 3–4 B instruct model (GGUF); IndicTrans2; Malay translation model; Tesseract (Tamil); Windows OCR; WSL2 or container for isolated test runs |
+| E3 | Android Studio, Android SDK, Gradle; AndroidX Biometric; ZXing or CameraX barcode; generated contract classes |
+| E5 | FastAPI, uvicorn, websockets; Tink or libsodium; hosting for the relay |
+| E6 | Telephony provider SDK (sandbox); booking-provider sandbox |
+| E7 | PyInstaller or Nuitka; installer tool; code-signing; CycloneDX SBOM |
+
+### 5.3 Hardware
+
+| Need | E0 | E1–E2 (local voice and models) | E3+ |
+|---|---|---|---|
+| Windows | Windows 10/11 x64 | Same; TPM 2.0 for Windows Hello keys (present on this PC) | Same |
+| RAM | 4 GB | 12 GB (this PC: 11.7 GB) | — |
+| GPU | None | Optional NVIDIA ≥ 4 GB VRAM (this PC: RTX 2050 4 GB); CPU fallback | — |
+| Disk | ~0.5 GB | +10–15 GB for models (D: has 62 GB free) | — |
+| Microphone | None | Required for voice (owner permission each time it is enabled) | — |
+| Android phone | — | — | Real device, Android 11+, biometric hardware |
+| Server | — | — | Small VPS or equivalent for the relay (E5) |
+
+## 6. Environment setup (runs only after approval)
+
+PowerShell, from `D:\Eva Project`:
+
+```powershell
+# 1. Install Python 3.14 for this user only (official package)
+winget install --id Python.Python.3.14 --scope user
+
+# 2. Version control (local only; nothing is pushed)
+git init
+
+# 3. Virtual environment and hash-pinned dependencies
+py -3.14 -m venv .venv
+.\.venv\Scripts\python -m pip install --upgrade pip pip-tools
+.\.venv\Scripts\pip-compile --generate-hashes requirements\runtime.in -o requirements\runtime.lock
+.\.venv\Scripts\pip-compile --generate-hashes requirements\dev.in -o requirements\dev.lock
+.\.venv\Scripts\pip install --require-hashes -r requirements\runtime.lock -r requirements\dev.lock
+
+# 4. Checks
+.\scripts\check.ps1     # ruff, mypy, pytest (sockets disabled), pip-audit
+```
+
+The existing Python 3.11 installation is left untouched. The exact winget package id and installer type are checked before running (python.org is moving Windows installs to its new install manager).
+
+---
+
+## 7. Milestone roadmap
+
+Each milestone ends with its spec evidence, a `TEST_REPORT.md` entry and a stop for owner review.
+
+| Phase | Build | Exit evidence (spec §8) | Owner actions needed |
+|---|---|---|---|
+| **E0** | Tray app, overlay, typed commands, offline help and sample translations, reminders, deny-by-default policy, approvals, emergency pause, sanitised activity, privacy screen | Decline leaves state unchanged. Approved reminder survives restart and fires once. All §8.3 tests pass | Approve installs (§6); run the manual Windows checklist |
+| **E1** | Windows Hello approvals and unlock, recovery code, manual speech, push-to-talk, wake phrase, double clap, speaker filter, mute, session-lock handling, Private and Lockdown modes, workers | Unrecognised speech cannot act. Mute releases the microphone. No activation executes a command. Recognition test report | Permission to use the microphone for tests; consenting voices for the test set; Windows Hello enrolment |
+| **E2** | Local chat model, real translation (en↔ta, then ms), screen explanation, code review and patch proposals, isolated test runner, opt-in chat history, Guest mode | Only selected content is processed. A changed file invalidates an approved patch. Benchmarks recorded | Permission for each screen-capture test; model downloads; choice on any hosted route |
+| **E3** | Java Android app, pairing, approval inbox, secure inbox, signed release APK, download panel, device revocation | Install and upgrade on a real phone. Revoked device loses access | Android Studio install; real phone; Developer Console registration; release-key custody |
+| **E4** | Messaging and call composers, calendar, recurring reminders, approved OS controls, travel comparisons | Duplicate names prompt selection. Drafts stay unsent. Changed fares reset approval | Contacts permission on the phone for tests (synthetic contacts preferred) |
+| **E5** | Relay, private remote session, Eva Share, encrypted delivery | One successful transfer; wrong device, locked PC, sleeping PC, changed file, stale request and interrupted delivery all refused correctly | Choose and pay for relay hosting; create Eva Share with synthetic documents |
+| **E6** | Optional telephone gateway, sandbox ticket booking | Unverified calls reveal nothing. Duplicate events and uncertain payments cause no duplicate transactions | Approve number rental (or stay on sandbox); provider sandbox accounts |
+| **E7** | Independent security review, privacy controls, signed updates, backup and recovery, installer | Restore settings safely, revoke lost phone, signed updates verified, residual risks documented, pilot release gate | Code-signing certificate; external reviewer; stable Windows test machine |
+| P1–P4 | Optional personal modules from spec §6A, after E-series controls pass | Per-module acceptance examples (R65) | Per-module permissions |
+
+## 8. E0 detailed checklist
+
+Each box is a test-first task. The detailed step-by-step plan for E0 is written after this plan is approved.
+
+### 8.1 Foundation
+
+- [ ] `git init`; `.gitignore` (venv, data dir, `*.db`, keys, signing material, `.env`); `.gitattributes`
+- [ ] Python 3.14 user install; `.venv`; `requirements/*.in` and hash-pinned `*.lock`
+- [ ] `pyproject.toml`: package `eva` under `src/`, ruff, mypy (strict for `eva.core`), pytest with `--disable-socket`, Qt offscreen for GUI tests
+- [ ] `scripts/setup.ps1`, `scripts/check.ps1`
+- [ ] Import-boundary test: `eva.core` imports no Qt, sqlite3, ctypes or network modules; `src/eva` imports no network modules at all
+
+### 8.2 Core domain and services
+
+- [ ] `Clock` port, `SystemClock`, `ManualClock` test double; monotonic deadline helper
+- [ ] Canonical JSON (RFC 8785 subset; floats rejected) and SHA-256 digest; cross-check vectors for later Java parity
+- [ ] `ActionRequest` entity; transition table; `IllegalTransition`; compare-and-set versioning
+- [ ] Action registry: `reminder.create`, `reminder.cancel` offerable; denied catalogue (`cloud.*`, `company.*`, `sync.*`, `file.*`, `screen.*`, `audio.*`, `contacts.*`, `message.*`, `call.*`, `network.*`, `settings.permission.*`)
+- [ ] `PolicyService` with the 8 ordered rules (`ARCHITECTURE.md` §6.3)
+- [ ] Preview renderer: fixed templates, typed fields only
+- [ ] `ApprovalService` (approve, deny, cancel, expire) with `LocalDemoVerifier`
+- [ ] `ExecutionService`: re-run policy, recompute digest, atomic consume, single-transaction local effect
+- [ ] Expiry sweeper and backwards-clock guard
+- [ ] Startup reconciliation (EXECUTING → COMPLETED or UNKNOWN; overdue PENDING → EXPIRED)
+- [ ] `ReminderScheduler`: due query, exactly-once occurrence, late and missed labelling, redisplay of undismissed cards
+- [ ] Emergency pause and resume
+- [ ] `ActivityRecorder`: allow-list sanitiser, HMAC chain, verify-chain routine, retention purge with anchor
+
+### 8.3 Infrastructure
+
+- [ ] Data directory resolution (`%LOCALAPPDATA%\Eva`, overridable for tests)
+- [ ] SQLite connection factory with pragmas; migration runner with checksums and pre-migration backup
+- [ ] Repositories for settings, devices, requests, approvals, reminders, occurrences, activity
+- [ ] DPAPI `KeyProtector` (ctypes) and in-memory test protector; DEK creation and load
+- [ ] Field cipher (AES-256-GCM, row-bound AAD, versioned)
+- [ ] Single-instance lock
+- [ ] Global hotkey (`RegisterHotKey`) for the overlay and emergency pause
+
+### 8.4 Interpreter
+
+- [ ] Grammar: help, reminders (`at`, `in`, `today`, `tomorrow`, `on <date>`), sample translation, cancel, stop
+- [ ] Clarifications: AM/PM, past time, beyond 366 days, empty text, DST gap or overlap
+- [ ] Sample translation table (synthetic phrases, English ↔ Tamil), every answer labelled "Sample translation (demo data, not a translator)"
+- [ ] Property tests: arbitrary input never crashes and never yields an action unless it matches the grammar
+
+### 8.5 User interface
+
+- [ ] Theme tokens and stylesheet; bundled fonts with licence files, or system fallback
+- [ ] Tray icon and menu (Open, Pause everything / Resume, Quit)
+- [ ] Compact overlay; main window with rail (Home, Approvals, Reminders, Activity, Privacy, Settings)
+- [ ] Presence mark with all E0 states, text labels and reduced-motion handling
+- [ ] Approval window (paper surface, Deny focused, 1 s arm delay, countdown, expiry state, demo label)
+- [ ] Reminder cards; "Missed while Eva was closed" list
+- [ ] "What Eva can use" strip with real states; Privacy screen; Settings with "Android release unavailable"
+- [ ] Chat renders plain text only
+- [ ] Accessible names, tab order, focus ring, high-contrast check, Tamil shaping check
+
+### 8.6 Required tests (spec §9 plus security)
+
+- [ ] Denial leaves the reminders table unchanged
+- [ ] Cancellation (by owner, by emergency pause) prevents execution
+- [ ] Expiry prevents execution, including after a backwards clock change
+- [ ] Duplicate approval of the same request is rejected; retry of execution is idempotent
+- [ ] Changed parameters invalidate the approval (digest mismatch)
+- [ ] Unrecognised commands produce help and no request
+- [ ] Persistence: approved reminder survives restart
+- [ ] Exactly one occurrence per reminder across restarts and repeated scheduler ticks
+- [ ] Missed reminders are reported once on restart
+- [ ] "approved" typed in chat changes nothing
+- [ ] Policy denies company context, personal sync of work data and cloud fallback; company mode cannot be enabled
+- [ ] No network: sockets disabled in tests; import scan passes
+- [ ] A synthetic marker in reminder text never appears in the activity log, the app log or raw database bytes
+- [ ] Activity chain verifies; editing a row breaks verification
+- [ ] Crash between approval and effect leaves a consistent state (kill-and-restart test)
+- [ ] GUI smoke tests: overlay opens, approval window focus and arm delay, pause button cancels pending approval
+
+### 8.7 Documentation and report
+
+- [ ] `README.md` with PowerShell setup and run steps
+- [ ] `docs/STATUS.md` snapshot; `docs/manual-test-checklist-windows.md`
+- [ ] Update `PROGRESS.md`, `TEST_REPORT.md` (real command output), `CHANGELOG.md`, and architecture/security docs if anything changed
+- [ ] Stop at E0 and wait for permission
+
+## 9. Definition of done (any milestone)
+
+1. All automated tests pass; the exact output is in `TEST_REPORT.md`.
+2. Manual checks are run by the owner or marked "pending manual verification".
+3. Lint, type checks and `pip-audit` are clean, or exceptions are written down with reasons.
+4. No requirement of the milestone is silently dropped: each is done, or deferred with an id and a destination.
+5. Fixture and demo behaviour is labelled in the UI and the docs.
+6. Docs updated; changelog entry written.
+
+## 10. Decisions needed from the owner
+
+| # | Decision | Needed before | Recommendation |
+|---|---|---|---|
+| Q1 | Approve this plan and E0 start, including: Python 3.14 per-user install (instead of 3.12), `git init`, a project virtual environment with the §5.1 packages from PyPI, and the two OFL fonts | E0 | Approve |
+| Q2 | Personal use only, or will Eva be shared or sold? (licences, privacy notice, signing) | E1 | Personal only for now; permissive components preferred anyway |
+| Q3 | Country/region for telephony and Android distribution | E3 | — |
+| Q4 | Visual direction (ink and paper surfaces, lamp brass, kolam presence mark) | E0 UI work | Proceed; clickable mockups available first if wanted |
+| Q5 | Recovery design (recovery code; data lost if both Hello and code are lost) | E1 | As proposed |
+| Q6 | Relay hosting and code-signing purchases | E5, E7 | Decide at the time |
