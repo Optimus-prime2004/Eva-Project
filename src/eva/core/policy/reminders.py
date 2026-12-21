@@ -25,17 +25,55 @@ _ID_RE = re.compile(r"[A-Z2-7]{26}")
 # preview display differently from the data it approves.
 _ALLOWED_CATEGORY_PREFIXES = ("L", "M", "N", "P", "S")
 _ALLOWED_EXTRA = {"\u200c", "\u200d"}  # ZWNJ / ZWJ are used in Tamil and other Indic scripts
+_EMOJI_SELECTORS = {"\ufe0e", "\ufe0f"}  # allowed only directly after a symbol
+MAX_COMBINING_RUN = 3
+
+# Unicode Default_Ignorable_Code_Point (DerivedCoreProperties) plus U+2800 (braille blank, which
+# renders as empty space). These are invisible, so two different texts could look identical.
+_INVISIBLE_RANGES = (
+    (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160),
+    (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E),
+    (0x2060, 0x206F), (0x2800, 0x2800), (0x3164, 0x3164), (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
+)  # fmt: skip
 
 
 def _invalid(message: str) -> Deny:
     return Deny("invalid_params", message)
 
 
-def _allowed_char(ch: str) -> bool:
-    if ch in _ALLOWED_EXTRA:
-        return True
-    cat = unicodedata.category(ch)
-    return cat == "Zs" or cat.startswith(_ALLOWED_CATEGORY_PREFIXES)
+def _invisible(cp: int) -> bool:
+    return any(lo <= cp <= hi for lo, hi in _INVISIBLE_RANGES)
+
+
+def _visible_categories_only(text: str) -> bool:
+    previous_cat = ""
+    for ch in text:
+        cat = unicodedata.category(ch)
+        if ch in _EMOJI_SELECTORS:
+            if not previous_cat.startswith("S"):
+                return False
+        elif ch not in _ALLOWED_EXTRA and (
+            _invisible(ord(ch)) or not (cat == "Zs" or cat.startswith(_ALLOWED_CATEGORY_PREFIXES))
+        ):
+            return False
+        previous_cat = cat
+    return True
+
+
+def _combining_runs_short(text: str) -> bool:
+    # Measured on the fully decomposed form so precomposed letters count their own marks.
+    run = 0
+    for ch in unicodedata.normalize("NFD", text):
+        run = run + 1 if unicodedata.category(ch).startswith("M") else 0
+        if run > MAX_COMBINING_RUN:
+            return False
+    return True
+
+
+def _safe_to_display(text: str) -> bool:
+    return _visible_categories_only(text) and _combining_runs_short(text)
 
 
 def clean_text(raw: object) -> str | Deny:
@@ -46,7 +84,7 @@ def clean_text(raw: object) -> str | Deny:
         return _invalid("Reminder text is empty.")
     if len(text) > MAX_TEXT:
         return _invalid(f"Reminder text is longer than {MAX_TEXT} characters.")
-    if not all(_allowed_char(ch) for ch in text):
+    if not _safe_to_display(text):
         return _invalid("Reminder text contains characters that can't be shown safely.")
     return text
 

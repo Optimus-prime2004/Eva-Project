@@ -193,6 +193,26 @@ def test_layout_and_unassigned_characters_denied(text: str) -> None:
     assert deny_code(ENGINE.evaluate(reminder(text=text), ctx())) == "invalid_params"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Call\u034fthe bank",  # combining grapheme joiner (default-ignorable, Mn)
+        "Call the bank\u3164",  # Hangul filler (default-ignorable, Lo)
+        "Call\u2800the bank",  # braille blank renders as empty space
+        "a\ufe00b",  # variation selector after a letter
+        "Call\u17b4bank",  # Khmer inherent vowel (default-ignorable)
+        "a\u0301\u0302\u0303\u0304 stack",  # four combining marks on one base
+    ],
+)
+def test_invisible_and_stacked_characters_denied(text: str) -> None:
+    assert deny_code(ENGINE.evaluate(reminder(text=text), ctx())) == "invalid_params"
+
+
+@pytest.mark.parametrize("text", ["Call mom \u2764\ufe0f", "ஸ்ரீ கோவில்", "Tiếng Việt"])
+def test_emoji_presentation_tamil_and_diacritics_allowed(text: str) -> None:
+    assert isinstance(ENGINE.evaluate(reminder(text=text), ctx()), Offer)
+
+
 def test_text_is_nfc_normalised() -> None:
     result = ENGINE.evaluate(reminder(text="Cafe\u0301 visit"), ctx())
     assert isinstance(result, Offer)
