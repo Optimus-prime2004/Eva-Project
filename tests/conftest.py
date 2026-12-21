@@ -7,6 +7,17 @@ platform (used for the launch verification run).
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+
+import pytest
 
 if os.environ.get("EVA_GUI_REAL") != "1":
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(autouse=True)
+def _close_stores() -> Iterator[None]:
+    yield
+    from tests.helpers import close_all_stores
+
+    close_all_stores()
