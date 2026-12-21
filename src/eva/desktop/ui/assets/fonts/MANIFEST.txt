@@ -1,0 +1,12 @@
+# Bundled fonts: sources and SHA-256 (downloaded 2026-12-21)
+# Mukta Malar: https://github.com/google/fonts/tree/main/ofl/muktamalar (SIL OFL 1.1)
+# JetBrains Mono: https://github.com/JetBrains/JetBrainsMono (SIL OFL 1.1)
+
+d16e6dc99672734698d629705f617c79f6eb6040f5113efe3a145204dc988109  jetbrains-mono/JetBrainsMono-Medium.ttf
+e6fd0d7e91550b3ed2b735d4312474362c4716edc4fc0577a0f61ed782d5aed1  jetbrains-mono/JetBrainsMono-Regular.ttf
+a76abf002c49097d146e86740a3105a5d00450b1592e820a1109a8c5680cd697  jetbrains-mono/OFL.txt
+d9b89b888d5e8c2e5e178118faffede3513ed74963cb2327a6381ebe6cc49c4c  mukta-malar/MuktaMalar-Bold.ttf
+24a63c81bf17a90a6593190bf9c7b676183f5943b4a529db1a4ef2eb0c71805f  mukta-malar/MuktaMalar-Medium.ttf
+51904041260855ef4ba2bf845c9bc6511ea330157b704a44c85b029195d32a73  mukta-malar/MuktaMalar-Regular.ttf
+da06e2bef0ed1298499804c3c53f8be0d6c138177c4eb9ff7e8bbab5c9f53e5e  mukta-malar/MuktaMalar-SemiBold.ttf
+d24ff874133ecd133e55d7c4070d2edab14d3933477c2bccb3a0d8d1cc9c33bf  mukta-malar/OFL.txt

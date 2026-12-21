@@ -1,0 +1,6 @@
+# Eva E0 runtime dependencies. Compile with scripts/lock.ps1; never install from this file directly.
+# PySide6-Essentials (not the full PySide6 metapackage): QtCore/QtGui/QtWidgets only, smaller attack surface.
+PySide6-Essentials~=6.12
+pydantic~=2.14
+cryptography~=51.0
+tzdata

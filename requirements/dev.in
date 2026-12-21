@@ -1,0 +1,10 @@
+# Eva development tools. Constrained to the runtime lock so tests run against the shipped versions.
+-c runtime.lock
+pytest
+pytest-qt
+pytest-socket
+hypothesis
+ruff
+mypy
+pip-tools
+pip-audit
