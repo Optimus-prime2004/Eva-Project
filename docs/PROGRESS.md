@@ -33,3 +33,4 @@ See `IMPLEMENTATION_PLAN.md` §10 (Q1–Q6).
 - Read-only inventory of this PC: Python 3.11.0 only; git 2.49; Node 24; Temurin JDK 21 at `JAVA_HOME` (not on PATH); no Android SDK; NVIDIA RTX 2050 4 GB; Intel i5-12450HX (8 cores / 12 threads); 11.7 GB RAM; TPM 2.0 present; 62 GB free on D:; Windows 11 Home Insider Preview build 28120. No personal or company files were opened.
 - Checked external facts that affect the plan: Python 3.12 security releases are source-only (no Windows installers), Python 3.14 supported by current PySide6, Google Android developer verification timeline.
 - Wrote planning drafts: `ARCHITECTURE.md`, `SECURITY.md`, `IMPLEMENTATION_PLAN.md`, this file, `TEST_REPORT.md`, `../CHANGELOG.md`.
+- The owner initialised the git repository ("first commit") with remote `Optimus-prime2004/Eva-Project`. At the owner's request, added a `.gitignore` that excludes databases, keys, signing material and `.env` files, and pushed `main` to GitHub.

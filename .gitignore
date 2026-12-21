@@ -1,0 +1,40 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+build/
+dist/
+*.egg-info/
+
+# Eva runtime data and secrets: never commit
+*.db
+*.db-wal
+*.db-shm
+*.db.bak-*
+keys/
+*.key
+*.pem
+*.pfx
+*.p12
+*.jks
+*.keystore
+.env
+.env.*
+
+# Local tool settings
+.claude/settings.local.json
+
+# OS and editors
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+
+# Android (E3)
+android/.gradle/
+android/local.properties
+android/**/build/
