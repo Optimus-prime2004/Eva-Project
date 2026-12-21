@@ -1,0 +1,76 @@
+{
+  "additionalProperties": false,
+  "description": "What an interpreter or a model may suggest. It carries no authority.",
+  "properties": {
+    "action_type": {
+      "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+      "title": "Action Type",
+      "type": "string"
+    },
+    "action_version": {
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Action Version",
+      "type": "integer"
+    },
+    "data_classes": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Data Classes",
+      "type": "array"
+    },
+    "markers": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Markers",
+      "type": "array"
+    },
+    "params": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "maxProperties": 32,
+      "propertyNames": {
+        "maxLength": 64,
+        "minLength": 1
+      },
+      "title": "Params",
+      "type": "object"
+    },
+    "route": {
+      "default": "local",
+      "enum": [
+        "local",
+        "cloud"
+      ],
+      "title": "Route",
+      "type": "string"
+    }
+  },
+  "required": [
+    "action_type",
+    "action_version",
+    "params"
+  ],
+  "title": "ProposalV1",
+  "type": "object"
+}

@@ -7,6 +7,7 @@ both the wall clock and the monotonic clock, so moving the system clock back can
 from __future__ import annotations
 
 import hmac
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -313,6 +314,15 @@ class ApprovalService:
         if now < expected - CLOCK_TOLERANCE:
             return self.cancel_all_pending("clock_changed")
         return 0
+
+    def seconds_left(self, request: ActionRequest) -> int:
+        """Whole seconds before the approval window closes, by the stricter of both clocks."""
+        deadline = self._deadlines.get(request.id)
+        if request.state is not P or deadline is None:
+            return 0
+        now, mono = self._clock.now(), self._clock.monotonic()
+        left = min(deadline - mono, (request.expires_at - now).total_seconds())
+        return max(0, math.ceil(left))
 
     def pending(self) -> list[ActionRequest]:
         with self._store.transaction() as tx:

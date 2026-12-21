@@ -1,0 +1,111 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "action_type": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Action Type"
+    },
+    "category": {
+      "enum": [
+        "action",
+        "policy",
+        "reminder",
+        "security",
+        "system"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "enum": [
+            "requested",
+            "approved",
+            "denied",
+            "expired",
+            "canceled"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision"
+    },
+    "device_id": {
+      "pattern": "^[A-Z2-7]{26}$",
+      "title": "Device Id",
+      "type": "string"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Code"
+    },
+    "outcome": {
+      "anyOf": [
+        {
+          "enum": [
+            "completed",
+            "failed",
+            "unknown",
+            "delivered",
+            "late",
+            "missed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Outcome"
+    },
+    "receipt_id": {
+      "anyOf": [
+        {
+          "pattern": "^R-[A-Z2-7]{8}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Receipt Id"
+    },
+    "ts": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z$",
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ts",
+    "device_id",
+    "category"
+  ],
+  "title": "ActivityEventV1",
+  "type": "object"
+}

@@ -1,14 +1,38 @@
-"""Activity recording: allow-listed events appended to the keyed MAC chain (SECURITY.md §9)."""
+"""Activity history: allow-listed events in a keyed MAC chain (SECURITY.md §9).
+
+Deleting history removes every row and stores the last removed row's MAC as the new anchor,
+with its own MAC tag, so the remaining chain still verifies and a forged anchor does not.
+"""
 
 from __future__ import annotations
 
+import hmac
+from dataclasses import dataclass
 from datetime import datetime
 
-from eva.core.audit.events import GENESIS, ActivityEvent, MacFn, chain
-from eva.core.ports import Tx
+from eva.core.audit.events import GENESIS, ActivityEvent, ChainResult, MacFn, chain, verify_chain
+from eva.core.clock import Clock
+from eva.core.domain.models import JsonValue
+from eva.core.ports import Store, Tx
 
-# Settings key holding the MAC of the last purged row, so a purged history still verifies.
 ANCHOR_KEY = "activity.anchor"
+_ANCHOR_CONTEXT = b"eva:v1:activity-anchor:"
+
+
+def _anchor_value(mac: MacFn, anchor: bytes) -> dict[str, JsonValue]:
+    return {"mac": anchor.hex(), "tag": mac(_ANCHOR_CONTEXT + anchor).hex()}
+
+
+def _read_anchor(raw: JsonValue) -> tuple[bytes, bytes] | None:
+    if not isinstance(raw, dict):
+        return None
+    mac_hex, tag_hex = raw.get("mac"), raw.get("tag")
+    if not isinstance(mac_hex, str) or not isinstance(tag_hex, str):
+        return None
+    try:
+        return bytes.fromhex(mac_hex), bytes.fromhex(tag_hex)
+    except ValueError:
+        return None
 
 
 class ActivityRecorder:
@@ -18,8 +42,8 @@ class ActivityRecorder:
 
     @staticmethod
     def anchor(tx: Tx) -> bytes:
-        raw = tx.get_setting(ANCHOR_KEY)
-        return bytes.fromhex(raw) if isinstance(raw, str) else GENESIS
+        stored = _read_anchor(tx.get_setting(ANCHOR_KEY))
+        return GENESIS if stored is None else stored[0]
 
     def record(
         self,
@@ -38,3 +62,114 @@ class ActivityRecorder:
         )
         prev = tx.last_activity_mac() or self.anchor(tx)
         return tx.append_activity(chain(event, prev, self._mac))
+
+
+@dataclass(frozen=True)
+class ActivityEntry:
+    ts: datetime
+    category: str
+    action_type: str | None
+    decision: str | None
+    outcome: str | None
+    receipt_id: str | None
+    error_code: str | None
+    summary: str
+
+
+class ActivityService:
+    def __init__(self, store: Store, clock: Clock, recorder: ActivityRecorder, mac: MacFn) -> None:
+        self._store = store
+        self._clock = clock
+        self._recorder = recorder
+        self._mac = mac
+
+    def entries(self, limit: int = 200) -> list[ActivityEntry]:
+        with self._store.transaction() as tx:
+            rows = tx.activity_rows()
+        newest = list(reversed(rows))[: max(limit, 0)]
+        return [_entry(r.event) for r in newest]
+
+    def verify(self) -> ChainResult:
+        with self._store.transaction() as tx:
+            rows = tx.activity_rows()
+            raw = tx.get_setting(ANCHOR_KEY)
+        if raw is None:
+            anchor = GENESIS
+        else:
+            stored = _read_anchor(raw)
+            if stored is None or not hmac.compare_digest(
+                stored[1], self._mac(_ANCHOR_CONTEXT + stored[0])
+            ):
+                return ChainResult(False, 0, 0)
+            anchor = stored[0]
+        return verify_chain(rows, anchor, self._mac)
+
+    def delete_all(self) -> int:
+        """Delete every row, keep the chain verifiable, and record that history was deleted."""
+        now = self._clock.now()
+        with self._store.transaction() as tx:
+            rows = tx.activity_rows()
+            removed = 0
+            if rows:
+                last = rows[-1]
+                removed = tx.purge_activity_through(last.seq or 0)
+                tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
+            self._recorder.record(tx, now, "security", action_type="history.delete")
+        return removed
+
+
+_NAMES = {"reminder.create": "Reminder", "reminder.cancel": "Reminder cancellation"}
+_DECISIONS = {
+    "requested": "requested",
+    "approved": "approved",
+    "denied": "declined",
+    "expired": "expired before approval",
+    "canceled": "canceled",
+}
+_OUTCOMES = {"completed": "done", "failed": "failed", "unknown": "outcome unknown"}
+_REMINDER_OUTCOMES = {
+    "delivered": "Reminder shown",
+    "late": "Reminder shown late",
+    "missed": "Reminder missed while Eva was closed",
+}
+_SECURITY = {
+    "control.pause": "Eva paused",
+    "control.resume": "Eva resumed",
+    "control.lock": "Eva locked",
+    "control.unlock": "Eva unlocked",
+    "history.delete": "Activity history deleted",
+}
+
+
+def describe(event: ActivityEvent) -> str:
+    """Plain-language summary built only from allow-listed fields."""
+    if event.category == "reminder":
+        return _REMINDER_OUTCOMES.get(event.outcome or "", "Reminder event")
+    if event.category == "security":
+        return _SECURITY.get(event.action_type or "", "Security event")
+    if event.category == "policy":
+        return "Request refused"
+    if event.category == "action":
+        name = _NAMES.get(event.action_type or "", "Request")
+        if event.action_type == "reminder.create" and event.outcome == "completed":
+            return "Reminder created"
+        if event.action_type == "reminder.cancel" and event.outcome == "completed":
+            return "Reminder canceled"
+        if event.decision is not None:
+            return f"{name} {_DECISIONS.get(event.decision, event.decision)}"
+        if event.outcome is not None:
+            return f"{name} {_OUTCOMES.get(event.outcome, event.outcome)}"
+    return "Eva event"
+
+
+def _entry(event: ActivityEvent) -> ActivityEntry:
+    return ActivityEntry(
+        event.ts,
+        event.category,
+        event.action_type,
+        event.decision,
+        event.outcome,
+        event.receipt_id,
+        event.error_code,
+        describe(event),
+    )

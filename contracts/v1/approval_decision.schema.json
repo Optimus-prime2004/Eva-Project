@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "decided_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z$",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "deny"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "digest_seen": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest Seen",
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "local_demo",
+        "windows_hello",
+        "android_keystore"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "request_id": {
+      "pattern": "^[A-Z2-7]{26}$",
+      "title": "Request Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "decision",
+    "method",
+    "digest_seen",
+    "decided_at"
+  ],
+  "title": "ApprovalDecisionV1",
+  "type": "object"
+}

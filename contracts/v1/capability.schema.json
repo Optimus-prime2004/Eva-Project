@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "detail": {
+      "maxLength": 200,
+      "title": "Detail",
+      "type": "string"
+    },
+    "key": {
+      "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+      "title": "Key",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "on",
+        "demo",
+        "off",
+        "unavailable"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key",
+    "name",
+    "state",
+    "detail"
+  ],
+  "title": "CapabilityV1",
+  "type": "object"
+}
