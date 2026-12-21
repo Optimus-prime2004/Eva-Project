@@ -178,7 +178,7 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 
 Activity entries carry only: timestamp, device id, category, action type, decision, outcome, receipt id, error code. Never message text, reminder text, transcripts, tokens, file contents or full sensitive filenames (spec §4).
 
-**Application logging** uses the same allow-list. Exceptions are logged with type and stack frames, never local variables. No telemetry, analytics or crash upload exists in Eva.
+**Application logging** uses the same allow-list. Exceptions are logged with type and stack frames (file, function, line), never messages or local variables; uncaught errors, including errors inside Qt callbacks, are logged the same way. No telemetry, analytics or crash upload exists in Eva.
 
 ## 10. Model and content handling
 

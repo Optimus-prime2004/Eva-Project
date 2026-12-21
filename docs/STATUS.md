@@ -49,5 +49,8 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L7 | Idle CPU is 1.6 % of one core from the 1 s reminder tick (0.13 % of total CPU) | Event-driven scheduling if it matters |
 | L8 | Reminders while paused still fire (they show text you already approved); new requests are blocked | Owner may want this changed |
 | L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Revisit with E1 |
+| L10 | If only the `keys` folder is deleted and `eva.db` kept, Eva makes a new key and then fails at start reading the old encrypted rows (the error is logged; no message is shown) | Detect a key/database mismatch and explain it (E1) |
+| L11 | Activity retention trusts the wall clock: a system clock set months ahead would remove history early | Guard against large forward jumps (E1) |
+| L12 | An unexpected error is logged but not shown to you | Show a short notice (E1) |
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

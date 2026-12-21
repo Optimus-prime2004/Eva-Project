@@ -19,13 +19,17 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
   - Versioned contracts (`contracts/v1`) with JSON schemas and canonical-JSON test vectors for the future Android app.
   - Bundled fonts: Mukta Malar and JetBrains Mono (SIL OFL 1.1).
   - Scripts: `setup.ps1` (hash-checked install), `run.ps1`, `check.ps1` (`-SkipAudit`, `-RealGui`), `lock.ps1`, `capture_screenshots.py`.
-  - 524 automated tests, plus 43 GUI tests that also run on the real Windows desktop.
+  - 526 automated tests, plus 45 GUI tests that also run on the real Windows desktop.
   - Documents: `README.md`, `docs/STATUS.md`, `docs/manual-test-checklist-windows.md`, `docs/dependency-compatibility.md`, `docs/screenshots/`.
 - 2026-12-21: Planning drafts for owner review: `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROGRESS.md`, `docs/TEST_REPORT.md`.
 
 ### Changed
 
 - 2026-12-22: Architecture and security documents updated to match the E0 build: policy checks the deployment profile before the registry, the shipped database schema, Win+Alt+E as the default shortcut, the logging design and the E0 limitations.
+
+### Fixed
+
+- 2026-12-22 (final review): without a tray icon, closing the window left Eva running with nothing on screen; it now quits. Errors raised inside Qt callbacks were lost under `pythonw`; they are now written to `eva.log` as type and code location only.
 
 ### Security
 

@@ -6,7 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
-| E0 | **524 passed** (offscreen) + **43 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: launch, shortcut registration, second instance, kill and relaunch, network check, resource use, scripted walkthrough (13 checks) | **Pending**: `docs/manual-test-checklist-windows.md` | n/a | Resource use measured (below) |
+| E0 | **526 passed** (offscreen) + **45 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: launch, shortcut registration, second instance, kill and relaunch, network check, resource use, scripted walkthrough (13 checks) | **Pending**: `docs/manual-test-checklist-windows.md` | n/a | Resource use measured (below) |
 
 ## Test environment
 
@@ -21,6 +21,30 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-22 — E0 — final check after the review fixes
+
+Command: `powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -RealGui`, on `feature/e0-foundation` with the two final-review fixes (below).
+
+Result: all checks passed.
+
+    == ruff check
+    All checks passed!
+    == ruff format --check
+    101 files already formatted
+    == mypy (strict)
+    Success: no issues found in 75 source files
+    == pytest
+    Qt platform for GUI tests: offscreen
+    ============================ 526 passed in 35.47s =============================
+    == pytest tests\gui on the real Windows platform
+    Qt platform for GUI tests: windows (real desktop)
+    ============================= 45 passed in 38.63s =============================
+    == pip-audit
+    No known vulnerabilities found
+    ALL CHECKS PASSED
+
+The two added tests are in `gui/test_app.py` (now 6 tests): `test_without_a_tray_closing_the_window_quits` and `test_error_in_a_qt_callback_is_logged_without_its_text`. Both failed before their fix.
 
 ### 2026-12-22 — E0 — full automated check, including the real-desktop GUI pass
 
@@ -58,7 +82,7 @@ Output (trimmed only where marked):
 
 (`pip-audit` prints its result on stderr, so PowerShell wraps that line in a `NativeCommandError` record. The exit code was 0.)
 
-Tests per file:
+Tests per file (at `555045f`; the final run adds 2 to `gui/test_app.py`):
 
 | File | Tests | Covers |
 |---|---|---|

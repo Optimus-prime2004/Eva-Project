@@ -101,6 +101,9 @@ def compose(
             lambda _cards: tray.notify_reminder() if not window.isVisible() else None
         )
         composition.tray = tray
+    else:
+        # Nothing could reopen a closed window, so closing it quits rather than hiding Eva.
+        app.setQuitOnLastWindowClosed(True)
 
     if use_hotkey and sys.platform == "win32":
         _wire_hotkey(app, composition)
@@ -148,7 +151,7 @@ def run_app(argv: list[str]) -> int:
     app.setApplicationDisplayName("Eva")
     app.setQuitOnLastWindowClosed(False)
     layout = ensure_layout(data_dir())
-    handler = configure_logging(layout.logs, capture_warnings=True)
+    handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
     qInstallMessageHandler(_qt_message)
     lock: QLockFile | None = acquire_instance_lock(layout.instance_lock)
     if lock is None:

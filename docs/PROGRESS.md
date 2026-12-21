@@ -3,7 +3,7 @@
 ## Current state
 
 **Phase:** E0 built on branch `feature/e0-foundation` (not pushed, not merged). Waiting for the owner to review it, run `manual-test-checklist-windows.md` and approve the next step.
-**Automated checks:** 524 tests pass offscreen and 43 GUI tests pass on the real Windows desktop; ruff, format, mypy strict and pip-audit clean (`TEST_REPORT.md`).
+**Automated checks:** 526 tests pass offscreen and 45 GUI tests pass on the real Windows desktop; ruff, format, mypy strict and pip-audit clean (`TEST_REPORT.md`).
 **Next step:** owner review of E0. E1 (Windows Hello, voice activation) starts only with the owner's approval.
 
 ## Milestones
@@ -50,3 +50,4 @@ See `IMPLEMENTATION_PLAN.md` §10. Q1 approved; Q2, Q3, Q5, Q6 and the new Q7 (r
 - Audited the E0 checklist and built the 5 missing items: 90-day activity retention, Pause on quick ask, a high-contrast fix (real bug), a 100 ms response test and canonical-JSON vectors for the Java client.
 - Measured the running app: 1.04 s to ready, 97 MB working set, idle CPU 0.13 % of total, no TCP or UDP endpoints.
 - Saved 11 screenshots (renders of Eva's own windows, synthetic data). Updated all six maintained documents and added `README.md`, `STATUS.md` and the manual checklist.
+- Final whole-branch review (a self-review: no separate reviewer was available in this session). Fixed two findings test-first: Eva kept running unseen when the window closed without a tray, and errors in Qt callbacks left no trace under `pythonw`. Deferred minors are listed in `STATUS.md`.

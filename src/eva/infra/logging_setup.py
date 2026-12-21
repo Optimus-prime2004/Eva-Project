@@ -10,10 +10,13 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sys
 import traceback
+from collections.abc import Callable
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from types import TracebackType
 
 from eva.core.timeutil import utc_iso
 
@@ -84,10 +87,29 @@ class AllowListFormatter(logging.Formatter):
         return json.dumps(out, ensure_ascii=False, sort_keys=True)
 
 
+ExceptHook = Callable[[type[BaseException], BaseException, TracebackType | None], object]
+_previous_hooks: dict[int, ExceptHook] = {}
+
+
+def _log_unhandled(
+    kind: type[BaseException], error: BaseException, tb: TracebackType | None
+) -> None:
+    # The message may hold personal text, so only the type and frames are written.
+    logging.getLogger("eva.app").error("app.unhandled_error", exc_info=(kind, error, tb))
+
+
 def configure_logging(
-    log_dir: Path, *, level: int = logging.INFO, capture_warnings: bool = False
+    log_dir: Path,
+    *,
+    level: int = logging.INFO,
+    capture_warnings: bool = False,
+    capture_unhandled: bool = False,
 ) -> logging.Handler:
-    """Send the "eva" and "py.warnings" loggers to logs/eva.log. Returns the handler."""
+    """Send the "eva" and "py.warnings" loggers to logs/eva.log. Returns the handler.
+
+    capture_unhandled routes uncaught errors, including errors raised in Qt callbacks, to the
+    log. Under pythonw there is no console, so without it they would leave no trace.
+    """
     log_dir.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
         log_dir / LOG_FILE, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8"
@@ -100,10 +122,16 @@ def configure_logging(
         logger.propagate = False
     if capture_warnings:
         logging.captureWarnings(True)
+    if capture_unhandled:
+        _previous_hooks[id(handler)] = sys.excepthook
+        sys.excepthook = _log_unhandled
     return handler
 
 
 def close_logging(handler: logging.Handler) -> None:
+    previous = _previous_hooks.pop(id(handler), None)
+    if previous is not None:
+        sys.excepthook = previous
     for name in ("eva", "py.warnings"):
         logging.getLogger(name).removeHandler(handler)
     handler.close()
