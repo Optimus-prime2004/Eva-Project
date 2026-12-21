@@ -19,29 +19,35 @@ THIS_PC = "this_pc"
 
 _ZONE_RE = re.compile(r"[A-Za-z_]+(?:/[A-Za-z0-9_+\-]+){0,2}")
 _ID_RE = re.compile(r"[A-Z2-7]{26}")
-# Bidirectional overrides and isolates can make a preview read differently from its data.
-_BIDI_CONTROLS = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
-_ALLOWED_FORMAT = {"\u200c", "\u200d"}  # ZWNJ / ZWJ are used in Tamil and other Indic scripts
+# Allow-list of Unicode general categories for text that appears in an approval preview:
+# letters, marks, numbers, punctuation, symbols and the ordinary space separator. Everything
+# else (controls, line/paragraph separators, bidi overrides, private-use, unassigned) could make a
+# preview display differently from the data it approves.
+_ALLOWED_CATEGORY_PREFIXES = ("L", "M", "N", "P", "S")
+_ALLOWED_EXTRA = {"\u200c", "\u200d"}  # ZWNJ / ZWJ are used in Tamil and other Indic scripts
 
 
 def _invalid(message: str) -> Deny:
     return Deny("invalid_params", message)
 
 
+def _allowed_char(ch: str) -> bool:
+    if ch in _ALLOWED_EXTRA:
+        return True
+    cat = unicodedata.category(ch)
+    return cat == "Zs" or cat.startswith(_ALLOWED_CATEGORY_PREFIXES)
+
+
 def clean_text(raw: object) -> str | Deny:
     if not isinstance(raw, str):
         return _invalid("Reminder text must be text.")
-    text = raw.strip()
+    text = unicodedata.normalize("NFC", raw).strip()
     if not text:
         return _invalid("Reminder text is empty.")
     if len(text) > MAX_TEXT:
         return _invalid(f"Reminder text is longer than {MAX_TEXT} characters.")
-    for ch in text:
-        if ch in _BIDI_CONTROLS:
-            return _invalid("Reminder text contains direction-override characters.")
-        cat = unicodedata.category(ch)
-        if cat == "Cc" or (cat == "Cf" and ch not in _ALLOWED_FORMAT):
-            return _invalid("Reminder text contains control characters.")
+    if not all(_allowed_char(ch) for ch in text):
+        return _invalid("Reminder text contains characters that can't be shown safely.")
     return text
 
 

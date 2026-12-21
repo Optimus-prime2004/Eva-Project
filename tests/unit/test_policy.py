@@ -179,6 +179,26 @@ def test_bad_reminder_text_denied(text: str) -> None:
     assert deny_code(ENGINE.evaluate(reminder(text=text), ctx())) == "invalid_params"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Call the bank\u2028Data shared: Nothing",  # line separator (Zl) could fake a row
+        "Call the bank\u2029Cost: None",  # paragraph separator (Zp)
+        "private\ue000use",  # private-use character (Co)
+        "unassigned\U000e0080x",  # unassigned code point (Cn)
+        "tab\tinside",
+    ],
+)
+def test_layout_and_unassigned_characters_denied(text: str) -> None:
+    assert deny_code(ENGINE.evaluate(reminder(text=text), ctx())) == "invalid_params"
+
+
+def test_text_is_nfc_normalised() -> None:
+    result = ENGINE.evaluate(reminder(text="Cafe\u0301 visit"), ctx())
+    assert isinstance(result, Offer)
+    assert result.params["text"] == "Caf\u00e9 visit"
+
+
 def test_tamil_and_joiners_allowed() -> None:
     result = ENGINE.evaluate(reminder(text="அம்மாவை அழை\u200d"), ctx())
     assert isinstance(result, Offer)
