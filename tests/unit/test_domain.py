@@ -8,7 +8,7 @@ from eva.core.domain.models import Preview
 from eva.core.domain.states import (
     TERMINAL,
     TRANSITIONS,
-    IllegalTransition,
+    IllegalTransitionError,
     RequestState,
     check_transition,
 )
@@ -17,14 +17,27 @@ from eva.core.timeutil import parse_utc_iso, utc_iso
 S = RequestState
 
 EXPECTED_EDGES = {
-    (S.DRAFT, S.CLARIFICATION), (S.DRAFT, S.PREVIEW), (S.DRAFT, S.CANCELED), (S.DRAFT, S.DENIED),
-    (S.CLARIFICATION, S.DRAFT), (S.CLARIFICATION, S.CANCELED),
-    (S.PREVIEW, S.PENDING_APPROVAL), (S.PREVIEW, S.CANCELED), (S.PREVIEW, S.DENIED),
-    (S.PENDING_APPROVAL, S.AUTHORIZED), (S.PENDING_APPROVAL, S.DENIED),
-    (S.PENDING_APPROVAL, S.EXPIRED), (S.PENDING_APPROVAL, S.CANCELED),
-    (S.AUTHORIZED, S.EXECUTING), (S.AUTHORIZED, S.FAILED), (S.AUTHORIZED, S.CANCELED),
-    (S.EXECUTING, S.COMPLETED), (S.EXECUTING, S.FAILED), (S.EXECUTING, S.UNKNOWN),
-    (S.UNKNOWN, S.COMPLETED), (S.UNKNOWN, S.FAILED),
+    (S.DRAFT, S.CLARIFICATION),
+    (S.DRAFT, S.PREVIEW),
+    (S.DRAFT, S.CANCELED),
+    (S.DRAFT, S.DENIED),
+    (S.CLARIFICATION, S.DRAFT),
+    (S.CLARIFICATION, S.CANCELED),
+    (S.PREVIEW, S.PENDING_APPROVAL),
+    (S.PREVIEW, S.CANCELED),
+    (S.PREVIEW, S.DENIED),
+    (S.PENDING_APPROVAL, S.AUTHORIZED),
+    (S.PENDING_APPROVAL, S.DENIED),
+    (S.PENDING_APPROVAL, S.EXPIRED),
+    (S.PENDING_APPROVAL, S.CANCELED),
+    (S.AUTHORIZED, S.EXECUTING),
+    (S.AUTHORIZED, S.FAILED),
+    (S.AUTHORIZED, S.CANCELED),
+    (S.EXECUTING, S.COMPLETED),
+    (S.EXECUTING, S.FAILED),
+    (S.EXECUTING, S.UNKNOWN),
+    (S.UNKNOWN, S.COMPLETED),
+    (S.UNKNOWN, S.FAILED),
 }
 
 
@@ -34,12 +47,12 @@ def test_transition_table_is_exactly_the_spec(a: RequestState, b: RequestState) 
     if (a, b) in EXPECTED_EDGES:
         check_transition(a, b)
     else:
-        with pytest.raises(IllegalTransition):
+        with pytest.raises(IllegalTransitionError):
             check_transition(a, b)
 
 
 def test_terminal_states_have_no_exits() -> None:
-    assert TERMINAL == {S.COMPLETED, S.FAILED, S.DENIED, S.CANCELED, S.EXPIRED}
+    assert {S.COMPLETED, S.FAILED, S.DENIED, S.CANCELED, S.EXPIRED} == TERMINAL
     for state in TERMINAL:
         assert TRANSITIONS[state] == frozenset()
 
@@ -47,7 +60,7 @@ def test_terminal_states_have_no_exits() -> None:
 @pytest.mark.parametrize("dead", [S.DENIED, S.CANCELED, S.EXPIRED])
 def test_denied_canceled_expired_can_never_execute(dead: RequestState) -> None:
     for target in (S.AUTHORIZED, S.EXECUTING, S.COMPLETED):
-        with pytest.raises(IllegalTransition):
+        with pytest.raises(IllegalTransitionError):
             check_transition(dead, target)
 
 
@@ -65,4 +78,4 @@ def test_utc_iso_round_trip_and_format() -> None:
 
 def test_utc_iso_rejects_naive() -> None:
     with pytest.raises(ValueError):
-        utc_iso(datetime(2026, 1, 1))  # noqa: DTZ001
+        utc_iso(datetime(2026, 1, 1))

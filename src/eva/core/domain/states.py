@@ -20,7 +20,7 @@ class RequestState(StrEnum):
     EXPIRED = "expired"
 
 
-class IllegalTransition(Exception):
+class IllegalTransitionError(Exception):
     def __init__(self, current: RequestState, target: RequestState) -> None:
         super().__init__(f"{current} -> {target} is not allowed")
         self.current = current
@@ -49,4 +49,4 @@ TERMINAL: frozenset[RequestState] = frozenset(s for s, nxt in TRANSITIONS.items(
 
 def check_transition(current: RequestState, target: RequestState) -> None:
     if target not in TRANSITIONS[current]:
-        raise IllegalTransition(current, target)
+        raise IllegalTransitionError(current, target)

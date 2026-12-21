@@ -31,14 +31,16 @@ class Verdict:
 
 def _fetch(url: str) -> dict:
     req = urllib.request.Request(url, headers={"User-Agent": "eva-dev-wheel-check/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed https host
+    with urllib.request.urlopen(req, timeout=60) as resp:
         return json.load(resp)
 
 
 def classify(files: list[dict], minor: int) -> tuple[str, str]:
     """Return (status, detail) for the files of one release."""
     wheels = [f["filename"] for f in files if f["filename"].endswith(".whl")]
-    exact = [w for w in wheels if f"cp3{minor}-" in w and "win_amd64" in w and "cp3{minor}t".format(minor=minor) not in w]
+    exact = [
+        w for w in wheels if f"cp3{minor}-" in w and "win_amd64" in w and f"cp3{minor}t" not in w
+    ]
     if exact:
         return "OK", f"cp3{minor} win_amd64 wheel"
     for w in wheels:
@@ -63,8 +65,12 @@ def classify(files: list[dict], minor: int) -> tuple[str, str]:
 
 def check(name: str, minor: int, version: str | None) -> Verdict:
     try:
-        data = _fetch(PYPI_JSON_VERSION.format(name=name, version=version) if version else PYPI_JSON.format(name=name))
-    except Exception as exc:  # noqa: BLE001 - report and continue
+        data = _fetch(
+            PYPI_JSON_VERSION.format(name=name, version=version)
+            if version
+            else PYPI_JSON.format(name=name)
+        )
+    except Exception as exc:
         return Verdict(name, version or "?", "ERROR", type(exc).__name__)
     ver = data["info"]["version"]
     status, detail = classify(data.get("urls", []), minor)
@@ -95,7 +101,7 @@ def main() -> int:
     for lock in args.lock:
         targets += [(n, v) for n, v in parse_lock(lock)]
     bad = 0
-    print("| Package | Version | Python 3.%d on Windows x64 | Detail |" % minor)
+    print(f"| Package | Version | Python 3.{minor} on Windows x64 | Detail |")
     print("|---|---|---|---|")
     for name, version in targets:
         v = check(name, minor, version)

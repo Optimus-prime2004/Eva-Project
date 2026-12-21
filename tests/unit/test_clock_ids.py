@@ -29,7 +29,7 @@ def test_manual_clock_requires_aware_utc() -> None:
     import pytest
 
     with pytest.raises(ValueError):
-        ManualClock(datetime(2026, 1, 1))  # noqa: DTZ001 - deliberately naive
+        ManualClock(datetime(2026, 1, 1))
 
 
 def test_system_clock_is_aware_utc() -> None:

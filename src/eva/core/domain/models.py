@@ -10,7 +10,7 @@ from enum import StrEnum
 from eva.core.domain.states import RequestState
 from eva.core.timeutil import utc_iso
 
-type JsonValue = str | int | bool | None | list[JsonValue] | dict[str, JsonValue]
+type JsonValue = str | int | bool | list[JsonValue] | dict[str, JsonValue] | None
 
 
 class Origin(StrEnum):
@@ -66,7 +66,9 @@ class Preview:
             raise ValueError("preview rows must be a list")
         rows = tuple((str(r[0]), str(r[1])) for r in rows_raw)
         note = data.get("note")
-        return Preview(title=str(data["title"]), rows=rows, note=None if note is None else str(note))
+        return Preview(
+            title=str(data["title"]), rows=rows, note=None if note is None else str(note)
+        )
 
 
 @dataclass(frozen=True)

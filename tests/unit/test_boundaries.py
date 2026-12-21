@@ -8,9 +8,25 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[2] / "src" / "eva"
 
 NETWORK_MODULES = {
-    "socket", "ssl", "http", "urllib", "asyncio", "ftplib", "smtplib", "poplib", "imaplib",
-    "xmlrpc", "socketserver", "telnetlib", "requests", "httpx", "aiohttp", "websockets",
-    "PySide6.QtNetwork", "PySide6.QtWebSockets", "PySide6.QtWebEngineCore",
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "asyncio",
+    "ftplib",
+    "smtplib",
+    "poplib",
+    "imaplib",
+    "xmlrpc",
+    "socketserver",
+    "telnetlib",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "websockets",
+    "PySide6.QtNetwork",
+    "PySide6.QtWebSockets",
+    "PySide6.QtWebEngineCore",
 }
 CORE_FORBIDDEN = {"PySide6", "sqlite3", "ctypes", "pydantic", "eva.infra", "eva.desktop", "eva.app"}
 
