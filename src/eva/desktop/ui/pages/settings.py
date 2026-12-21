@@ -1,0 +1,87 @@
+"""Settings: motion, the global shortcut, where data lives, and what this build is."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QComboBox, QGridLayout, QVBoxLayout, QWidget
+
+from eva import BUILD_LABEL, __version__
+from eva.core.application import HOTKEY_CHOICES
+from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.widgets import label, rule, wrapped
+
+MOTION_CHOICES = (("Follow Windows", None), ("Reduce motion", True), ("Allow motion", False))
+
+
+class SettingsPage(QWidget):
+    hotkey_changed = Signal(str)
+    motion_changed = Signal()
+
+    def __init__(self, controller: DesktopController, data_folder: str) -> None:
+        super().__init__()
+        self._controller = controller
+        settings = controller.core.settings
+
+        self.motion = QComboBox()
+        self.motion.setAccessibleName("Motion")
+        for text, _ in MOTION_CHOICES:
+            self.motion.addItem(text)
+        current_motion = settings.get("ui.reduce_motion")
+        values: list[object] = [v for _, v in MOTION_CHOICES]
+        self.motion.setCurrentIndex(values.index(current_motion) if current_motion in values else 0)
+        self.motion.currentIndexChanged.connect(self._motion_changed)
+
+        self.hotkey = QComboBox()
+        self.hotkey.setAccessibleName("Global shortcut")
+        self.hotkey.addItems(list(HOTKEY_CHOICES))
+        current_hotkey = settings.get("ui.hotkey")
+        if isinstance(current_hotkey, str) and current_hotkey in HOTKEY_CHOICES:
+            self.hotkey.setCurrentText(current_hotkey)
+        self.hotkey.currentTextChanged.connect(self._hotkey_changed)
+        self.hotkey_status = label("Not registered in this session.", muted=True)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        grid.setVerticalSpacing(12)
+        grid.addWidget(label("Motion"), 0, 0)
+        grid.addWidget(self.motion, 0, 1)
+        grid.addWidget(label("Global shortcut"), 1, 0)
+        grid.addWidget(self.hotkey, 1, 1)
+        grid.addWidget(self.hotkey_status, 2, 1)
+        grid.setColumnStretch(2, 1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 24, 32, 24)
+        layout.setSpacing(14)
+        layout.addWidget(label("Settings", pageTitle=True))
+        layout.addLayout(grid)
+        layout.addWidget(
+            wrapped("The shortcut opens the quick-ask bar from anywhere in Windows.", muted=True)
+        )
+        layout.addWidget(rule())
+        layout.addWidget(label("Data folder", section=True))
+        folder = label(data_folder, mono=True)
+        folder.setAccessibleName("Data folder")
+        layout.addWidget(folder)
+        layout.addWidget(rule())
+        layout.addWidget(label("Android app", section=True))
+        layout.addWidget(
+            wrapped(
+                "Android release unavailable. There is no verified signed release yet.", muted=True
+            )
+        )
+        layout.addWidget(rule())
+        layout.addWidget(label("About", section=True))
+        layout.addWidget(label(f"Eva {__version__}, {BUILD_LABEL}", muted=True))
+        layout.addStretch(1)
+
+    def set_hotkey_status(self, text: str) -> None:
+        self.hotkey_status.setText(text)
+
+    def _motion_changed(self, index: int) -> None:
+        self._controller.core.settings.set("ui.reduce_motion", MOTION_CHOICES[index][1])
+        self.motion_changed.emit()
+
+    def _hotkey_changed(self, text: str) -> None:
+        self._controller.core.settings.set("ui.hotkey", text)
+        self.hotkey_changed.emit(text)

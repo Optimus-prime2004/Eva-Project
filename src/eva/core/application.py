@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
 from eva.core.assistant.interpreter import ControlKind, RuleInterpreter
 from eva.core.audit.events import ChainResult, MacFn
-from eva.core.capabilities import E0_CAPABILITIES, Capability
+from eva.core.capabilities import E0_CAPABILITIES, Capability, CapabilityState
 from eva.core.clock import Clock
 from eva.core.domain.models import ActionProposal, ActionRequest, Origin, ReminderState
 from eva.core.domain.states import RequestState
@@ -27,7 +27,7 @@ from eva.core.services.approvals import ApprovalResult, ApprovalService, Submitt
 from eva.core.services.controls import ControlState
 from eva.core.services.execution import ExecutionService, ReconcileReport, default_executors
 from eva.core.services.scheduler import Delivered, ReminderScheduler
-from eva.core.services.settings import SettingsService
+from eva.core.services.settings import DEFAULT_HOTKEY, HOTKEY_CHOICES, SettingError, SettingsService
 from eva.core.timeutil import utc_iso
 
 DEVICE_KEY = "device.id"
@@ -306,13 +306,23 @@ def _requests(count: int) -> str:
     return "1 request" if count == 1 else f"{count} requests"
 
 
+# Re-exported for the desktop UI, which may not import eva.core.services or eva.core.policy.
 __all__ = [
+    "DEFAULT_HOTKEY",
+    "HOTKEY_CHOICES",
+    "ActivityEntry",
     "AppStartup",
     "ApproveOutcome",
+    "Capability",
+    "CapabilityState",
+    "ChainResult",
+    "ControlKind",
+    "Delivered",
     "Deny",
     "EvaCore",
     "ReminderView",
     "RequestView",
+    "SettingError",
     "TickReport",
     "Turn",
 ]

@@ -1,0 +1,280 @@
+"""DesktopController: the one object the views talk to. It calls EvaCore and emits Qt signals.
+
+Views never call the core directly, and the controller never builds widgets.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from eva.core.application import (
+    ActivityEntry,
+    ApproveOutcome,
+    Capability,
+    ChainResult,
+    EvaCore,
+    ReminderView,
+    RequestView,
+    Turn,
+)
+from eva.desktop.ui.presence import PresenceState
+
+TICK_MS = 1000
+
+_FAILURE_TEXT = {
+    "expired": "That request expired before it was approved. Nothing was changed.",
+    "digest_mismatch": (
+        "The request changed after it was shown, so it was canceled. Nothing was changed."
+    ),
+    "paused": "Eva is paused. Resume to approve requests.",
+    "locked": "Eva is locked. Unlock it to approve requests.",
+    "already_decided": "That request was already decided.",
+    "not_pending": "That request is no longer waiting for approval.",
+    "due_time_passed": (
+        "The reminder time passed before approval, so nothing was created. "
+        "Ask again with a new time."
+    ),
+    "resource_changed": "The reminder changed before the cancel ran, so nothing was canceled.",
+    "execution_error": "Something went wrong while doing that. Nothing was changed.",
+}  # fmt: skip
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    author: str  # "you" or "eva"
+    text: str
+    label: str | None = None
+
+
+class DesktopController(QObject):
+    conversation_changed = Signal()
+    approvals_changed = Signal()
+    reminders_changed = Signal()
+    activity_changed = Signal()
+    controls_changed = Signal()
+    presence_changed = Signal(object)
+    reminder_delivered = Signal(list)
+    approval_requested = Signal(str)
+    ticked = Signal()
+
+    def __init__(self, core: EvaCore, *, reduce_motion: bool) -> None:
+        super().__init__()
+        self._core = core
+        self.reduce_motion = reduce_motion
+        self.messages: list[ChatMessage] = []
+        self._presence = PresenceState.READY
+        self._timer = QTimer(self)
+        self._timer.setInterval(TICK_MS)
+        self._timer.timeout.connect(self.tick)
+        self._settle = QTimer(self)
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(1500)
+        self._settle.timeout.connect(self._refresh_presence)
+
+    # -- lifecycle ------------------------------------------------------------------------
+
+    def startup(self) -> None:
+        report = self._core.startup()
+        self._refresh_presence()
+        cards = [*report.undismissed, *report.missed]
+        if cards:
+            self.reminder_delivered.emit(cards)
+
+    def start_timer(self) -> None:
+        self._timer.start()
+
+    def shutdown(self) -> None:
+        """Stop every timer; call before the store closes."""
+        self._timer.stop()
+        self._settle.stop()
+
+    def tick(self) -> None:
+        report = self._core.tick()
+        if report.expired or report.clock_canceled:
+            self.approvals_changed.emit()
+            self.activity_changed.emit()
+            self._refresh_presence()
+        if report.delivered:
+            self.reminders_changed.emit()
+            self.activity_changed.emit()
+            self.reminder_delivered.emit(list(report.delivered))
+        self.ticked.emit()
+
+    # -- state ----------------------------------------------------------------------------
+
+    @property
+    def presence(self) -> PresenceState:
+        return self._presence
+
+    @property
+    def paused(self) -> bool:
+        return self._core.paused
+
+    @property
+    def locked(self) -> bool:
+        return self._core.locked
+
+    @property
+    def core(self) -> EvaCore:
+        return self._core
+
+    def _set_presence(self, state: PresenceState) -> None:
+        if state is not self._presence:
+            self._presence = state
+            self.presence_changed.emit(state)
+
+    def _refresh_presence(self) -> None:
+        if self._core.locked:
+            self._set_presence(PresenceState.LOCKED)
+        elif self._core.paused:
+            self._set_presence(PresenceState.PAUSED)
+        elif self._core.pending():
+            self._set_presence(PresenceState.WAITING)
+        else:
+            self._set_presence(PresenceState.READY)
+
+    # -- conversation ---------------------------------------------------------------------
+
+    def send(self, text: str) -> Turn | None:
+        text = text.strip()
+        if not text:
+            return None
+        self.messages.append(ChatMessage("you", text))
+        self._set_presence(PresenceState.WORKING)
+        turn = self._core.submit_text(text)
+        self.messages.append(ChatMessage("eva", turn.reply_text, turn.label))
+        self.conversation_changed.emit()
+        if turn.control is not None:
+            self.controls_changed.emit()
+            self.approvals_changed.emit()
+            self.activity_changed.emit()
+        if turn.request is not None:
+            self.approvals_changed.emit()
+            self.activity_changed.emit()
+            self.approval_requested.emit(turn.request.id)
+        self._refresh_presence()
+        return turn
+
+    def _say(self, text: str) -> None:
+        self.messages.append(ChatMessage("eva", text))
+        self.conversation_changed.emit()
+
+    # -- approvals ------------------------------------------------------------------------
+
+    def pending(self) -> list[RequestView]:
+        return self._core.pending()
+
+    def request_view(self, request_id: str) -> RequestView | None:
+        return self._core.request_view(request_id)
+
+    def approve(self, request_id: str, digest: bytes) -> ApproveOutcome:
+        self._set_presence(PresenceState.EXECUTING)
+        view = self._core.request_view(request_id)
+        outcome = self._core.approve(request_id, digest)
+        if outcome.ok:
+            self._say(_approved_text(view))
+            self._set_presence(PresenceState.DONE)
+            self._settle.start()
+        else:
+            self._say(_FAILURE_TEXT.get(outcome.code, "That request could not be completed."))
+            self._refresh_presence()
+        self.approvals_changed.emit()
+        self.reminders_changed.emit()
+        self.activity_changed.emit()
+        return outcome
+
+    def deny(self, request_id: str) -> bool:
+        result = self._core.deny(request_id)
+        if result.ok:
+            self._say("Denied. Nothing was changed.")
+        elif result.code == "expired":
+            self._say("That request had already expired. Nothing was changed.")
+        self.approvals_changed.emit()
+        self.activity_changed.emit()
+        self._refresh_presence()
+        return result.ok
+
+    # -- reminders ------------------------------------------------------------------------
+
+    def reminders(self) -> list[ReminderView]:
+        return self._core.reminders()
+
+    def request_cancel_reminder(self, reminder_id: str) -> None:
+        turn = self._core.request_cancel_reminder(reminder_id)
+        self._say(turn.reply_text)
+        self.approvals_changed.emit()
+        self.activity_changed.emit()
+        if turn.request is not None:
+            self.approval_requested.emit(turn.request.id)
+        self._refresh_presence()
+
+    def dismiss(self, occurrence_id: str) -> None:
+        self._core.dismiss(occurrence_id)
+
+    # -- activity, privacy, settings -------------------------------------------------------
+
+    def activity(self, limit: int = 200) -> list[ActivityEntry]:
+        return self._core.activity(limit)
+
+    def verify_history(self) -> ChainResult:
+        return self._core.verify_history()
+
+    def delete_history(self) -> int:
+        removed = self._core.delete_history()
+        self.activity_changed.emit()
+        return removed
+
+    def capabilities(self) -> tuple[Capability, ...]:
+        return self._core.capabilities()
+
+    # -- controls -------------------------------------------------------------------------
+
+    def toggle_pause(self) -> None:
+        if self._core.paused:
+            self._core.resume()
+            self._say("Eva resumed. New requests are allowed again.")
+        else:
+            canceled = self._core.pause()
+            suffix = (
+                f" {canceled} pending request{'s' if canceled != 1 else ''} canceled."
+                if canceled
+                else ""
+            )
+            self._say(f"Eva is paused. New requests are blocked.{suffix}")
+        self._after_control()
+
+    def stop(self) -> None:
+        canceled = self._core.stop()
+        self._say(
+            "Stopped. Nothing was waiting for approval."
+            if not canceled
+            else f"Stopped. {canceled} request{'s' if canceled != 1 else ''} canceled."
+        )
+        self._after_control()
+
+    def lock(self) -> None:
+        self._core.lock()
+        self._after_control()
+
+    def unlock(self) -> None:
+        self._core.unlock()
+        self._after_control()
+
+    def _after_control(self) -> None:
+        self.controls_changed.emit()
+        self.approvals_changed.emit()
+        self.activity_changed.emit()
+        self._refresh_presence()
+
+
+def _approved_text(view: RequestView | None) -> str:
+    if view is None:
+        return "Approved once. Done."
+    rows = dict(view.rows)
+    if view.action_type == "reminder.create":
+        return f"Approved once. Reminder set for {rows.get('When', 'the chosen time')}."
+    if view.action_type == "reminder.cancel":
+        return "Approved once. The reminder was canceled."
+    return "Approved once. Done."

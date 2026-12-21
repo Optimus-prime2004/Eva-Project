@@ -7,7 +7,9 @@ from collections.abc import Callable
 from eva.core.domain.models import JsonValue
 from eva.core.ports import Store
 
-HOTKEY_CHOICES = ("Ctrl+Alt+Space", "Ctrl+Shift+Space", "Ctrl+Alt+E")
+# Win+Alt avoids the AltGr clash of Ctrl+Alt and the code-editor clash of Ctrl+Shift
+# (ARCHITECTURE.md §9.5). If Windows refuses it, Settings says so and offers the others.
+HOTKEY_CHOICES = ("Win+Alt+E", "Ctrl+Alt+Space", "Ctrl+Shift+Space")
 DEFAULT_HOTKEY = HOTKEY_CHOICES[0]
 
 _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {

@@ -1,0 +1,206 @@
+"""Composition root: builds the store, core and desktop UI, then runs the Qt event loop."""
+
+from __future__ import annotations
+
+import logging
+import platform
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import QLockFile, QTimer, QtMsgType, qInstallMessageHandler, qVersion
+from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+
+from eva import __version__
+from eva.core.application import EvaCore
+from eva.core.clock import Clock, SystemClock
+from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.fonts import load_fonts
+from eva.desktop.ui.instance import acquire_instance_lock
+from eva.desktop.ui.main_window import MainWindow
+from eva.desktop.ui.theme import apply_theme
+from eva.desktop.ui.tray import EvaTray
+from eva.infra.logging_setup import close_logging, configure_logging, log_event
+from eva.infra.paths import DataLayout, data_dir, ensure_layout
+from eva.infra.security.keyring import KeyProtector, KeyRing, KeyUnavailableError
+from eva.infra.storage.migrator import MigrationError
+from eva.infra.storage.store import SqliteStore, open_store
+
+HOTKEY_ID = 0xE7A1
+SECOND_INSTANCE_TEXT = "Eva is already running. Look for it in the system tray."
+KEY_ERROR_TEXT = (
+    "Eva can't read its encryption key with this Windows account, so it won't open its data. "
+    "Nothing was changed."
+)
+MIGRATION_ERROR_TEXT = (
+    "Eva's database was changed or comes from a newer version, so Eva won't open it. "
+    "Nothing was changed. A backup is kept in the backups folder."
+)
+_QT_LEVELS = {
+    QtMsgType.QtDebugMsg: logging.DEBUG,
+    QtMsgType.QtInfoMsg: logging.INFO,
+    QtMsgType.QtWarningMsg: logging.WARNING,
+    QtMsgType.QtCriticalMsg: logging.ERROR,
+    QtMsgType.QtFatalMsg: logging.CRITICAL,
+}
+
+
+def _qt_message(mode: QtMsgType, _context: object, _message: str) -> None:
+    # Qt's text can include widget text, so only the fact and the level are logged.
+    logging.getLogger("eva.qt").log(_QT_LEVELS.get(mode, logging.WARNING), "qt.message")
+
+
+@dataclass
+class Composition:
+    store: SqliteStore
+    core: EvaCore
+    controller: DesktopController
+    window: MainWindow
+    tray: EvaTray | None = None
+    hotkey: object | None = None
+    shutdown_hooks: list[Callable[[], None]] = field(default_factory=list)
+
+    def shutdown(self) -> None:
+        self.controller.shutdown()
+        for hook in reversed(self.shutdown_hooks):
+            hook()
+        self.window.close_all_popups()
+        if self.tray is not None:
+            self.tray.hide()
+        self.store.close()
+
+
+def compose(
+    app: QApplication,
+    layout: DataLayout,
+    *,
+    protector: KeyProtector,
+    clock: Clock,
+    zone: str,
+    reduce_motion: bool | None = None,
+    high_contrast: bool = False,
+    use_tray: bool = True,
+    use_hotkey: bool = True,
+) -> Composition:
+    keyring = KeyRing.load_or_create(layout.keys, protector)
+    store = open_store(layout.database, keyring, backup_dir=layout.backups)
+    core = EvaCore.create(store, clock, keyring.audit_mac, zone)
+    fonts = load_fonts()
+    apply_theme(app, fonts, high_contrast=high_contrast)
+    preference = core.settings.get("ui.reduce_motion")
+    motion_off = bool(preference) if preference is not None else bool(reduce_motion)
+    controller = DesktopController(core, reduce_motion=motion_off)
+    window = MainWindow(controller, fonts, data_folder=str(layout.root))
+    composition = Composition(store, core, controller, window)
+
+    if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
+        tray = EvaTray(controller, window.bring_to_front, window.overlay.toggle, app.quit)
+        tray.show()
+        window.set_hide_on_close(True)
+        controller.reminder_delivered.connect(
+            lambda _cards: tray.notify_reminder() if not window.isVisible() else None
+        )
+        composition.tray = tray
+
+    if use_hotkey and sys.platform == "win32":
+        _wire_hotkey(app, composition)
+    return composition
+
+
+def _wire_hotkey(app: QApplication, composition: Composition) -> None:
+    from eva.infra.windows.hotkey import GlobalHotkey, HotkeyEventFilter
+
+    window = composition.window
+    hotkey = GlobalHotkey(HOTKEY_ID)
+    event_filter = HotkeyEventFilter(HOTKEY_ID, window.overlay.toggle)
+    app.installNativeEventFilter(event_filter)
+
+    def apply(text: str) -> None:
+        if hotkey.register(int(window.winId()), text):
+            window.settings_page.set_hotkey_status(
+                f"Registered with Windows. Press {text} to open quick ask."
+            )
+            log_event("hotkey.registered", hotkey=text)
+        else:
+            window.settings_page.set_hotkey_status(
+                f"Windows refused {text}. Another app may be using it. Choose another shortcut."
+            )
+            log_event("hotkey.refused", hotkey=text)
+
+    choice = composition.core.settings.get("ui.hotkey")
+    apply(choice if isinstance(choice, str) else "")
+    window.settings_page.hotkey_changed.connect(apply)
+    composition.hotkey = hotkey
+    composition.shutdown_hooks.append(hotkey.unregister)
+    composition.shutdown_hooks.append(lambda: app.removeNativeEventFilter(event_filter))
+
+
+def _notice(text: str, *, auto_close_ms: int | None = None) -> None:
+    box = QMessageBox(QMessageBox.Icon.Information, "Eva", text)
+    if auto_close_ms is not None:
+        QTimer.singleShot(auto_close_ms, box.close)
+    box.exec()
+
+
+def run_app(argv: list[str]) -> int:
+    app = QApplication(argv)
+    app.setApplicationName("Eva")
+    app.setApplicationDisplayName("Eva")
+    app.setQuitOnLastWindowClosed(False)
+    layout = ensure_layout(data_dir())
+    handler = configure_logging(layout.logs, capture_warnings=True)
+    qInstallMessageHandler(_qt_message)
+    lock: QLockFile | None = acquire_instance_lock(layout.instance_lock)
+    if lock is None:
+        log_event("app.second_instance")
+        _notice(SECOND_INSTANCE_TEXT, auto_close_ms=5000)
+        close_logging(handler)
+        return 1
+    try:
+        return _run_locked(app, layout, argv)
+    finally:
+        lock.unlock()
+        close_logging(handler)
+
+
+def _run_locked(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
+    from eva.infra.security.dpapi import DpapiKeyProtector
+    from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
+
+    try:
+        composition = compose(
+            app,
+            layout,
+            protector=DpapiKeyProtector(),
+            clock=SystemClock(),
+            zone=system_zone(),
+            reduce_motion=not animations_enabled(),
+            high_contrast=high_contrast_enabled(),
+        )
+    except KeyUnavailableError:
+        log_event("app.key_unavailable")
+        _notice(KEY_ERROR_TEXT)
+        return 2
+    except MigrationError:
+        log_event("app.migration_refused")
+        _notice(MIGRATION_ERROR_TEXT)
+        return 3
+
+    log_event(
+        "app.started",
+        version=__version__,
+        platform="windows",
+        python_version=platform.python_version(),
+        qt_version=qVersion(),
+    )
+    composition.controller.startup()
+    composition.controller.start_timer()
+    if "--minimized" in argv and composition.tray is not None:
+        composition.window.hide()
+    else:
+        composition.window.show()
+    try:
+        return app.exec()
+    finally:
+        composition.shutdown()
+        log_event("app.stopped")
