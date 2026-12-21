@@ -12,7 +12,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 
-MAX_SAFE_INT = 2**53
+MAX_SAFE_INT = 2**53 - 1  # RFC 7493 I-JSON / ECMAScript Number.MAX_SAFE_INTEGER
 
 
 class CanonicalError(ValueError):

@@ -34,10 +34,17 @@ def test_floats_rejected(bad: object) -> None:
         canonical_json(bad)
 
 
-def test_large_ints_rejected() -> None:
+@pytest.mark.parametrize("bad", [2**53, -(2**53), 2**53 + 1])
+def test_ints_outside_safe_range_rejected(bad: int) -> None:
+    # RFC 7493 / ECMAScript safe integers: |n| <= 2**53 - 1. 2**53 and 2**53 + 1 collapse to the
+    # same IEEE-754 double in other parsers, which would let two inputs share one digest.
     with pytest.raises(CanonicalError):
-        canonical_json(2**53 + 1)
-    assert canonical_json(2**53) == b"9007199254740992"
+        canonical_json(bad)
+
+
+def test_largest_safe_int_accepted() -> None:
+    assert canonical_json(2**53 - 1) == b"9007199254740991"
+    assert canonical_json(-(2**53 - 1)) == b"-9007199254740991"
 
 
 def test_non_string_keys_rejected() -> None:
