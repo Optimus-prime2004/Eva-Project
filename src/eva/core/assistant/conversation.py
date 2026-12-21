@@ -1,0 +1,83 @@
+"""Conversation turns: interpreter results become replies, controls or approval requests.
+
+The conversation can create a request awaiting approval. It has no way to approve one.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from eva.core.assistant.interpreter import (
+    Answer,
+    Ask,
+    Control,
+    ControlKind,
+    Draft,
+    Need,
+    Propose,
+    RuleInterpreter,
+    Unrecognized,
+)
+from eva.core.domain.models import ActionRequest
+from eva.core.ids import new_id
+from eva.core.policy.decisions import Clarify, PolicyContext
+from eva.core.services.approvals import ApprovalService, Submitted
+
+SUBMITTED_REPLY = "Review the details in the approval window. Nothing happens unless you approve."
+
+
+@dataclass(frozen=True)
+class Turn:
+    reply_text: str
+    label: str | None = None
+    request: ActionRequest | None = None  # a request now waiting for approval
+    control: ControlKind | None = None
+
+
+class CommandService:
+    def __init__(
+        self,
+        interpreter: RuleInterpreter,
+        approvals: ApprovalService,
+        context: Callable[[], PolicyContext],
+        on_control: Callable[[ControlKind], str],
+    ) -> None:
+        self._interpreter = interpreter
+        self._approvals = approvals
+        self._context = context
+        self._on_control = on_control
+        self._session_id = new_id()
+        self._draft: Draft | None = None
+
+    @property
+    def awaiting_answer(self) -> bool:
+        return self._draft is not None
+
+    def reset(self) -> None:
+        self._draft = None
+
+    def handle(self, text: str) -> Turn:
+        ctx = self._context()
+        result = self._interpreter.interpret(text, ctx.now, ctx.zone, self._draft)
+        match result:
+            case Ask(question=question, draft=draft):
+                self._draft = draft
+                return Turn(question)
+            case Unrecognized(reply=reply):
+                return Turn(reply)  # an open question stays open
+            case Answer(text=reply, label=label):
+                return Turn(reply, label)
+            case Control(kind=kind):
+                self._draft = None
+                return Turn(self._on_control(kind), control=kind)
+            case Propose(proposal=proposal):
+                self._draft = None
+                outcome = self._approvals.submit(proposal, ctx, self._session_id)
+                if isinstance(outcome, Submitted):
+                    return Turn(SUBMITTED_REPLY, request=outcome.request)
+                if isinstance(outcome, Clarify):
+                    what = str(proposal.params.get("text", ""))
+                    self._draft = Draft(what, Need.TIME)
+                    return Turn(outcome.question)
+                return Turn(outcome.message)
