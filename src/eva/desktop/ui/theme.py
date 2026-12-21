@@ -166,6 +166,7 @@ def apply_theme(app: QApplication, fonts: FontFamilies, *, high_contrast: bool) 
     app.setFont(font)
     if high_contrast:
         app.setStyleSheet("")
+        app.setPalette(QPalette())  # an unresolved palette restores the system colours
         return
     palette = app.palette()
     for role, colour in (

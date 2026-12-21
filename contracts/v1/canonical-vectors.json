@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "about": "Canonical JSON (RFC 8785 subset: no floats, integers within +/-(2^53-1)) and SHA-256 content digests. Every implementation (Python now, Java in E3) must reproduce each canonical string byte for byte (UTF-8) and its sha256.",
+  "vectors": [
+    {
+      "name": "keys_sorted",
+      "input": {
+        "b": 2,
+        "a": 1
+      },
+      "canonical": "{\"a\":1,\"b\":2}",
+      "sha256": "43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777"
+    },
+    {
+      "name": "nested_and_arrays",
+      "input": {
+        "z": [
+          3,
+          {
+            "y": true,
+            "x": null
+          }
+        ],
+        "a": "s"
+      },
+      "canonical": "{\"a\":\"s\",\"z\":[3,{\"x\":null,\"y\":true}]}",
+      "sha256": "6864055f8cea2b5ef90b7218b4d2b3f116aa8556e93bdb63b63ca02d8d84f5b8"
+    },
+    {
+      "name": "empty_structures",
+      "input": {
+        "b": [],
+        "a": {}
+      },
+      "canonical": "{\"a\":{},\"b\":[]}",
+      "sha256": "aeeba1e56a144077f89e26c930dad7cf933e9383cfb8e33ddff618233b29be76"
+    },
+    {
+      "name": "top_level_array",
+      "input": [
+        true,
+        false,
+        null,
+        "x"
+      ],
+      "canonical": "[true,false,null,\"x\"]",
+      "sha256": "9a3c854a6a2f76e314ee4dfb72525a8d46982c3d93d5c334317b4165f3159c09"
+    },
+    {
+      "name": "tamil_kept_literal",
+      "input": {
+        "text": "காலை வணக்கம்"
+      },
+      "canonical": "{\"text\":\"காலை வணக்கம்\"}",
+      "sha256": "d917f50c6493c81846c02ef20f06386089cb2efee3381fb3b9f161533a71565c"
+    },
+    {
+      "name": "escapes",
+      "input": {
+        "t": "a\u0001b\nc\"d\\e/f"
+      },
+      "canonical": "{\"t\":\"a\\u0001b\\nc\\\"d\\\\e/f\"}",
+      "sha256": "7ca41086d72496b808105284cb282bde7cf001642d713ce25d70313889ef1770"
+    },
+    {
+      "name": "utf16_key_order",
+      "input": {
+        "！": 3,
+        "😀": 2,
+        "€": 1
+      },
+      "canonical": "{\"€\":1,\"😀\":2,\"！\":3}",
+      "sha256": "dfaa61a28b3ce1969215b7360a2e0c01c4ea3ffdef6260aa4951342668c1ae4c"
+    },
+    {
+      "name": "safe_integer_limits",
+      "input": {
+        "z": 0,
+        "n": -9007199254740991,
+        "m": 9007199254740991
+      },
+      "canonical": "{\"m\":9007199254740991,\"n\":-9007199254740991,\"z\":0}",
+      "sha256": "22c1e5da5c2a4fa45b9da79b15ed4ff365656229993f48280c156c1d36cb15e1"
+    },
+    {
+      "name": "reminder_material",
+      "input": {
+        "params": {
+          "zone": "Asia/Kolkata",
+          "title": "Call the bank",
+          "due_at_utc": "2026-12-21T11:30:00Z"
+        },
+        "action_version": 1,
+        "action_type": "reminder.create"
+      },
+      "canonical": "{\"action_type\":\"reminder.create\",\"action_version\":1,\"params\":{\"due_at_utc\":\"2026-12-21T11:30:00Z\",\"title\":\"Call the bank\",\"zone\":\"Asia/Kolkata\"}}",
+      "sha256": "19e9fa23c45cb220b17180d948cedf6e96606b770805a208171a0c35d3c6e611"
+    }
+  ]
+}

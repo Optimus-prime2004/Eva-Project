@@ -2,13 +2,14 @@
 
 Deleting history removes every row and stores the last removed row's MAC as the new anchor,
 with its own MAC tag, so the remaining chain still verifies and a forged anchor does not.
+Retention removes the oldest prefix the same way once entries are older than RETENTION.
 """
 
 from __future__ import annotations
 
 import hmac
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from eva.core.audit.events import GENESIS, ActivityEvent, ChainResult, MacFn, chain, verify_chain
 from eva.core.clock import Clock
@@ -16,6 +17,7 @@ from eva.core.domain.models import JsonValue
 from eva.core.ports import Store, Tx
 
 ANCHOR_KEY = "activity.anchor"
+RETENTION = timedelta(days=90)  # ARCHITECTURE.md §14 D9
 _ANCHOR_CONTEXT = b"eva:v1:activity-anchor:"
 
 
@@ -117,6 +119,25 @@ class ActivityService:
             self._recorder.record(tx, now, "security", action_type="history.delete")
         return removed
 
+    def apply_retention(self, now: datetime) -> int:
+        """Remove the oldest entries once they are older than RETENTION. Only a prefix is
+        removed (stopping at the first newer row), so the remaining chain stays contiguous."""
+        cutoff = now - RETENTION
+        with self._store.transaction() as tx:
+            rows = tx.activity_rows()
+            prefix = []
+            for row in rows:
+                if row.event.ts >= cutoff:
+                    break
+                prefix.append(row)
+            if not prefix:
+                return 0
+            last = prefix[-1]
+            removed = tx.purge_activity_through(last.seq or 0)
+            tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
+            self._recorder.record(tx, now, "security", action_type="history.retention")
+        return removed
+
 
 _NAMES = {"reminder.create": "Reminder", "reminder.cancel": "Reminder cancellation"}
 _DECISIONS = {
@@ -138,6 +159,7 @@ _SECURITY = {
     "control.lock": "Eva locked",
     "control.unlock": "Eva unlocked",
     "history.delete": "Activity history deleted",
+    "history.retention": "Activity older than 90 days removed",
 }
 
 

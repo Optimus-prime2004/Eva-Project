@@ -25,14 +25,16 @@ class Overlay(QWidget):
         self.setObjectName("Root")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAccessibleName("Eva quick ask")
-        self.setFixedWidth(560)
+        self.setFixedWidth(640)
 
         self.mark = PresenceMark(24, reduce_motion=controller.reduce_motion)
         self.state_label = label(controller.presence.label, muted=True)
         self.stop_button = button("Stop", name="Stop pending requests", kind="ghost")
         self.lock_button = button("Lock", name="Lock Eva", kind="ghost")
         self.open_button = button("Open", name="Open Eva window", kind="ghost")
+        self.pause_button = button("Pause everything", kind="danger")
         self.stop_button.clicked.connect(controller.stop)
+        self.pause_button.clicked.connect(controller.toggle_pause)
         self.lock_button.clicked.connect(self._lock)
         self._on_open = on_open
         self.open_button.clicked.connect(self._open)
@@ -53,6 +55,7 @@ class Overlay(QWidget):
         top.addWidget(self.stop_button)
         top.addWidget(self.lock_button)
         top.addWidget(self.open_button)
+        top.addWidget(self.pause_button)
         entry = QHBoxLayout()
         entry.addWidget(self.input, 1)
         entry.addWidget(self.send_button)
@@ -63,6 +66,8 @@ class Overlay(QWidget):
         layout.addLayout(entry)
         layout.addWidget(self.reply_label)
         controller.presence_changed.connect(self._presence)
+        controller.controls_changed.connect(self._sync_pause)
+        self._sync_pause()
 
     def toggle(self) -> None:
         if self.isVisible():
@@ -81,6 +86,11 @@ class Overlay(QWidget):
     def _presence(self, state: PresenceState) -> None:
         self.mark.set_state(state)
         self.state_label.setText(state.label)
+
+    def _sync_pause(self) -> None:
+        paused = self._controller.paused
+        self.pause_button.setText("Resume" if paused else "Pause everything")
+        self.pause_button.setAccessibleName("Resume Eva" if paused else "Pause everything")
 
     def _send(self) -> None:
         text = self.input.text()

@@ -6,7 +6,7 @@ The UI never touches the store, the policy engine or the services directly.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
@@ -111,6 +111,7 @@ class EvaCore:
         self._execution = ExecutionService(store, clock, policy, recorder, executors)
         self._scheduler = ReminderScheduler(store, clock, recorder)
         self._activity = ActivityService(store, clock, recorder, audit_mac)
+        self._retention_day: date | None = None
         self._controls = ControlState(store, clock, recorder)
         self._settings = SettingsService(store)
         self._commands = CommandService(
@@ -164,12 +165,22 @@ class EvaCore:
     def startup(self) -> AppStartup:
         reconciled = self._execution.reconcile_on_startup()
         report = self._scheduler.startup()
+        self._retention_check()
         return AppStartup(reconciled, report.missed, report.undismissed)
 
     def tick(self) -> TickReport:
         clock_canceled = self._approvals.check_clock()
         expired = self._approvals.expire_due()
-        return TickReport(self._scheduler.tick(), expired, clock_canceled)
+        delivered = self._scheduler.tick()
+        self._retention_check()
+        return TickReport(delivered, expired, clock_canceled)
+
+    def _retention_check(self) -> None:
+        """Apply activity retention at startup and then once per UTC day while running."""
+        now = self._clock.now()
+        if self._retention_day != now.date():
+            self._retention_day = now.date()
+            self._activity.apply_retention(now)
 
     # -- conversation and requests ------------------------------------------------------------
 

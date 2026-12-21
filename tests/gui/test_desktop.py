@@ -391,3 +391,45 @@ def test_table_cells_paint_full_height_figures(ui: Ui, qtbot: QtBot) -> None:
         return max(rows) - min(rows) + 1
 
     assert ink(0) >= ink(1)
+
+
+def test_quick_ask_can_pause_everything(ui: Ui, qtbot: QtBot) -> None:
+    """The global shortcut opens quick ask; one more click pauses everything (§6.7)."""
+    open_approval(ui, qtbot)
+    overlay = ui.window.overlay
+    overlay.toggle()
+    assert overlay.pause_button.text() == "Pause everything"
+    qtbot.mouseClick(overlay.pause_button, Qt.MouseButton.LeftButton)
+    assert ui.core.paused and ui.core.pending() == []
+    assert overlay.pause_button.text() == "Resume"
+    qtbot.mouseClick(overlay.pause_button, Qt.MouseButton.LeftButton)
+    assert not ui.core.paused
+
+
+def test_high_contrast_keeps_system_colours(ui: Ui) -> None:
+    from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import QApplication
+
+    from eva.desktop.ui.theme import INK, apply_theme
+
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    try:
+        apply_theme(app, ui.fonts, high_contrast=True)
+        assert app.styleSheet() == ""
+        assert app.palette().color(QPalette.ColorRole.Window).name().upper() != INK.upper()
+    finally:
+        apply_theme(app, ui.fonts, high_contrast=False)
+
+
+def test_request_opens_approval_window_within_100ms(ui: Ui, qtbot: QtBot) -> None:
+    """ARCHITECTURE.md §13: UI response to input under 100 ms (best of three, offscreen)."""
+    timings = []
+    for minutes in (10, 11, 12):
+        ui.window.home.input.setText(f"remind me to stretch in {minutes} minutes")
+        started = time.perf_counter()
+        qtbot.keyClick(ui.window.home.input, Qt.Key.Key_Return)
+        assert ui.window.approval_windows()
+        timings.append(time.perf_counter() - started)
+        ui.controller.deny(ui.core.pending()[0].id)
+    assert min(timings) < 0.100, timings

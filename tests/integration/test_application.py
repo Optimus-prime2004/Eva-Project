@@ -257,3 +257,47 @@ def test_tick_expires_and_cancels_on_clock_change(env: Env, clock: ManualClock) 
 def test_device_identity_is_stable(env: Env, clock: ManualClock) -> None:
     first = core_for(env, clock).device_id
     assert core_for(reopen(env), clock).device_id == first
+
+
+# -- retention (ARCHITECTURE.md §8.3, D9: 90 days) ---------------------------------------------
+
+
+def test_activity_older_than_retention_is_purged_on_startup(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    core.pause()
+    core.resume()
+    old = len(core.activity())
+    clock.advance(timedelta(days=60).total_seconds())
+    core.lock()
+    core.unlock()
+    clock.advance(timedelta(days=31).total_seconds())  # first events are now 91 days old
+    later = core_for(env, clock)
+    entries = later.activity()
+    summaries = [e.summary for e in entries]
+    assert "Eva paused" not in summaries and "Eva locked" in summaries
+    assert summaries[0] == "Activity older than 90 days removed"
+    assert len(entries) == (2 + 1)  # lock, unlock, the retention record
+    assert later.verify_history().ok
+    assert old >= 2
+
+
+def test_retention_does_nothing_when_nothing_is_old(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    core.pause()
+    before = [e.summary for e in core.activity()]
+    clock.advance(timedelta(days=89).total_seconds())
+    later = core_for(env, clock)
+    assert [e.summary for e in later.activity()] == before
+
+
+def test_retention_runs_on_tick_once_per_day(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    core.pause()
+    core.resume()
+    clock.advance(timedelta(days=91).total_seconds())
+    core.tick()
+    core.tick()
+    summaries = [e.summary for e in core.activity()]
+    assert summaries.count("Activity older than 90 days removed") == 1
+    assert "Eva paused" not in summaries
+    assert core.verify_history().ok
