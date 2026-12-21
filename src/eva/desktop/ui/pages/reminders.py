@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 from eva.core.application import ReminderView
 from eva.core.domain.models import ReminderState
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.widgets import button, label, rule, wrapped
+from eva.desktop.ui.widgets import button, clear_layout, label, rule, wrapped
 
 EMPTY_TEXT = "No reminders yet. Try: remind me to stretch in 10 minutes."
 PAST_STATE = {
@@ -46,10 +46,7 @@ class RemindersPage(QWidget):
         return list(self._titles)
 
     def refresh(self) -> None:
-        while self._rows.count():
-            item = self._rows.takeAt(0)
-            if item is not None and (widget := item.widget()) is not None:
-                widget.deleteLater()
+        clear_layout(self._rows)
         reminders = self._controller.reminders()
         upcoming = [r for r in reminders if r.state is ReminderState.SCHEDULED]
         past = [r for r in reminders if r.state is not ReminderState.SCHEDULED]

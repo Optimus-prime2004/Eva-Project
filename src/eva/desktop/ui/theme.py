@@ -6,7 +6,7 @@ Ink surfaces carry Eva's words and lists; paper surfaces are trusted system surf
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
 from eva.desktop.ui.fonts import FontFamilies
@@ -105,6 +105,15 @@ QPushButton[kind="ghost"] {{ background: transparent; border-color: transparent;
 QPushButton[kind="ghost"]:hover {{ color: {MIST}; }}
 QPushButton[kind="ghost"]:focus {{ border: 2px solid {BRASS}; }}
 
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle {{ background: {SLATE_RAISED}; border-radius: 4px; margin: 2px; }}
+QScrollBar::handle:vertical {{ min-height: 32px; }}
+QScrollBar::handle:horizontal {{ min-width: 32px; }}
+QScrollBar::handle:hover {{ background: {PEWTER}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+
 QTableWidget {{
     background: {INK}; gridline-color: {HAIRLINE}; border: 1px solid {HAIRLINE};
     selection-background-color: {SLATE_RAISED}; selection-color: {MIST};
@@ -121,7 +130,8 @@ QWidget[paper="true"] QLabel[muted="true"] {{ color: {PAPER_MUTED}; }}
 QWidget[paper="true"] QLabel[fieldName="true"] {{ color: {PAPER_MUTED}; }}
 QWidget[paper="true"] QLabel[mono="true"] {{ color: {INK}; }}
 QWidget[paper="true"] QLabel[headline="true"] {{ font-size: {TITLE}px; font-weight: 600; }}
-QWidget[paper="true"] QFrame[rule="true"] {{ background: {PAPER_LINE}; max-height: 1px; }}
+QWidget[rule="true"] {{ background: {HAIRLINE}; }}
+QWidget[paper="true"] QWidget[rule="true"] {{ background: {PAPER_LINE}; }}
 QWidget[paper="true"] QPushButton {{
     background: #FFFFFF;
     color: {INK};
@@ -144,8 +154,16 @@ QWidget[paper="true"] QLabel[status="true"] {{ color: {INK}; font-weight: 600; }
 """
 
 
+FIGURES = QFont.Tag("tnum")
+
+
 def apply_theme(app: QApplication, fonts: FontFamilies, *, high_contrast: bool) -> None:
     """Apply Eva's look. With Windows high contrast on, keep the system colours instead."""
+    font = QFont(fonts.ui)
+    # Mukta Malar's default figures sit below cap height, so "E0" reads as "Eo" and times look
+    # small. Its tabular figures are full height and keep countdowns from jittering.
+    font.setFeature(FIGURES, 1)
+    app.setFont(font)
     if high_contrast:
         app.setStyleSheet("")
         return

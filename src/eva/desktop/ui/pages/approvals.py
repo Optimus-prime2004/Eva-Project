@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QScrollArea, QVB
 
 from eva.core.application import RequestView
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.widgets import button, card, clock_text, label, wrapped
+from eva.desktop.ui.widgets import button, card, clear_layout, clock_text, label, wrapped
 
 EMPTY_TEXT = "Nothing is waiting for your approval."
 
@@ -47,10 +47,7 @@ class ApprovalsPage(QWidget):
         if [v.id for v in views] == self._ids:
             self._update_countdowns(views)
             return
-        while self._rows.count():
-            item = self._rows.takeAt(0)
-            if item is not None and (widget := item.widget()) is not None:
-                widget.deleteLater()
+        clear_layout(self._rows)
         self._countdowns.clear()
         self._ids = [v.id for v in views]
         if not views:

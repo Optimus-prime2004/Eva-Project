@@ -28,7 +28,7 @@ from eva.desktop.ui.pages.reminders import RemindersPage
 from eva.desktop.ui.pages.settings import SettingsPage
 from eva.desktop.ui.presence import PresenceMark, PresenceState
 from eva.desktop.ui.reminder_popup import ReminderPopup
-from eva.desktop.ui.widgets import button, clock_text, label, wrapped
+from eva.desktop.ui.widgets import button, clear_layout, clock_text, label, wrapped
 
 RIGHT_PANEL_MIN_WIDTH = 960
 # The strip names every input Eva could use and its real state in this build.
@@ -191,21 +191,34 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setProperty("paper", True)
         page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(48, 48, 48, 48)
-        layout.setSpacing(14)
-        layout.addStretch(1)
-        layout.addWidget(label("Eva is locked", headline=True), 0, Qt.AlignmentFlag.AlignHCenter)
+        # A fixed-width column between stretches: a word-wrapped label given an alignment gets
+        # its one-line size hint and is clipped, so the column carries the width instead.
+        column = QWidget()
+        column.setFixedWidth(460)
+        inner = QVBoxLayout(column)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(14)
+        headline = label("Eva is locked", headline=True)
+        headline.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         note = wrapped(
             "Conversation and private panels are hidden. In this build anyone at this PC can "
             "unlock; Windows Hello unlock comes in milestone E1.",
             muted=True,
         )
-        note.setMaximumWidth(460)
-        layout.addWidget(note, 0, Qt.AlignmentFlag.AlignHCenter)
+        note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.unlock_button = button("Unlock", name="Unlock Eva", kind="primary")
         self.unlock_button.clicked.connect(self._controller.unlock)
-        layout.addWidget(self.unlock_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        inner.addWidget(headline)
+        inner.addWidget(note)
+        inner.addWidget(self.unlock_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(column)
+        row.addStretch(1)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(48, 48, 48, 48)
+        layout.addStretch(1)
+        layout.addLayout(row)
         layout.addStretch(2)
         return page
 
@@ -296,7 +309,7 @@ class MainWindow(QMainWindow):
         approvals = self._rail_buttons[1]
         approvals.setText(f"Approvals  {count}" if count else "Approvals")
         approvals.setAccessibleName(f"Approvals, {count} waiting" if count else "Approvals")
-        _clear(self._waiting)
+        clear_layout(self._waiting)
         if not views:
             self._waiting.addWidget(label("Nothing right now", muted=True))
         for view in views[:3]:
@@ -319,7 +332,7 @@ class MainWindow(QMainWindow):
         return row
 
     def _refresh_coming_up(self) -> None:
-        _clear(self._coming)
+        clear_layout(self._coming)
         upcoming = [r for r in self._controller.reminders() if r.state.value == "scheduled"][:3]
         if not upcoming:
             self._coming.addWidget(label("No reminders", muted=True))
@@ -362,10 +375,3 @@ class MainWindow(QMainWindow):
             return
         self.close_all_popups()
         super().closeEvent(event)
-
-
-def _clear(layout: QVBoxLayout) -> None:
-    while layout.count():
-        item = layout.takeAt(0)
-        if item is not None and (widget := item.widget()) is not None:
-            widget.deleteLater()

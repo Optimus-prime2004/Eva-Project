@@ -17,9 +17,12 @@ from PySide6.QtWidgets import (
 )
 
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.widgets import button, label, wrapped
+from eva.desktop.ui.widgets import PlainTextDelegate, button, full_height_figures, label, wrapped
 
 COLUMNS = ("Time", "What happened", "Receipt", "Detail")
+FITTED = (0, 2, 3)
+# ResizeToContents leaves ~6 px of slack; at 125% scaling glyphs round wider and get elided.
+CELL_SLACK = 28
 
 
 class ActivityPage(QWidget):
@@ -39,10 +42,12 @@ class ActivityPage(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setShowGrid(False)
+        self.table.setItemDelegate(PlainTextDelegate(self.table))
+        full_height_figures(self.table)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for column in (0, 2, 3):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        for column in FITTED:
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
 
         actions = QHBoxLayout()
         actions.addWidget(self.verify_button)
@@ -74,6 +79,19 @@ class ActivityPage(QWidget):
             values = (_when(entry.ts, zone), entry.summary, entry.receipt_id or "", detail)
             for column, value in enumerate(values):
                 self.table.setItem(row, column, QTableWidgetItem(value))
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        self.table.ensurePolished()
+        metrics = self.table.fontMetrics()
+        for column in FITTED:
+            texts = [COLUMNS[column]]
+            for row in range(self.table.rowCount()):
+                item = self.table.item(row, column)
+                if item is not None:
+                    texts.append(item.text())
+            width = max(metrics.horizontalAdvance(text) for text in texts) + CELL_SLACK
+            self.table.setColumnWidth(column, width)
 
     def verify(self) -> None:
         result = self._controller.verify_history()

@@ -114,8 +114,6 @@ class PresenceMark(QWidget):
 
 
 def paint_kolam(painter: QPainter, rect: QRectF, state: PresenceState, phase: float) -> None:
-    if state is PresenceState.LOCKED:
-        return
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.translate(rect.topLeft())
     size = rect.width()
@@ -125,7 +123,8 @@ def paint_kolam(painter: QPainter, rect: QRectF, state: PresenceState, phase: fl
     path = kolam_path(size)
     line_width = max(1.2, size / 18)
 
-    base = grey if state is PresenceState.PAUSED else dim
+    muted = state in (PresenceState.PAUSED, PresenceState.LOCKED)
+    base = grey if muted else dim
     if state in (PresenceState.DONE, PresenceState.WAITING):
         base = brass
     painter.setPen(QPen(base, line_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -142,7 +141,7 @@ def paint_kolam(painter: QPainter, rect: QRectF, state: PresenceState, phase: fl
         painter.setPen(pen)
         painter.drawPath(_segment(path, 0.0, max(phase, 0.05)))
 
-    dot_colour = grey if state is PresenceState.PAUSED else brass
+    dot_colour = grey if muted else brass
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(dot_colour)
     radius = max(1.0, size / 22)

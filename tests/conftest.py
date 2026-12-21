@@ -21,3 +21,8 @@ def _close_stores() -> Iterator[None]:
     from tests.helpers import close_all_stores
 
     close_all_stores()
+
+
+def pytest_report_header() -> str:
+    platform = os.environ.get("QT_QPA_PLATFORM", "windows (real desktop)")
+    return f"Qt platform for GUI tests: {platform}"

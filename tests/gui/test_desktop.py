@@ -247,3 +247,147 @@ def test_window_lays_out_at_common_widths(ui: Ui, qtbot: QtBot, width: int) -> N
     ui.window.resize(width, 720)
     qtbot.wait(10)
     assert ui.window.home.input.isVisible()
+
+
+# -- defects found by the real-platform screenshot walkthrough --------------------------------
+
+
+def _visible_texts(root: QWidget, top: QWidget) -> list[str]:
+    return [w.text() for w in root.findChildren(QLabel) if w.isVisibleTo(top) and w.text()]
+
+
+def test_replaced_rows_are_not_left_on_screen(ui: Ui, qtbot: QtBot) -> None:
+    approval = open_approval(ui, qtbot, "remind me to call the plumber at 5 pm")
+    panel_texts = _visible_texts(ui.window.right_panel, ui.window)
+    assert "Nothing right now" not in panel_texts
+    qtbot.waitUntil(approval.approve_button.isEnabled, timeout=2500)
+    qtbot.mouseClick(approval.approve_button, Qt.MouseButton.LeftButton)
+    page = ui.window.reminders_page
+    ui.window.show_page(page)
+    assert _visible_texts(page, ui.window).count("Call the plumber") == 1
+    qtbot.wait(20)  # Qt shows widgets newly added to a visible layout via a queued call
+    assert _visible_texts(ui.window.right_panel, ui.window).count("Call the plumber") == 1
+
+
+def test_transcript_follows_new_messages(ui: Ui, qtbot: QtBot) -> None:
+    ui.window.resize(900, 600)
+    for _ in range(4):
+        ui.say(qtbot, "help")
+    bar = ui.window.home.transcript_scroll.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0 and bar.value() == bar.maximum(), timeout=2000)
+
+
+def test_wrapped_text_is_not_clipped_on_lock_screen(ui: Ui, qtbot: QtBot) -> None:
+    qtbot.mouseClick(ui.window.lock_button, Qt.MouseButton.LeftButton)
+    qtbot.wait(50)
+    for widget in ui.window.findChildren(QLabel):
+        if widget.isVisibleTo(ui.window) and widget.wordWrap():
+            assert widget.height() >= widget.heightForWidth(widget.width()), widget.text()
+
+
+def test_digits_render_at_cap_height(ui: Ui) -> None:
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    def ink(text: str) -> int:
+        probe = QLabel(text)
+        probe.ensurePolished()
+        image = QImage(200, 80, QImage.Format.Format_ARGB32)
+        image.fill(QColor("white"))
+        painter = QPainter(image)
+        font = probe.font()
+        font.setPixelSize(40)  # large enough to tell figure styles apart
+        painter.setFont(font)
+        painter.setPen(QColor("black"))
+        painter.drawText(10, 60, text)
+        painter.end()
+        rows = [
+            y for y in range(80) if any(image.pixelColor(x, y).value() < 128 for x in range(200))
+        ]
+        return max(rows) - min(rows) + 1
+
+    assert ink("0") >= ink("H") - 1  # lining figures, so "E0" never reads as "Eo"
+
+
+def test_activity_columns_fit_their_text(ui: Ui, qtbot: QtBot) -> None:
+    approval = open_approval(ui, qtbot)
+    qtbot.waitUntil(approval.approve_button.isEnabled, timeout=2500)
+    qtbot.mouseClick(approval.approve_button, Qt.MouseButton.LeftButton)
+    ui.window.show_page(ui.window.activity_page)
+    table = ui.window.activity_page.table
+    qtbot.wait(20)
+    metrics = QFontMetrics(table.font())
+    for column in (0, 2):
+        for row in range(table.rowCount()):
+            item = table.item(row, column)
+            if item is not None and item.text():
+                # Slack for fractional display scaling (125% rounds glyphs wider than 1x metrics).
+                needed = metrics.horizontalAdvance(item.text()) + 16
+                assert table.columnWidth(column) >= needed, item.text()
+
+
+def test_locked_presence_mark_is_drawn(ui: Ui) -> None:
+    from eva.desktop.ui.presence import kolam_pixmap
+
+    image = kolam_pixmap(32, PresenceState.LOCKED).toImage()
+    assert any(image.pixelColor(x, y).alpha() > 0 for x in range(32) for y in range(32))
+
+
+def test_settings_shows_data_folder_without_account_name() -> None:
+    from eva.desktop.ui.pages.settings import display_path
+
+    env = {"LOCALAPPDATA": r"C:\Users\Someone\AppData\Local", "USERPROFILE": r"C:\Users\Someone"}
+    assert display_path(r"C:\Users\Someone\AppData\Local\Eva", env) == r"%LOCALAPPDATA%\Eva"
+    assert display_path(r"c:\users\someone\Documents\Eva", env) == r"%USERPROFILE%\Documents\Eva"
+    assert display_path(r"D:\EvaData", env) == r"D:\EvaData"
+    assert display_path(r"C:\Users\SomeoneElse\Eva", env) == r"C:\Users\SomeoneElse\Eva"
+
+
+def test_dividers_are_hairlines(ui: Ui, qtbot: QtBot) -> None:
+    approval = open_approval(ui, qtbot)
+    qtbot.wait(20)
+    rules = [w for w in approval.findChildren(QWidget) if w.property("rule")]
+    assert rules and all(r.height() == 1 for r in rules), [r.height() for r in rules]
+
+
+def test_every_widget_uses_full_height_figures(ui: Ui, qtbot: QtBot) -> None:
+    qtbot.wait(20)
+    tag = QFont.Tag("tnum")
+    missing = {
+        f"{type(w).__name__}:{w.objectName()}"
+        for w in ui.window.findChildren(QWidget)
+        if w.font().featureValue(tag) != 1
+    }
+    assert not missing
+
+
+def test_table_cells_paint_full_height_figures(ui: Ui, qtbot: QtBot) -> None:
+    """Windows item views drop font features when they lay out cell text (EVA_GUI_REAL=1
+    shows it); the activity table paints its cells like labels do."""
+    from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
+
+    from eva.desktop.ui.widgets import PlainTextDelegate
+
+    assert isinstance(ui.window.activity_page.table.itemDelegate(), PlainTextDelegate)
+    table = QTableWidget(1, 2)
+    qtbot.addWidget(table)
+    table.setItemDelegate(PlainTextDelegate(table))
+    table.resize(400, 120)
+    for column, text in enumerate(("0000", "HHHH")):
+        table.setItem(0, column, QTableWidgetItem(text))
+    table.show()
+    qtbot.wait(20)
+
+    def ink(column: int) -> int:
+        image = table.viewport().grab(table.visualItemRect(table.item(0, column))).toImage()
+        background = image.pixelColor(1, 1).lightness()
+        rows = [
+            y
+            for y in range(image.height())
+            if any(
+                abs(image.pixelColor(x, y).lightness() - background) > 60
+                for x in range(image.width())
+            )
+        ]
+        return max(rows) - min(rows) + 1
+
+    assert ink(0) >= ink(1)

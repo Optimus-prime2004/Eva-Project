@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
+
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QComboBox, QGridLayout, QVBoxLayout, QWidget
 
 from eva import BUILD_LABEL, __version__
 from eva.core.application import HOTKEY_CHOICES
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.widgets import label, rule, wrapped
+from eva.desktop.ui.widgets import full_height_figures, label, rule, wrapped
 
 MOTION_CHOICES = (("Follow Windows", None), ("Reduce motion", True), ("Allow motion", False))
 
@@ -23,6 +26,7 @@ class SettingsPage(QWidget):
         settings = controller.core.settings
 
         self.motion = QComboBox()
+        full_height_figures(self.motion)
         self.motion.setAccessibleName("Motion")
         for text, _ in MOTION_CHOICES:
             self.motion.addItem(text)
@@ -32,6 +36,7 @@ class SettingsPage(QWidget):
         self.motion.currentIndexChanged.connect(self._motion_changed)
 
         self.hotkey = QComboBox()
+        full_height_figures(self.hotkey)
         self.hotkey.setAccessibleName("Global shortcut")
         self.hotkey.addItems(list(HOTKEY_CHOICES))
         current_hotkey = settings.get("ui.hotkey")
@@ -60,7 +65,7 @@ class SettingsPage(QWidget):
         )
         layout.addWidget(rule())
         layout.addWidget(label("Data folder", section=True))
-        folder = label(data_folder, mono=True)
+        folder = label(display_path(data_folder), mono=True)
         folder.setAccessibleName("Data folder")
         layout.addWidget(folder)
         layout.addWidget(rule())
@@ -85,3 +90,17 @@ class SettingsPage(QWidget):
     def _hotkey_changed(self, text: str) -> None:
         self._controller.core.settings.set("ui.hotkey", text)
         self.hotkey_changed.emit(text)
+
+
+def display_path(path: str, env: Mapping[str, str] | None = None) -> str:
+    """The data folder as Explorer accepts it, without the Windows account name, so a
+    screenshot or screen share of Settings doesn't reveal it."""
+    env = os.environ if env is None else env
+    for variable in ("LOCALAPPDATA", "USERPROFILE"):
+        base = env.get(variable, "").rstrip("\\")
+        if not base:
+            continue
+        lowered, prefix = path.lower(), base.lower()
+        if lowered == prefix or lowered.startswith(prefix + "\\"):
+            return f"%{variable}%" + path[len(base) :]
+    return path

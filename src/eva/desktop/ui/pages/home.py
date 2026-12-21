@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from eva.desktop.ui.controller import ChatMessage, DesktopController
@@ -27,10 +27,16 @@ class ConversationPage(QWidget):
         self._lines.addWidget(self._empty)
         self._lines.addStretch(1)
 
-        self._scroll = QScrollArea()
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setWidget(self.transcript)
-        self._scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.transcript_scroll = QScrollArea()
+        self.transcript_scroll.setWidgetResizable(True)
+        self.transcript_scroll.setWidget(self.transcript)
+        self.transcript_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        # Follow new messages. The range grows only after word-wrapped lines are laid out, so
+        # scrolling happens on rangeChanged, not right after the message is added.
+        self._follow = False
+        bar = self.transcript_scroll.verticalScrollBar()
+        bar.rangeChanged.connect(self._range_changed)
+        bar.actionTriggered.connect(self._user_scrolled)
 
         self.input = QLineEdit()
         self.input.setPlaceholderText("Type a request")
@@ -50,7 +56,7 @@ class ConversationPage(QWidget):
         layout.setContentsMargins(32, 24, 32, 20)
         layout.setSpacing(12)
         layout.addWidget(title)
-        layout.addWidget(self._scroll, 1)
+        layout.addWidget(self.transcript_scroll, 1)
         layout.addWidget(self.hint)
         layout.addLayout(entry)
 
@@ -72,11 +78,16 @@ class ConversationPage(QWidget):
         self._shown = len(messages)
         waiting = self._controller.core.awaiting_answer
         self.hint.setText("Eva is waiting for your answer." if waiting else "")
-        QTimer.singleShot(0, self._scroll_to_end)
-
-    def _scroll_to_end(self) -> None:
-        bar = self._scroll.verticalScrollBar()
+        self._follow = True
+        bar = self.transcript_scroll.verticalScrollBar()
         bar.setValue(bar.maximum())
+
+    def _range_changed(self, _minimum: int, maximum: int) -> None:
+        if self._follow:
+            self.transcript_scroll.verticalScrollBar().setValue(maximum)
+
+    def _user_scrolled(self, _action: int) -> None:
+        self._follow = False  # reading back through the chat: stay where the person put it
 
 
 def _line(message: ChatMessage) -> QWidget:
