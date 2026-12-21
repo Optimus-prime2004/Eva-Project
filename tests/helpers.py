@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from eva.core.canonical import content_digest
-from eva.core.domain.models import ActionRequest, Origin, Preview, digest_material
+from eva.core.canonical import canonical_json, content_digest
+from eva.core.domain.models import (
+    ActionRequest,
+    JsonValue,
+    Origin,
+    Preview,
+    digest_material,
+)
 from eva.core.domain.states import RequestState
 from eva.core.ids import new_id
+from eva.infra.security.cipher import FieldCipher
 from eva.infra.security.keyring import KeyRing
 from eva.infra.storage.store import SqliteStore, open_store
 
@@ -104,4 +112,15 @@ def make_request(
         state_version=0,
         created_at=created,
         expires_at=expires,
+    )
+
+
+def tamper_params(env: Env, request_id: str, params: Mapping[str, JsonValue]) -> None:
+    """Simulate someone with the data key rewriting a stored request's parameters."""
+    cipher = FieldCipher(env.keyring.field_key)
+    blob = cipher.encrypt(
+        canonical_json(dict(params)), f"eva:v1:action_requests:params_enc:{request_id}"
+    )
+    env.store.connection.execute(
+        "UPDATE action_requests SET params_enc=? WHERE id=?", (blob, request_id)
     )

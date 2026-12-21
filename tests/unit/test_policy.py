@@ -328,3 +328,18 @@ def test_no_allow_outcome_exists(
     if isinstance(result, Offer):
         assert action in {"reminder.create", "reminder.cancel"}
         assert not paused and route == "local" and version == 1
+
+
+@pytest.mark.parametrize(
+    ("action_type", "label"),
+    [
+        ("reminder.create", "reminder.create"),
+        ("cloud.fallback", "cloud"),
+        ("settings.permission.grant", "settings.permission"),
+        ("Send Call the bank!", "unrecognised"),
+        ("remind.me.to.call.the.bank", "unrecognised"),
+        ("", "unrecognised"),
+    ],
+)
+def test_activity_label_never_echoes_untrusted_text(action_type: str, label: str) -> None:
+    assert ENGINE.activity_label(action_type) == label

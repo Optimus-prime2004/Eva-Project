@@ -51,6 +51,11 @@ class PolicyEngine:
         # 8. Offer, never allow.
         return decision
 
+    def activity_label(self, action_type: str) -> str:
+        """A safe name for the activity log: the registered name or family, never raw input."""
+        spec = self._registry.lookup(action_type)
+        return "unrecognised" if spec is None else spec.action_type.rstrip(".")
+
     @staticmethod
     def _profile_rule(proposal: ActionProposal) -> Deny | None:
         if not proposal.markers <= KNOWN_MARKERS or not proposal.data_classes <= KNOWN_DATA_CLASSES:
