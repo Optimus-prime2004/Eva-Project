@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | **Draft for owner review.** No code written. Implementation starts only after the owner approves this plan, and only for the milestone the owner names. |
-| Date | 2026-12-21 |
+| Status | Approved by the owner for **E0 only** on 2026-12-21. E0 is implemented on branch `feature/e0-foundation` (not pushed) and stops for owner review. E1 does not start without the owner's approval. |
+| Date | 2026-12-21, updated 2026-12-22 |
 | Inputs | `Eva-Standalone-Plan.md` v1.1, `ARCHITECTURE.md`, `SECURITY.md`, a read-only inventory of this PC's runtimes and hardware |
 
 ---
@@ -170,12 +170,12 @@ Legend: **T** automated test, **M** manual check (Windows checklist or real devi
 
 ## 5. Dependencies and hardware
 
-### 5.1 E0 dependencies (to be installed into a project virtual environment)
+### 5.1 E0 dependencies (installed in `.venv`; exact versions and wheel checks in `dependency-compatibility.md`)
 
 | Package | Purpose | Licence |
 |---|---|---|
 | Python 3.14 (python.org, per-user) | Runtime | PSF |
-| PySide6 (Qt 6) | UI, tray, timers | LGPL-3.0 (dynamic linking; relinkable in packaged build) |
+| PySide6-Essentials 6.12.1 (Qt 6) | UI, tray, timers | LGPL-3.0 (dynamic linking; relinkable in packaged build) |
 | pydantic v2 | Strict validation at boundaries, JSON Schema export | MIT |
 | cryptography | AES-GCM, HKDF, HMAC | Apache-2.0 / BSD |
 | tzdata | IANA time zones on Windows | Apache-2.0 |
@@ -184,7 +184,7 @@ Legend: **T** automated test, **M** manual check (Windows checklist or real devi
 | pip-tools, pip-audit | Hash-pinned locks, vulnerability audit | BSD, Apache-2.0 |
 | Mukta Malar, JetBrains Mono fonts | UI type | SIL OFL 1.1 (fallback: Windows system fonts) |
 
-No other runtime dependency is added in E0 without updating this table first.
+No other runtime dependency was added in E0. Installed runtime versions: Python 3.14.11, PySide6-Essentials 6.12.1 (shiboken6 6.12.1), pydantic 2.14.4 (pydantic-core 2.50.5), cryptography 51.0.1 (cffi 2.1.1, pycparser 3.12), tzdata 2026.6. Dev: pytest 9.2.0, pytest-qt 4.5.0, pytest-socket 0.8.1, hypothesis 6.177.1, ruff 0.17.8, mypy 2.5.0, pip-tools 7.7.0, pip-audit 2.10.1.
 
 ### 5.2 Later milestones (candidates, licence-checked before adoption)
 
@@ -209,29 +209,14 @@ No other runtime dependency is added in E0 without updating this table first.
 | Android phone | — | — | Real device, Android 11+, biometric hardware |
 | Server | — | — | Small VPS or equivalent for the relay (E5) |
 
-## 6. Environment setup (runs only after approval)
+## 6. Environment setup (done for E0; repeatable)
 
-PowerShell, from `D:\Eva Project`:
+What was run, from `D:\Eva Project` (details in `dependency-compatibility.md`):
 
-```powershell
-# 1. Install Python 3.14 for this user only (official package)
-winget install --id Python.Python.3.14 --scope user
-
-# 2. Version control (local only; nothing is pushed)
-git init
-
-# 3. Virtual environment and hash-pinned dependencies
-py -3.14 -m venv .venv
-.\.venv\Scripts\python -m pip install --upgrade pip pip-tools
-.\.venv\Scripts\pip-compile --generate-hashes requirements\runtime.in -o requirements\runtime.lock
-.\.venv\Scripts\pip-compile --generate-hashes requirements\dev.in -o requirements\dev.lock
-.\.venv\Scripts\pip install --require-hashes -r requirements\runtime.lock -r requirements\dev.lock
-
-# 4. Checks
-.\scripts\check.ps1     # ruff, mypy, pytest (sockets disabled), pip-audit
-```
-
-The existing Python 3.11 installation is left untouched. The exact winget package id and installer type are checked before running (python.org is moving Windows installs to its new install manager).
+1. Python 3.14.11 from python.org, installed for this user only (`InstallAllUsers=0 PrependPath=0`), signature checked. Python 3.11 stays the `python` on PATH, and a user `py.ini` keeps bare `py` on 3.11.
+2. `scripts\setup.ps1` creates `.venv` with that interpreter and installs from the hash-pinned lock files only (`--require-hashes --only-binary :all:`). Nothing is installed globally.
+3. `scripts\lock.ps1` regenerates `requirements\*.lock` with hashes after an `.in` change; `scripts\check_wheels.py` re-checks Python 3.14 wheels first.
+4. `scripts\check.ps1 [-SkipAudit] [-RealGui]` runs ruff, format check, mypy (strict), pytest (sockets disabled) and pip-audit; `-RealGui` also runs the GUI tests on the real Windows desktop.
 
 ---
 
@@ -253,86 +238,87 @@ Each milestone ends with its spec evidence, a `TEST_REPORT.md` entry and a stop 
 
 ## 8. E0 detailed checklist
 
-Each box is a test-first task. The detailed step-by-step plan for E0 is written after this plan is approved.
+Status after the E0 build (2026-12-22). Ticked items are implemented and covered by the tests named in `TEST_REPORT.md`. Notes say where the build differs from the line as first written.
 
 ### 8.1 Foundation
 
-- [ ] `git init`; `.gitignore` (venv, data dir, `*.db`, keys, signing material, `.env`); `.gitattributes`
-- [ ] Python 3.14 user install; `.venv`; `requirements/*.in` and hash-pinned `*.lock`
-- [ ] `pyproject.toml`: package `eva` under `src/`, ruff, mypy (strict for `eva.core`), pytest with `--disable-socket`, Qt offscreen for GUI tests
-- [ ] `scripts/setup.ps1`, `scripts/check.ps1`
-- [ ] Import-boundary test: `eva.core` imports no Qt, sqlite3, ctypes or network modules; `src/eva` imports no network modules at all
+- [x] git (branch `feature/e0-foundation`); `.gitignore` (venv, data dir, `*.db`, keys, signing material, `.env`); `.gitattributes` (LF)
+- [x] Python 3.14 user install; `.venv`; `requirements/*.in` and hash-pinned `*.lock`
+- [x] `pyproject.toml`: package `eva` under `src/`, ruff, mypy strict (for all of `eva`, not only `eva.core`), pytest with `--disable-socket` and `filterwarnings=error`, Qt offscreen for GUI tests unless `EVA_GUI_REAL=1`
+- [x] `scripts/setup.ps1`, `scripts/check.ps1` (plus `run.ps1`, `lock.ps1`, `check_wheels.py`, `export_contracts.py`, `capture_screenshots.py`)
+- [x] Import-boundary tests: `eva.core` imports no Qt, sqlite3, ctypes, pydantic or infra; `src/eva` imports no network modules (QtNetwork included); the UI does not import storage or policy
 
 ### 8.2 Core domain and services
 
-- [ ] `Clock` port, `SystemClock`, `ManualClock` test double; monotonic deadline helper
-- [ ] Canonical JSON (RFC 8785 subset; floats rejected) and SHA-256 digest; cross-check vectors for later Java parity
-- [ ] `ActionRequest` entity; transition table; `IllegalTransition`; compare-and-set versioning
-- [ ] Action registry: `reminder.create`, `reminder.cancel` offerable; denied catalogue (`cloud.*`, `company.*`, `sync.*`, `file.*`, `screen.*`, `audio.*`, `contacts.*`, `message.*`, `call.*`, `network.*`, `settings.permission.*`)
-- [ ] `PolicyService` with the 8 ordered rules (`ARCHITECTURE.md` §6.3)
-- [ ] Preview renderer: fixed templates, typed fields only
-- [ ] `ApprovalService` (approve, deny, cancel, expire) with `LocalDemoVerifier`
-- [ ] `ExecutionService`: re-run policy, recompute digest, atomic consume, single-transaction local effect
-- [ ] Expiry sweeper and backwards-clock guard
-- [ ] Startup reconciliation (EXECUTING → COMPLETED or UNKNOWN; overdue PENDING → EXPIRED)
-- [ ] `ReminderScheduler`: due query, exactly-once occurrence, late and missed labelling, redisplay of undismissed cards
-- [ ] Emergency pause and resume
-- [ ] `ActivityRecorder`: allow-list sanitiser, HMAC chain, verify-chain routine, retention purge with anchor
+- [x] `Clock` port, `SystemClock`, `ManualClock` test double; monotonic deadline helper
+- [x] Canonical JSON (RFC 8785 subset; floats rejected; integers within ±(2^53−1)) and SHA-256 digest; cross-check vectors in `contracts/v1/canonical-vectors.json` for the Java client
+- [x] `ActionRequest` entity; transition table; illegal transitions raise; compare-and-set versioning
+- [x] Action registry: `reminder.create`, `reminder.cancel` offerable; denied catalogue (`cloud.*`, `company.*`, `sync.*`, `file.*`, `screen.*`, `audio.*`, `contacts.*`, `message.*`, `call.*`, `network.*`, `settings.permission.*`)
+- [x] Policy engine with the 8 ordered rules (`ARCHITECTURE.md` §6.3; profile now runs before the registry)
+- [x] Preview renderer: fixed templates, typed fields only
+- [x] `ApprovalService` (approve, deny, cancel, expire). Note: the E0 method `local_demo` is recorded directly; the verifier interface arrives with Windows Hello in E1
+- [x] `ExecutionService`: re-run policy, recompute digest, atomic consume, single-transaction local effect
+- [x] Expiry sweeper and backwards-clock guard (wall clock and monotonic deadline)
+- [x] Startup reconciliation (pending → EXPIRED or CANCELED; AUTHORIZED → FAILED `interrupted`; EXECUTING/UNKNOWN → COMPLETED if the effect exists, else UNKNOWN)
+- [x] `ReminderScheduler`: due query, exactly-once occurrence, late and missed labelling, redisplay of undismissed cards
+- [x] Emergency pause and resume (stored; survives restart)
+- [x] Activity recorder: allow-list sanitiser, HMAC chain, verify routine, delete-history and 90-day retention with a MAC-tagged anchor
 
 ### 8.3 Infrastructure
 
-- [ ] Data directory resolution (`%LOCALAPPDATA%\Eva`, overridable for tests)
-- [ ] SQLite connection factory with pragmas; migration runner with checksums and pre-migration backup
-- [ ] Repositories for settings, devices, requests, approvals, reminders, occurrences, activity
-- [ ] DPAPI `KeyProtector` (ctypes) and in-memory test protector; DEK creation and load
-- [ ] Field cipher (AES-256-GCM, row-bound AAD, versioned)
-- [ ] Single-instance lock
-- [ ] Global hotkey (`RegisterHotKey`) for the overlay and emergency pause
+- [x] Data directory resolution (`%LOCALAPPDATA%\Eva`, `EVA_DATA_DIR` override, absolute paths only)
+- [x] SQLite connection with pragmas (WAL, FULL sync, foreign keys, secure_delete, trusted_schema off); migration runner with checksums and pre-migration backup
+- [x] One store with typed transactions for settings, devices, requests, approvals, reminders, occurrences, activity (instead of separate repository classes)
+- [x] DPAPI key protector (ctypes) and in-memory test protector; DEK creation and load
+- [x] Field cipher (AES-256-GCM, row-bound AAD, versioned)
+- [x] Single-instance lock (stale lock from a crash is taken over)
+- [x] Global shortcut (`RegisterHotKey`) opens quick ask, which has Pause everything. Note: no separate pause shortcut
+- [x] Allow-list JSON application log (added during E0)
 
 ### 8.4 Interpreter
 
-- [ ] Grammar: help, reminders (`at`, `in`, `today`, `tomorrow`, `on <date>`), sample translation, cancel, stop
-- [ ] Clarifications: AM/PM, past time, beyond 366 days, empty text, DST gap or overlap
-- [ ] Sample translation table (synthetic phrases, English ↔ Tamil), every answer labelled "Sample translation (demo data, not a translator)"
-- [ ] Property tests: arbitrary input never crashes and never yields an action unless it matches the grammar
+- [x] Grammar: help, reminders (`at`, `in`, `today`, `tomorrow`, `on YYYY-MM-DD`, word times), sample translation, stop, pause everything
+- [x] Clarifications: AM/PM, missing time, past time, DST gap (repeated hour uses the first occurrence), empty text ("Tell me what to remind you about…"); more than 366 days ahead is refused with a reason
+- [x] Sample translation table (synthetic phrases, English ↔ Tamil), every answer labelled "Sample translation (demo data, not a translator)"
+- [x] Property tests (Hypothesis): arbitrary input never crashes and never yields an action unless it matches the grammar
 
 ### 8.5 User interface
 
-- [ ] Theme tokens and stylesheet; bundled fonts with licence files, or system fallback
-- [ ] Tray icon and menu (Open, Pause everything / Resume, Quit)
-- [ ] Compact overlay; main window with rail (Home, Approvals, Reminders, Activity, Privacy, Settings)
-- [ ] Presence mark with all E0 states, text labels and reduced-motion handling
-- [ ] Approval window (paper surface, Deny focused, 1 s arm delay, countdown, expiry state, demo label)
-- [ ] Reminder cards; "Missed while Eva was closed" list
-- [ ] "What Eva can use" strip with real states; Privacy screen; Settings with "Android release unavailable"
-- [ ] Chat renders plain text only
-- [ ] Accessible names, tab order, focus ring, high-contrast check, Tamil shaping check
+- [x] Theme tokens and stylesheet; bundled fonts with licence files, system fallback (Nirmala UI, Cascadia Mono)
+- [x] Tray icon and menu (Open Eva, Quick ask, Pause everything / Resume, Lock / Unlock, Quit Eva)
+- [x] Compact overlay (quick ask); main window with rail (Home, Approvals, Reminders, Activity, Privacy, Settings) and a right panel hidden below 960 px
+- [x] Presence mark with all E0 states, text labels and reduced-motion handling (follows Windows unless set in Settings)
+- [x] Approval window (paper surface, Deny focused, 1 s arm delay, countdown, expiry state, demo label)
+- [x] Reminder cards; missed reminders shown at startup and listed as "Missed while Eva was closed"
+- [x] "What Eva can use" strip with real states; Privacy screen; Settings with "Android release unavailable"
+- [x] Chat renders plain text only
+- [x] Accessible names (tested), focus ring, high-contrast mode (system colours; tested), Tamil font coverage (tested). Pending manual: tab order walk-through and Tamil shaping by eye (`docs/manual-test-checklist-windows.md`)
 
 ### 8.6 Required tests (spec §9 plus security)
 
-- [ ] Denial leaves the reminders table unchanged
-- [ ] Cancellation (by owner, by emergency pause) prevents execution
-- [ ] Expiry prevents execution, including after a backwards clock change
-- [ ] Duplicate approval of the same request is rejected; retry of execution is idempotent
-- [ ] Changed parameters invalidate the approval (digest mismatch)
-- [ ] Unrecognised commands produce help and no request
-- [ ] Persistence: approved reminder survives restart
-- [ ] Exactly one occurrence per reminder across restarts and repeated scheduler ticks
-- [ ] Missed reminders are reported once on restart
-- [ ] "approved" typed in chat changes nothing
-- [ ] Policy denies company context, personal sync of work data and cloud fallback; company mode cannot be enabled
-- [ ] No network: sockets disabled in tests; import scan passes
-- [ ] A synthetic marker in reminder text never appears in the activity log, the app log or raw database bytes
-- [ ] Activity chain verifies; editing a row breaks verification
-- [ ] Crash between approval and effect leaves a consistent state (kill-and-restart test)
-- [ ] GUI smoke tests: overlay opens, approval window focus and arm delay, pause button cancels pending approval
+- [x] Denial leaves the reminders table unchanged
+- [x] Cancellation (by owner, by emergency pause) prevents execution
+- [x] Expiry prevents execution, including after a backwards clock change
+- [x] Duplicate approval of the same request is rejected; retry of execution is idempotent
+- [x] Changed parameters invalidate the approval (digest mismatch)
+- [x] Unrecognised commands produce help and no request
+- [x] Persistence: approved reminder survives restart
+- [x] Exactly one occurrence per reminder across restarts and repeated scheduler ticks
+- [x] Missed reminders are reported once on restart
+- [x] "approved" typed in chat changes nothing
+- [x] Policy denies company context, personal sync of work data and cloud fallback; company mode cannot be enabled
+- [x] No network: sockets disabled in tests; import scan passes; the running app owned no TCP/UDP endpoints
+- [x] A synthetic marker in reminder text never appears in the activity log, the app log or raw database bytes (DB, WAL, keys, logs)
+- [x] Activity chain verifies; editing a row breaks verification
+- [x] Crash between approval and effect leaves a consistent state (subprocess `os._exit` inside the execution transaction)
+- [x] GUI tests: overlay, approval window focus and arm delay, pause cancels pending approval, plus 30+ more on offscreen and the real Windows platform
 
 ### 8.7 Documentation and report
 
-- [ ] `README.md` with PowerShell setup and run steps
-- [ ] `docs/STATUS.md` snapshot; `docs/manual-test-checklist-windows.md`
-- [ ] Update `PROGRESS.md`, `TEST_REPORT.md` (real command output), `CHANGELOG.md`, and architecture/security docs if anything changed
-- [ ] Stop at E0 and wait for permission
+- [x] `README.md` with PowerShell setup and run steps
+- [x] `docs/STATUS.md` snapshot; `docs/manual-test-checklist-windows.md`
+- [x] `PROGRESS.md`, `TEST_REPORT.md` (real command output), `CHANGELOG.md`, architecture and security docs updated
+- [x] Stop at E0 and wait for permission
 
 ## 9. Definition of done (any milestone)
 
@@ -347,9 +333,10 @@ Each box is a test-first task. The detailed step-by-step plan for E0 is written 
 
 | # | Decision | Needed before | Recommendation |
 |---|---|---|---|
-| Q1 | Approve this plan and E0 start, including: Python 3.14 per-user install (instead of 3.12), `git init`, a project virtual environment with the §5.1 packages from PyPI, and the two OFL fonts | E0 | Approve |
+| Q1 | Approve this plan and E0 start, including: Python 3.14 per-user install (instead of 3.12), `git init`, a project virtual environment with the §5.1 packages from PyPI, and the two OFL fonts | E0 | **Approved 2026-12-21** (E0 only) |
 | Q2 | Personal use only, or will Eva be shared or sold? (licences, privacy notice, signing) | E1 | Personal only for now; permissive components preferred anyway |
 | Q3 | Country/region for telephony and Android distribution | E3 | — |
-| Q4 | Visual direction (ink and paper surfaces, lamp brass, kolam presence mark) | E0 UI work | Proceed; clickable mockups available first if wanted |
+| Q4 | Visual direction (ink and paper surfaces, lamp brass, kolam presence mark) | E0 UI work | Built in E0; screenshots in `docs/screenshots/` for the owner to accept or redirect |
+| Q7 | Retention for reminder and request rows (spec silent; SECURITY §9 proposes delivered + 30 days) | E1 | Delete reminder text 30 days after it is delivered, missed or canceled; keep request metadata without content |
 | Q5 | Recovery design (recovery code; data lost if both Hello and code are lost) | E1 | As proposed |
 | Q6 | Relay hosting and code-signing purchases | E5, E7 | Decide at the time |

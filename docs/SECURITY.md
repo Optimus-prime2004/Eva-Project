@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | **Draft for owner review.** These are design requirements awaiting implementation and verification. Eva claims no certification, no "zero leakage" and no employer approval (spec §6B). |
-| Date | 2026-12-21 |
+| Status | Approved for E0. The E0 controls are implemented and tested (see `TEST_REPORT.md`); everything for E1 and later is still design. Eva claims no certification, no "zero leakage" and no employer approval (spec §6B). |
+| Date | 2026-12-21, updated 2026-12-22 for the E0 build |
 | Scope | Desktop (E0–E2), Android (E3), relay and telephony (E5–E6), personal modules (P1–P4). The company pilot is a separate restricted build (§13). |
 
 ---
@@ -150,9 +150,9 @@
 
 | Use | Mechanism | Library |
 |---|---|---|
-| Field encryption | AES-256-GCM, 96-bit random nonce, AAD `eva:v1:<table>:<column>:<row id>`, version-prefixed ciphertext for rotation | `cryptography` |
-| DEK protection | 256-bit random DEK wrapped with DPAPI `CryptProtectData` (current user) | Windows API via `ctypes` |
-| Activity chain | HMAC-SHA256 with a key derived from the DEK (HKDF, label `eva:v1:audit`) | `cryptography` |
+| Field encryption | AES-256-GCM with a key derived from the DEK (HKDF-SHA256, label `eva:v1:field`), 96-bit random nonce, AAD `eva:v1:<table>:<column>:<row id>`, version-prefixed ciphertext for rotation | `cryptography` |
+| DEK protection | 256-bit random DEK wrapped with DPAPI `CryptProtectData` (current user, entropy `eva:v1:dek`, UI forbidden), stored as `keys\dek.v1.bin` | Windows API via `ctypes` |
+| Activity chain | HMAC-SHA256 with a key derived from the DEK (HKDF, label `eva:v1:audit`); the deletion anchor carries its own MAC tag | `cryptography` |
 | Content digest | SHA-256 over canonical JSON (RFC 8785 subset, floats forbidden) | stdlib `hashlib` |
 | Desktop approvals (E1) | Windows Hello `KeyCredentialManager` RSA key, signature per approval | WinRT projections |
 | Phone approvals (E3) | ECDSA P-256 Keystore key, StrongBox when available, per-use biometric | Android Keystore |
@@ -170,8 +170,8 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 | Raw audio (E1) | In-memory rolling buffer for activation only, discarded | Never stored |
 | Transcripts | Shown, then discarded unless chat history is on | Session |
 | Chat history | Off; opt-in from E2, encrypted | Until owner deletes |
-| Activity log | On, metadata only | 90 days, adjustable, delete control |
-| Reminders | Encrypted text | Until delivered + 30 days, or owner deletes |
+| Activity log | On, metadata only | 90 days (fixed in E0; adjustable later), plus a delete control |
+| Reminders | Encrypted text | Target: until delivered + 30 days, or owner deletes. **Not built in E0:** reminder and request rows are kept, encrypted, until a retention rule exists (pending, see `STATUS.md`) |
 | Screen captures | Memory only | Until the explanation closes |
 | Voice template | Off until enrolled | Until owner deletes or re-enrols |
 | Memory and knowledge (P1) | Off | Owner-set expiry per item |
@@ -200,7 +200,7 @@ Activity entries carry only: timestamp, device id, category, action type, decisi
 
 | Milestone | Network allowed |
 |---|---|
-| E0 | **None.** No module in `src/eva` imports `socket`, `ssl`, `http`, `urllib`, `QtNetwork` or any HTTP client (automated import scan). All tests run with sockets disabled. |
+| E0 | **None.** No module in `src/eva` imports `socket`, `ssl`, `http`, `urllib`, `QtNetwork` or any HTTP client (automated import scan). All tests run with sockets disabled. Verified at runtime too: the running E0 app owned no TCP or UDP endpoints. The only network use in the project is `pip-audit` in `scripts/check.ps1`, a developer tool that queries public vulnerability data. |
 | E1–E2 | None by default. Model downloads are done by the owner or by a documented script with checksum verification, not by the running app. Hosted calls only as approved `cloud.disclose` actions. |
 | E3+ | Outbound TLS to the owner's relay only, plus approved provider calls per action. |
 
@@ -236,3 +236,15 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 | R8 | Development and testing on a Windows Insider Preview build | This PC runs build 28120 | Results are labelled with the build; release sign-off (E7) needs a stable Windows release |
 | R9 | No Windows Sandbox on Windows 11 Home | Edition limitation | E2 isolated test runner uses a WSL2/container approach or marks patches untested (spec §5) |
 | R10 | Running from source (development) lets same-user code modify Eva | User-writable folder | Packaged builds install to an admin-writable location (E7) |
+
+### 15.1 E0 build: what the controls do and do not cover
+
+| # | Limitation in the E0 build | Effect | Planned fix |
+|---|---|---|---|
+| E0-1 | Approvals are a click in Eva's own window (`local_demo`), labelled as a demo | Anyone at the unlocked Windows session can approve a reminder | Windows Hello signature per approval (E1) |
+| E0-2 | Lock hides content but has no authentication | Anyone at the PC can unlock; it protects against a glance, not a person | Windows Hello unlock (E1) |
+| E0-3 | Pause and resume are not authenticated | Anyone at the PC can resume | Hello-gated resume (E1) |
+| E0-4 | Reminder and request rows (encrypted) have no retention rule | Old reminder titles stay in the database, encrypted, until a retention rule is built | Retention for reminders and requests (pending; proposed for E1) |
+| E0-5 | Running from source in a user-writable folder | Same-user code can change Eva (R10) | Packaged install (E7) |
+| E0-6 | Tested on Windows 11 Insider Preview build 28120 only | Results may differ on stable Windows (R8) | Stable-release test machine before E7 sign-off |
+| E0-7 | Qt messages are logged as an event name only, without text | Less detail for debugging Qt warnings | Intentional; widen only with an allow-list |

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | **Draft for owner review.** Nothing is implemented. |
-| Date | 2026-12-21 |
+| Status | Approved by the owner for E0 on 2026-12-21. **E0 is implemented** on branch `feature/e0-foundation` and awaits owner review; sections describing E1+ are still design. |
+| Date | 2026-12-21, updated 2026-12-22 for the E0 build |
 | Source of truth | `Eva-Standalone-Plan.md` v1.1 (the "spec"). Where this document and the spec disagree, the spec wins until the owner approves the change. Every deviation is listed in §14. |
 | Companion documents | `SECURITY.md` (threat model, permissions, crypto), `IMPLEMENTATION_PLAN.md` (requirements, milestones, checklists), `PROGRESS.md`, `TEST_REPORT.md`, `../CHANGELOG.md` |
 
@@ -67,7 +67,8 @@ The Windows app is fully usable with no relay, no phone and no network (spec §7
 | Area | Decision | Why |
 |---|---|---|
 | Language/runtime | **Python 3.14** (spec says 3.12, see §14 D1) | 3.12 now receives security fixes as source-only releases; python.org no longer ships Windows installers for it. 3.14 is in its bugfix phase with Windows installers, and PySide6 supports it |
-| Desktop UI | PySide6 (Qt 6, LGPL-3.0), Qt Widgets + QSS, tray + compact overlay | Spec §7. Widgets give native accessibility and keyboard behaviour; QML is not needed |
+| Desktop UI | PySide6-Essentials 6.12 (Qt 6, LGPL-3.0): QtCore, QtGui and QtWidgets only, QSS theme, tray + compact overlay | Spec §7. Widgets give native accessibility and keyboard behaviour; QML is not needed. The Essentials wheel leaves out add-on modules E0 must not use (WebEngine, Multimedia and others); QtNetwork is in the wheel but forbidden by the import test |
+| Logging | stdlib `logging` with an allow-list JSON formatter (`infra/logging_setup.py`): event names and field values must match fixed patterns or are dropped or redacted; exceptions are reduced to type and `file:function:line` | Spec §4: logs never carry personal text |
 | Domain modelling | Plain frozen dataclasses in the core; **pydantic v2 (strict)** only at trust boundaries (contracts, worker I/O, settings import) | Core stays dependency-free and fast to test; strict validation where untrusted data enters |
 | Storage | SQLite (stdlib `sqlite3`), WAL, versioned SQL migrations, repository classes, no ORM | Spec §7. Explicit SQL keeps atomic approval consumption obvious and reviewable |
 | Encryption at rest | AES-256-GCM field encryption (`cryptography`) with a data key wrapped by Windows DPAPI (current user) | Spec "OS-protected keys, encrypted sensitive records". SQLCipher builds are fragile on Windows; field-level encryption with authenticated row binding is simpler to verify |
@@ -113,7 +114,7 @@ The Windows app is fully usable with no relay, no phone and no network (spec §7
 
 Rules:
 
-- **Single instance.** A `QLockFile` in the data directory prevents two Eva processes racing on reminders or approvals. A second launch shows "Eva is already running. Use the tray icon." No local IPC server is opened for this (it would be an extra attack surface).
+- **Single instance.** A `QLockFile` in the data directory prevents two Eva processes racing on reminders or approvals. A second launch shows "Eva is already running. Look for it in the system tray." for 5 s and exits with code 1 without opening the data. A lock left by a crashed or killed Eva is taken over (Qt checks the owning process id), which a test and a real kill-and-relaunch both confirmed. No local IPC server is opened for this (it would be an extra attack surface), so the second launch cannot raise the first window.
 - **No listening sockets, ever, on the desktop.** Remote features (E5) use an outbound connection to the relay.
 - **Workers are stateless and disposable.** One request per process lifetime where practical; killed on timeout, cancel, lock or emergency pause.
 - **Windows session lock** (`WTSRegisterSessionNotification`, E1): hides private content, stops capture and audio output, cancels pending local approvals. The E5 file broker may keep serving strictly approved remote requests while the owner remains signed in and the PC is locked (spec §3).
@@ -151,37 +152,41 @@ The spec's folder list (§7) is kept, namespaced under one Python package to avo
 ```
 D:\Eva Project\
 ├─ Eva-Standalone-Plan.md        spec, never modified by the build
-├─ README.md                     setup and run (E0)
+├─ README.md                     setup and run
 ├─ CHANGELOG.md
-├─ pyproject.toml                package metadata and tool config
+├─ pyproject.toml                package metadata and tool config (ruff, mypy strict, pytest)
 ├─ requirements/                 *.in sources and hash-pinned *.lock files
-├─ contracts/v1/                 JSON Schemas shared by Python and Java
+├─ contracts/v1/                 JSON Schemas + canonical-vectors.json, shared with Java (E3)
 ├─ src/eva/
-│  ├─ core/
-│  │  ├─ domain/                 entities, value objects, state machine, errors
-│  │  ├─ policy/                 action registry, rules, preview templates
-│  │  ├─ approvals/              approval service
-│  │  ├─ actions/                executors (reminder.create, reminder.cancel)
-│  │  ├─ assistant/              command service, E0 rule interpreter
-│  │  ├─ scheduling/             reminder scheduler
-│  │  ├─ audit/                  activity recorder, sanitizer, HMAC chain
-│  │  └─ ports.py
+│  ├─ core/                      pure: no Qt, sqlite3, ctypes, pydantic or network imports
+│  │  ├─ domain/                 models (entities, value objects), states (lifecycle table)
+│  │  ├─ policy/                 engine (ordered rules), registry, reminder rules, preview
+│  │  ├─ audit/                  allow-listed activity events, HMAC chain, verification
+│  │  ├─ assistant/              rule interpreter, time parser, sample phrases, conversation
+│  │  ├─ services/               approvals, execution + executors, scheduler, activity,
+│  │  │                          settings, controls (pause and lock)
+│  │  ├─ application.py          EvaCore: the one facade the desktop layer talks to
+│  │  ├─ capabilities.py         what this build can use, with real states
+│  │  ├─ ports.py                Store / Tx interfaces implemented by infra
+│  │  └─ clock.py, ids.py, canonical.py, timeutil.py
+│  ├─ contracts/v1.py            strict pydantic models; source of contracts/v1/*.schema.json
 │  ├─ infra/
-│  │  ├─ storage/                SQLite, migrations, repositories, field cipher
-│  │  └─ windows/                DPAPI, global hotkey, session notifications
-│  ├─ desktop/
-│  │  ├─ ui/                     views, view-models, theme, assets
-│  │  ├─ audio/                  E1
-│  │  ├─ capture/                E2
-│  │  └─ integrations/           E4
-│  ├─ workers/                   E1/E2 worker entry points
-│  └─ app.py                     composition root
-├─ gateway/                      E5, separate deployable (pairing, sessions, relay, telephony)
-├─ android/                      E3, Gradle project
-├─ tests/{unit,integration,gui,acceptance,fixtures}
-├─ scripts/                      setup.ps1, check.ps1
-└─ docs/
+│  │  ├─ storage/                SQLite store, migrator, migrations/0001_initial.sql
+│  │  ├─ security/               DPAPI protector, key ring (DEK + HKDF subkeys), field cipher
+│  │  ├─ windows/                global shortcut (RegisterHotKey), animation/contrast/time zone
+│  │  ├─ paths.py                data folder layout
+│  │  └─ logging_setup.py        allow-list JSON log
+│  ├─ desktop/ui/                controller, main window, pages/, approval window, overlay,
+│  │                             reminder card, tray, presence mark, theme, fonts, widgets,
+│  │                             assets/fonts/ (Mukta Malar, JetBrains Mono, OFL licences)
+│  ├─ app.py                     composition root (the only module that knows every class)
+│  └─ __main__.py                python -m eva [--minimized]
+├─ tests/{unit,integration,gui}  plus helpers.py (synthetic data only)
+├─ scripts/                      setup, run, check, lock, export_contracts, capture_screenshots
+└─ docs/                         these documents, screenshots/, manual Windows checklist
 ```
+
+Folders for later milestones (`desktop/audio`, `desktop/capture`, `workers/`, `gateway/`, `android/`) are created by the milestone that needs them, not ahead of time.
 
 ---
 
@@ -252,8 +257,8 @@ Evaluation order (first failing rule wins):
 
 1. **Origin and session.** E0 accepts only `local_ui` from the interactive Windows session. Every remote origin is denied until its milestone ships.
 2. **Global state.** Emergency pause, lockdown or a locked Windows session → deny. Modes can only *remove* allowed action types (spec §6A).
-3. **Registry.** Unknown action type → deny. Known but not available in this build → deny with "Not available in this build". E0 registers `reminder.create` and `reminder.cancel` as offerable. It also registers `cloud.*`, `company.*`, `sync.*`, `file.*`, `screen.*`, `audio.*`, `contacts.*`, `message.*`, `call.*`, `network.*`, `settings.permission.*` as **explicitly denied** so the denial reason is specific and testable.
-4. **Deployment profile.** Personal profile: any company-context marker, work data class, sync of work data, or cloud fallback → deny (spec §6B, E0 policy test).
+3. **Deployment profile.** Personal profile: any company-context marker, work data class, sync of work data, or cloud fallback → deny (spec §6B, E0 policy test). This runs before the registry (changed during E0) so a company or cloud marker is refused with the profile reason even on an action type the registry would offer.
+4. **Registry.** Unknown action type → deny. Known but not available in this build → deny with "Not available in this build". E0 registers `reminder.create` and `reminder.cancel` as offerable. It also registers `cloud.*`, `company.*`, `sync.*`, `file.*`, `screen.*`, `audio.*`, `contacts.*`, `message.*`, `call.*`, `network.*`, `settings.permission.*` as **explicitly denied** so the denial reason is specific and testable. The origin and action version are checked here too.
 5. **Parameter validation** against the strict schema and per-type bounds (reminder text 1–200 chars, due time in the future and within 366 days).
 6. **Ambiguity** → `Clarify` (AM/PM, past time, a nonexistent or doubled local time at a DST change, empty text).
 7. **Disclosure and cost** computed from the resolved fields. E0 requires both to be empty or it denies.
@@ -280,15 +285,15 @@ Evaluation order (first failing rule wins):
 
 ### 6.6 Command interpretation
 
-- **E0:** a strict grammar. Supported: `help`; `remind me to <text> at <time> [today|tomorrow|on <date>]`; `remind me to <text> in <n> minutes|hours`; `translate "<phrase>" to Tamil|English` (from a fixed sample table only, labelled as demo); `cancel` / `stop` (cancels pending work immediately, spec §3); `pause everything` (engages emergency pause immediately, because reducing authority never needs approval; resuming is only possible from the trusted control). Anything else returns "I can't do that yet" with the help list. No fuzzy date parsing library is used, because guessing is forbidden (spec §3).
+- **E0:** a strict grammar. Supported: `help`; `remind me to <text> at <time> [today|tomorrow|on YYYY-MM-DD]`; `remind me to <text> in <n> minutes|hours`; word times (`at noon`, `tonight`, `this evening` and similar); `translate "<phrase>" to Tamil|English` (from a fixed sample table only, labelled as demo); `cancel` / `stop` (cancels pending work immediately, spec §3); `pause everything` (engages emergency pause immediately, because reducing authority never needs approval; resuming is only possible from the Resume button, not by typing). A missing AM/PM, a missing time, a past time or a time inside a DST gap becomes a question; a repeated hour at a DST change uses the first occurrence. Typed approval words ("yes", "approved") change nothing and point to the approval window. Anything else returns 'I didn't understand that. Type "help" to see what I can do.' No fuzzy date parsing library is used, because guessing is forbidden (spec §3).
 - **E2:** a local model runs in a worker and returns a JSON proposal validated against `contracts/v1/action_proposal.schema.json`. Invalid output is discarded. The model never sees keys, approval state or tool handles, and its text is rendered as plain text.
 
 ### 6.7 Modes and emergency controls
 
 | Control | Effect | Milestone |
 |---|---|---|
-| Emergency pause (header button, tray, global hotkey) | Cancels every pending approval, stops executing work at the next safe point, kills workers, blocks new actions until resumed by a local owner action (E1: Windows Hello) | E0 |
-| Lock (header, tray) | Hides conversation and private panels; requires local unlock | E0 (screen only), E1 (Hello unlock) |
+| Emergency pause (header button, tray, quick ask opened by the global shortcut, typed `pause everything`) | Cancels every pending approval, stops executing work at the next safe point, kills workers (E1+), blocks new actions until resumed by a local owner action (E1: Windows Hello). The paused state is stored and survives a restart | E0 |
+| Lock (header, tray, quick ask) | Hides conversation, private panels and open approval windows; reminder cards show only "A reminder is due". E0 lock is in memory and anyone at the PC can unlock it | E0 (screen only), E1 (Hello unlock) |
 | Remote kill switch | One control disables all remote requests and revokes pending approvals (spec §4) | E3/E5; E0 shows it as "Remote access: off, not available in this build" |
 | Lockdown, Private, Guest, Sleep, Remote, Security | Authority-reducing modes from spec §6A | Private and Lockdown with E1; Guest with E2; layout modes in P2 |
 
@@ -336,12 +341,11 @@ Follows spec §6 steps 1–7: authenticated phone session → scoped search appr
 
 ### 8.3 E0 schema
 
+As shipped in `src/eva/infra/storage/migrations/0001_initial.sql`, plus `schema_migrations (version, checksum, applied_at)` created by the migrator. Changes from the planning draft: `action_requests` gained `preview_enc` (the encrypted preview the owner saw) and `receipt_id`; `audit_purge_guard` and two triggers make `activity_log` append-only at the database level.
+
 ```sql
-CREATE TABLE schema_migrations (
-  version     INTEGER PRIMARY KEY,
-  checksum    TEXT    NOT NULL,
-  applied_at  TEXT    NOT NULL                     -- UTC ISO-8601
-) STRICT;
+-- Eva schema v1 (E0). See docs/ARCHITECTURE.md §8.3. Personal text is stored only in *_enc
+-- columns (AES-256-GCM, row-bound AAD). activity_log holds allow-listed metadata only.
 
 CREATE TABLE settings (
   key         TEXT PRIMARY KEY,
@@ -349,56 +353,59 @@ CREATE TABLE settings (
   updated_at  TEXT NOT NULL
 ) STRICT;
 
-CREATE TABLE devices (                             -- E0: one row, this PC
-  id            TEXT PRIMARY KEY,
-  kind          TEXT NOT NULL CHECK (kind IN ('desktop','android')),
-  name_enc      BLOB NOT NULL,
-  public_key    BLOB,                              -- E1/E3
-  paired_at     TEXT NOT NULL,
-  revoked_at    TEXT
+CREATE TABLE devices (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL CHECK (kind IN ('desktop', 'android')),
+  name_enc    BLOB NOT NULL,
+  public_key  BLOB,
+  paired_at   TEXT NOT NULL,
+  revoked_at  TEXT
 ) STRICT;
 
 CREATE TABLE action_requests (
-  id              TEXT PRIMARY KEY,                -- request_id
-  session_id      TEXT NOT NULL,
-  origin          TEXT NOT NULL,
-  device_id       TEXT NOT NULL REFERENCES devices(id),
-  action_type     TEXT NOT NULL,
-  action_version  INTEGER NOT NULL,
-  params_enc      BLOB NOT NULL,
+  id               TEXT PRIMARY KEY,
+  session_id       TEXT NOT NULL,
+  origin           TEXT NOT NULL,
+  device_id        TEXT NOT NULL REFERENCES devices(id),
+  action_type      TEXT NOT NULL,
+  action_version   INTEGER NOT NULL,
+  params_enc       BLOB NOT NULL,
+  preview_enc      BLOB NOT NULL,
   resource_version TEXT,
-  destination     TEXT NOT NULL,
-  disclosure_json TEXT NOT NULL,                   -- data classes only, no content
-  cost_minor      INTEGER, cost_currency TEXT,
-  content_digest  BLOB NOT NULL,
-  state           TEXT NOT NULL,
-  state_version   INTEGER NOT NULL DEFAULT 0,
-  created_at      TEXT NOT NULL,
-  expires_at      TEXT NOT NULL,
-  closed_at       TEXT,
-  outcome_code    TEXT,
-  error_code      TEXT
+  destination      TEXT NOT NULL,
+  disclosure_json  TEXT NOT NULL,
+  cost_minor       INTEGER,
+  cost_currency    TEXT,
+  content_digest   BLOB NOT NULL,
+  state            TEXT NOT NULL,
+  state_version    INTEGER NOT NULL DEFAULT 0,
+  created_at       TEXT NOT NULL,
+  expires_at       TEXT NOT NULL,
+  closed_at        TEXT,
+  outcome_code     TEXT,
+  error_code       TEXT,
+  receipt_id       TEXT
 ) STRICT;
 CREATE INDEX ix_requests_state ON action_requests(state, expires_at);
 
 CREATE TABLE approvals (
-  request_id    TEXT PRIMARY KEY REFERENCES action_requests(id),  -- one decision per request
-  decision      TEXT NOT NULL CHECK (decision IN ('approve','deny')),
-  method        TEXT NOT NULL CHECK (method IN ('local_demo','windows_hello','android_keystore')),
-  device_id     TEXT NOT NULL REFERENCES devices(id),
-  evidence      BLOB,                              -- signature (E1+)
-  digest_seen   BLOB NOT NULL,
-  decided_at    TEXT NOT NULL,
-  consumed_at   TEXT                               -- set exactly once at execution
+  request_id   TEXT PRIMARY KEY REFERENCES action_requests(id),
+  decision     TEXT NOT NULL CHECK (decision IN ('approve', 'deny')),
+  method       TEXT NOT NULL CHECK (method IN ('local_demo', 'windows_hello', 'android_keystore')),
+  device_id    TEXT NOT NULL REFERENCES devices(id),
+  evidence     BLOB,
+  digest_seen  BLOB NOT NULL,
+  decided_at   TEXT NOT NULL,
+  consumed_at  TEXT
 ) STRICT;
 
 CREATE TABLE reminders (
   id                TEXT PRIMARY KEY,
-  source_request_id TEXT NOT NULL UNIQUE REFERENCES action_requests(id),  -- idempotent effect
+  source_request_id TEXT NOT NULL UNIQUE REFERENCES action_requests(id),
   title_enc         BLOB NOT NULL,
   due_at_utc        TEXT NOT NULL,
-  zone              TEXT NOT NULL,                 -- IANA name at creation
-  state             TEXT NOT NULL CHECK (state IN ('scheduled','delivered','missed','canceled')),
+  zone              TEXT NOT NULL,
+  state             TEXT NOT NULL CHECK (state IN ('scheduled', 'delivered', 'missed', 'canceled')),
   created_at        TEXT NOT NULL,
   canceled_at       TEXT
 ) STRICT;
@@ -409,27 +416,41 @@ CREATE TABLE reminder_occurrences (
   reminder_id    TEXT NOT NULL REFERENCES reminders(id),
   scheduled_for  TEXT NOT NULL,
   delivered_at   TEXT NOT NULL,
-  lateness       TEXT NOT NULL CHECK (lateness IN ('on_time','late','missed')),
+  lateness       TEXT NOT NULL CHECK (lateness IN ('on_time', 'late', 'missed')),
   dismissed_at   TEXT,
-  UNIQUE (reminder_id, scheduled_for)              -- exactly once
+  UNIQUE (reminder_id, scheduled_for)
 ) STRICT;
 
-CREATE TABLE activity_log (                        -- append-only: triggers block UPDATE, and DELETE outside the purge routine
+CREATE TABLE activity_log (
   seq          INTEGER PRIMARY KEY AUTOINCREMENT,
   ts           TEXT NOT NULL,
   device_id    TEXT NOT NULL,
-  category     TEXT NOT NULL,                      -- e.g. 'action', 'security', 'system'
+  category     TEXT NOT NULL,
   action_type  TEXT,
-  decision     TEXT,                               -- requested/approved/denied/expired/canceled
-  outcome      TEXT,                               -- completed/failed/unknown
+  decision     TEXT,
+  outcome      TEXT,
   receipt_id   TEXT,
   error_code   TEXT,
   prev_mac     BLOB NOT NULL,
-  row_mac      BLOB NOT NULL                       -- HMAC over row + prev_mac
+  row_mac      BLOB NOT NULL
 ) STRICT;
+
+-- Deletion from activity_log is allowed only while the purge routine holds this guard row.
+CREATE TABLE audit_purge_guard (active INTEGER NOT NULL) STRICT;
+
+CREATE TRIGGER activity_log_no_update BEFORE UPDATE ON activity_log
+BEGIN
+  SELECT RAISE(ABORT, 'activity_log is append-only');
+END;
+
+CREATE TRIGGER activity_log_no_delete BEFORE DELETE ON activity_log
+WHEN NOT EXISTS (SELECT 1 FROM audit_purge_guard)
+BEGIN
+  SELECT RAISE(ABORT, 'activity_log is append-only');
+END;
 ```
 
-Deletion of activity is only through the owner's "Delete history" control or retention (default 90 days), which removes a prefix and writes a signed anchor row so the chain still verifies.
+Deletion of activity is only through the owner's "Delete history" control or retention (90 days in E0, applied at startup and once a day while running). Both remove a prefix of the chain inside the purge guard and store the last removed row's MAC as the new anchor in setting `activity.anchor`, together with its own MAC tag, so the remaining chain still verifies and a forged anchor does not. Retention for reminder and request rows (encrypted) is not built yet; see `docs/STATUS.md`.
 
 ### 8.4 Later tables (designed now, created by their milestone's migration)
 
@@ -515,13 +536,14 @@ The "What Eva can use" strip is always visible. It is the personal equivalent of
 
 ### 9.5 Compact overlay (tray or a configurable global shortcut)
 
-The default shortcut is chosen during E0 after checking conflicts: Ctrl+Alt combinations clash with AltGr keyboard layouts, and Ctrl+Shift combinations clash with code editors. If Windows refuses the registration, Eva says so in Settings instead of failing silently.
+The default shortcut is **Win+Alt+E**. Ctrl+Alt combinations clash with AltGr keyboard layouts and Ctrl+Shift combinations with code editors, so Settings offers Win+Alt+E, Ctrl+Alt+Space and Ctrl+Shift+Space only. Registration uses `RegisterHotKey` with `MOD_NOREPEAT` on the main window. If Windows refuses it, Settings says so and suggests another choice instead of failing silently. Win+Alt+E registered on this PC during the E0 launch.
 
 ```
-┌─────────────────────────────────────────────────┐
-│ [kolam] Ready              [Stop] [Lock] [Open] │
-│ [ Ask Eva                               ][Send] │
-└─────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────┐
+│ [kolam] Ready          [Stop] [Lock] [Open] [Pause everything] │
+│ [ Ask Eva                                             ][Send] │
+│ Eva's reply, plain text                                       │
+└───────────────────────────────────────────────────────────────┘
 ```
 
 Push-to-talk and the microphone state appear here in E1; in E0 they are absent rather than disabled-looking.
@@ -608,15 +630,15 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 
 ## 13. Quality attributes
 
-| Attribute | Target (E0) | How it is checked |
-|---|---|---|
-| Idle CPU | < 1 % | Manual measurement in TEST_REPORT |
-| Memory | < 250 MB without models | Manual measurement |
-| Startup to tray | < 3 s | Manual measurement |
-| UI response to input | < 100 ms | pytest-qt timing smoke test |
-| Durability | Approvals and reminders survive process kill | Kill-and-restart integration test |
-| Offline | Works with networking disabled; no sockets opened | pytest-socket plus import scan |
-| Observability | Local structured log with allow-listed fields only | Sanitizer tests with synthetic markers |
+| Attribute | Target (E0) | How it is checked | E0 result (see `TEST_REPORT.md`) |
+|---|---|---|---|
+| Idle CPU | < 1 % | Measured on the running app | 0.13 % of all 12 logical CPUs (1.6 % of one core), from the 1 s scheduler tick |
+| Memory | < 250 MB without models | Measured | 97 MB working set, 50 MB private |
+| Startup to tray | < 3 s | Measured | 1.0 s from launch to `app.started` |
+| UI response to input | < 100 ms | pytest-qt timing test | Passes (typed request → approval window, best of three, offscreen) |
+| Durability | Approvals and reminders survive process kill | Kill-and-restart integration test | Passes (subprocess `os._exit` inside the execution transaction) |
+| Offline | Works with networking disabled; no sockets opened | pytest-socket plus import scan | Passes; the running app owned 0 TCP and 0 UDP endpoints |
+| Observability | Local structured log with allow-listed fields only | Sanitizer tests with synthetic markers | Passes; marker absent from DB, WAL, log and keys |
 
 ---
 
@@ -624,7 +646,7 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 
 | # | Item | Spec | This design | Status |
 |---|---|---|---|---|
-| D1 | Python version | 3.12 | 3.14 | **Needs owner approval.** 3.12 no longer gets Windows installers with security fixes |
+| D1 | Python version | 3.12 | 3.14 (3.14.11 installed per user) | Approved by the owner for E0 |
 | D2 | Folder layout | `core/`, `desktop/` at top level | Same folders under `src/eva/`; storage adapters moved from `core/storage` to `infra/storage` | My call (clean architecture dependency rule) |
 | D3 | Status document | `docs/STATUS.md` | Kept as a short snapshot; detailed tracking lives in `PROGRESS.md` | My call |
 | D4 | Emergency pause and reminders | Not specified | Pause cancels approvals and blocks actions; reminder cards still display | My call |
@@ -633,4 +655,10 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 | D7 | Get Android app panel | E3 | Panel shown from E0, reading "Android release unavailable" | My call, matches the spec's required wording |
 | D8 | Local approval expiry | "short" | 120 s local, 60 s remote | My call |
 | D9 | Activity retention | Not specified | 90 days default, owner adjustable, delete control | My call |
-| D10 | Visual identity | Not specified | Ink/paper surfaces, lamp brass, kolam presence mark, Mukta Malar | Proposal, owner may redirect |
+| D10 | Visual identity | Not specified | Ink/paper surfaces, lamp brass, kolam presence mark, Mukta Malar | Built in E0; owner may redirect |
+| D11 | Qt package | PySide6 | PySide6-Essentials (same Qt, fewer modules) | My call in E0: smaller install, nothing E0 needs is missing |
+| D12 | Global shortcut | Not specified | Win+Alt+E by default, two alternatives | My call in E0 (§9.5) |
+| D13 | Policy rule order | — | Deployment profile checked before the registry | Changed in E0 (§6.3) |
+| D14 | Activity retention | Not specified | 90 days, fixed in E0; owner-adjustable period later | E0 builds the fixed period only |
+| D15 | Lock in E0 | Local unlock | Lock hides content, but anyone at the PC can unlock until Windows Hello (E1) | Labelled on the lock screen |
+| D16 | Data folder in Settings | Not specified | Shown as `%LOCALAPPDATA%\...` so screenshots and screen shares don't reveal the Windows account name | My call in E0 |
