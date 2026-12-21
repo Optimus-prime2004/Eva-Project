@@ -208,6 +208,19 @@ def test_invisible_and_stacked_characters_denied(text: str) -> None:
     assert deny_code(ENGINE.evaluate(reminder(text=text), ctx())) == "invalid_params"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a\u0301\u0302\u0303\u200d\u0304\u0305\u0306 x",  # joiner must not reset the mark count
+        "a\u0301\u0302\u200c\u0303\u0304 x",
+        "\u0301abc",  # mark with no base character
+        "call \u0301bank",  # mark after a space has no visible base
+    ],
+)
+def test_mark_stacking_tricks_denied(text: str) -> None:
+    assert deny_code(ENGINE.evaluate(reminder(text=text), ctx())) == "invalid_params"
+
+
 @pytest.mark.parametrize("text", ["Call mom \u2764\ufe0f", "ஸ்ரீ கோவில்", "Tiếng Việt"])
 def test_emoji_presentation_tamil_and_diacritics_allowed(text: str) -> None:
     assert isinstance(ENGINE.evaluate(reminder(text=text), ctx()), Offer)

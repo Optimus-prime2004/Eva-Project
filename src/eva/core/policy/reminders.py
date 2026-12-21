@@ -63,12 +63,26 @@ def _visible_categories_only(text: str) -> bool:
 
 
 def _combining_runs_short(text: str) -> bool:
-    # Measured on the fully decomposed form so precomposed letters count their own marks.
+    """At most MAX_COMBINING_RUN marks per visible base character, and no orphan marks.
+
+    Measured on the fully decomposed form so precomposed letters count their own marks.
+    Joiners and emoji selectors are neutral: they neither reset the count nor act as a base.
+    """
     run = 0
+    has_base = False
     for ch in unicodedata.normalize("NFD", text):
-        run = run + 1 if unicodedata.category(ch).startswith("M") else 0
-        if run > MAX_COMBINING_RUN:
-            return False
+        cat = unicodedata.category(ch)
+        if cat.startswith("M"):
+            if not has_base:
+                return False
+            run += 1
+            if run > MAX_COMBINING_RUN:
+                return False
+        elif ch in _ALLOWED_EXTRA or ch in _EMOJI_SELECTORS:
+            continue
+        else:
+            run = 0
+            has_base = cat != "Zs"
     return True
 
 
