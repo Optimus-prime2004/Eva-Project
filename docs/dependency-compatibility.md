@@ -77,7 +77,9 @@ Rules that follow for Eva:
 
 Not tested: fingerprint or face, a PIN reset, a locked-out PIN, and Windows versions other than this one (build 28120).
 
-## Future AI and voice dependencies (E1/E2): known Python 3.14 issues
+**Added to Eva for E1a** (`requirements/runtime.in`, hash-pinned in `runtime.lock`): `winrt-runtime` 4.2.1 and the `winrt-Windows.*` packages for Foundation, Foundation.Collections, Security.Credentials, Foundation.Metadata, Security.Cryptography.Core, Storage.Streams and UI at 10.0.28000.3231. The hashes match those checked in A1. No other pinned version changed.
+
+## Future AI and voice dependencies (E1b/E2): known Python 3.14 issues
 
 Latest versions on PyPI as of 2026-12-21. Nothing here is installed yet.
 

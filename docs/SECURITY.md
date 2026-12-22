@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Approved for E0. The E0 controls are implemented and tested (see `TEST_REPORT.md`); everything for E1 and later is still design. Eva claims no certification, no "zero leakage" and no employer approval (spec §6B). |
-| Date | 2026-12-21, updated 2026-12-22 for the E0 build, E0.1, E0.2 and the correction pass |
+| Status | Approved for E0. The E0 and E1a controls are implemented and tested (see `TEST_REPORT.md`); everything for E1b and later is still design. Eva claims no certification, no "zero leakage" and no employer approval (spec §6B). |
+| Date | 2026-12-21, updated 2026-12-23 for E1a (§6.3, §7, §8, §9, §15) |
 | Scope | Desktop (E0–E2), Android (E3), relay and telephony (E5–E6), personal modules (P1–P4). The company pilot is a separate restricted build (§13). |
 
 ---
@@ -18,7 +18,7 @@
 
 ### Non-goals (stated so nobody assumes them)
 
-- Protecting against malware already running as the owner's Windows user with full control of the session. Eva raises the bar (Windows Hello user presence for approvals from E1) but cannot fully defend a compromised account. See §15.
+- Protecting against malware already running as the owner's Windows user with full control of the session. Eva raises the bar (Windows Hello for approvals since E1a) but cannot defend a compromised account. See §15.
 - Guaranteed erasure from RAM, pagefile, SSD wear-levelled blocks, crash dumps or backups.
 - End-to-end privacy on telephone calls (spec §6 Stage B).
 
@@ -121,15 +121,15 @@
 
 | Milestone | Method | What it proves |
 |---|---|---|
-| E0 | `local_demo`: click in Eva's trusted window, same process | Someone at the unlocked Windows session clicked. Used **only** for reminders. Labelled as a demo in the window. Every other sensitive capability is blocked |
-| E1 | Windows Hello `KeyCredential` signature (TPM-backed where available) | The enrolled owner verified on this PC for this exact digest |
+| Demo folder (E0 method) | `local_demo`: a click in Eva's own window | Nobody is verified. Since E1a it works **only** in a separate demo folder with synthetic data, and every window there says so |
+| Normal folder (E1a) | Windows Hello `KeyCredential` signature, RSA 2048, PKCS#1 v1.5 with SHA-256, checked by Eva's core against the stored public key | Someone who can pass Windows Hello for this account verified for exactly this action, once, before it expired |
 | E3 | Android Keystore signature after `BiometricPrompt` (BIOMETRIC_STRONG, per-use) | The enrolled owner verified on the paired phone for this exact digest |
 
 ### 6.4 Action catalogue (initial)
 
-| Action | Status in E0 | Needs |
+| Action | Status | Needs |
 |---|---|---|
-| `reminder.create`, `reminder.cancel` | Offerable | Local demo confirmation |
+| `reminder.create`, `reminder.cancel` | Offerable | Windows Hello signature (demo folder: a labelled click) |
 | `translate.sample` (fixed demo table) | Conversation answer, not an action | — |
 | `cloud.*` (any hosted model call, any fallback) | Denied | Later: per-request disclosure approval |
 | `company.*`, any company-context marker | Denied | Company pilot build only, under IT policy |
@@ -140,12 +140,65 @@
 ## 7. Authentication and device trust
 
 - **Owner binding.** One Eva installation belongs to one Windows user profile. Data and keys are per user (DPAPI current-user scope).
-- **E0.** Relies on the interactive Windows session, which is weak. That is why E0 blocks every sensitive capability (spec §9).
-- **E0.1 lock.** Lock is enforced by `EvaCore` (`ControlsService.require_unlocked`) and the policy engine, not by widgets: while locked, reading reminders, requests or activity, verifying or deleting history, changing settings or the display name, dismissing reminder cards, resuming and running clean-up raise `LockedError`; typed requests get a fixed reply; the policy engine denies every action; locking cancels every pending approval. Pause and Stop stay allowed because they only reduce what Eva may do. The lock flag is stored (`control.locked`) and survives a restart. Unlocking is still a click (local demo) until Windows Hello in E1, and every place that offers it says so.
-- **E1.** Windows Hello set up during first use; approvals and unlock require it. Lock and emergency pause resume require it.
+- **E0.** Relied on the interactive Windows session, which is weak. That is why E0 blocked every sensitive capability (spec §9).
+- **E0.1 lock.** Lock is enforced by `EvaCore` (`ControlsService.require_unlocked`) and the policy engine, not by widgets: while locked, reading reminders, requests or activity, verifying or deleting history, changing settings or the display name, dismissing reminder cards, resuming and running clean-up raise `LockedError`; typed requests get a fixed reply; the policy engine denies every action; locking cancels every pending approval. Pause and Stop stay allowed because they only reduce what Eva may do. The lock flag is stored (`control.locked`) and survives a restart. Since E1a, unlocking a normal folder needs Windows Hello.
+- **E1a.** See §7.1.
 - **E3 pairing.** Desktop shows a QR containing a one-time invitation (128-bit token, desktop ephemeral public key, 2-minute expiry). Phone generates its Keystore identity key and sends it with key attestation. Both screens show a 6-digit code derived from the key-exchange transcript; the owner compares them; both sides then require Windows Hello and phone biometric. Pairing QR codes are separate from the APK download QR (spec §8).
 - **Revocation.** Any paired device can revoke a lost peer. Revocation deletes the peer's pinned key, ends sessions, cancels its pending approvals and notifies the relay to reject it.
-- **Recovery (to be confirmed in E1, see `IMPLEMENTATION_PLAN.md` §3).** A recovery code shown once at setup wraps a copy of the DEK (Argon2id-derived key). There is no support override and no recovery by phone call (spec §1, §6). If both Windows Hello and the recovery code are lost, the encrypted data cannot be recovered, by design.
+- **Recovery.** See §7.2. There is no support override and no recovery by phone call (spec §1, §6). If both Windows Hello and the recovery code are lost, the encrypted data cannot be opened, by design.
+
+### 7.1 Proof of the owner (E1a)
+
+Every folder is either **normal** or **demo**. The kind is fixed when the folder is made and sealed with a MAC. A folder without a genuine demo mark is normal, which includes every folder from E0.
+
+A normal folder is in one of these states. No setting and no error moves it to a weaker one:
+
+| State | Means | What works |
+|---|---|---|
+| Not set up | No owner yet | Conversation, sample translation, Pause, Stop, Lock, Deny. Private data, approvals and protected changes are refused. Reminders approved earlier still arrive, without their text |
+| Unfinished | Windows Hello is set up, the recovery code is not confirmed | Everything; Eva keeps offering the code |
+| Ready | Both are set up | Everything |
+| Damaged | The owner's record is missing or was changed outside Eva | Nothing private. Only the recovery code leads on |
+
+**Asking.** Before a protected action the core makes a challenge: canonical JSON naming the purpose, the device, a random nonce, the expiry, and the exact request and its digest, or the exact setting and its new value. Windows Hello signs it. The core, not the adapter, checks the signature. A challenge works once, dies with the request, at its time limit (wall clock and monotonic clock), and at every lock and pause.
+
+| Needs a fresh signature | Never needs one |
+|---|---|
+| Every approval (creating or canceling a reminder), Unlock, Resume | Pause, Stop, Lock, Deny, closing an approval window |
+| Factory reset, Clear personal data, deleting history or reminder history | Turning Private mode or Lockdown on |
+| Replacing the recovery code, setting up Windows Hello again | Longer retention |
+| Shorter retention, ending Private mode or Lockdown, confirming the clock after a clean-up hold | Theme, text size, motion, name, shortcut |
+
+**Windows Hello's limits, measured in A1.** The first signature after creating a credential comes without a prompt, so set-up uses it up and asks for a second one. Eva can't take a prompt back, so a late answer is refused by Eva's own rules.
+
+**Locked by Windows.** Eva locks itself, hides private content and cancels waiting approvals when Windows locks, switches user, disconnects or goes to sleep, and again when it wakes. If Windows refuses to report this, the Privacy page and the activity history say so. A normal folder with an owner always starts locked.
+
+**Private mode** leaves reminder text out of cards and Home, and the name out of the greeting; the Reminders page still shows it. **Lockdown** is Lock plus no quick ask, and it survives a restart.
+
+### 7.2 The recovery code (E1a)
+
+- 26 random characters (130 bits), shown once, in a window that Windows leaves out of screenshots. Eva never saves, logs or copies it, and it goes from the screen when Eva locks. The owner types it back before it counts.
+- It wraps the data key (Argon2id, 64 MiB, 3 passes, 4 lanes, then AES-256-GCM) in `keys\recovery.v1.bin`.
+- By itself it opens no reminder and approves nothing. It lets the owner set up Windows Hello again, and at start-up it restores a data key that Windows can't open. The old key file is kept under another name.
+- After five wrong codes there is a wait before each further try, doubling from 1 second to 15 minutes. The count is saved before each check, and closing Eva starts the wait again. Wrong codes are told to the owner after the next unlock.
+- Replacing it changes the data key too: every encrypted field and the history are sealed again in one transaction, and the key files change in two steps that start-up finishes or undoes. Copies from before upgrades are deleted, because the old key opens them.
+
+### 7.3 What each layer guarantees
+
+| Layer | Protects against | Does not protect against |
+|---|---|---|
+| Windows Hello signature (Eva's own check) | Someone at your unlocked PC approving, unlocking, resuming or changing security in Eva; an approval used twice, late, or for other content | A program running as you that reads or changes Eva's files, code or memory instead of asking Eva |
+| DPAPI around the data key (encryption) | Another Windows account, or a copy of the folder on another PC, reading the encrypted fields | Any program running as you: Windows opens the key for it **without Windows Hello** |
+| Recovery code around the data key (encryption) | Losing access after a PIN reset, a new account or a new PC; guessing | Whoever holds both the code and a copy of the folder |
+| Sealed activity history | Changed, removed or cut-off entries going unnoticed | Someone who can use the data key; an older copy of the whole folder being put back |
+
+Someone who can edit the data folder as you can also remove every trace of the owner, code file included. Eva then sees a folder that was never set up. This is the DPAPI limit again, not a way past encryption for anyone else. An option that adds Windows Hello to the encryption is evaluated in `enhanced-privacy-evaluation.md`; it is not built.
+
+### 7.4 Moving an E0 folder to E1a, and fresh start
+
+- Opening an E0 folder first copies the database, then adds the new tables in one transaction. The approvals table is rebuilt with identical rows so that it can hold signatures; no other row changes. The folder is then "not set up", and the demo click is gone from it for good. The E0 version refuses to open it.
+- The copy from before the upgrade could be opened by the E0 version without Windows Hello. Set-up says so and offers to delete it at once; otherwise it goes after 7 days.
+- **Fresh start**, when neither Windows Hello nor the code works: after a typed word, Eva closes and moves its files into a new folder beside the old one. Nothing is deleted or decrypted, so it needs no proof. If a file can't move, or Eva is stopped halfway, everything goes back.
 
 ## 8. Cryptography and key management
 
@@ -154,13 +207,13 @@
 | Field encryption | AES-256-GCM with a key derived from the DEK (HKDF-SHA256, label `eva:v1:field`), 96-bit random nonce, AAD `eva:v1:<table>:<column>:<row id>`, version-prefixed ciphertext for rotation | `cryptography` |
 | DEK protection | 256-bit random DEK wrapped with DPAPI `CryptProtectData` (current user, entropy `eva:v1:dek`, UI forbidden), stored as `keys\dek.v1.bin` | Windows API via `ctypes` |
 | Key check (E0.1) | HMAC-SHA256 under an HKDF subkey (label `eva:v1:key-check`), stored as setting `crypto.key_check`; a key that does not match refuses to open the database (`KeyMismatchError`). A database from before E0.1 has no check value: the key must first decrypt an existing encrypted row (device name, reminder title or request parameters), or it is refused and nothing is recorded. If `eva.db` exists but the key file does not, Eva stops with `KeyMissingError` and never makes a new key | `cryptography` |
-| Activity chain | HMAC-SHA256 with a key derived from the DEK (HKDF, label `eva:v1:audit`); the deletion anchor carries its own MAC tag | `cryptography` |
+| Activity chain | HMAC-SHA256 with a key derived from the DEK (HKDF, label `eva:v1:audit`); the deletion anchor and, since E1a, the end mark carry their own MAC tags | `cryptography` |
 | Content digest | SHA-256 over canonical JSON (RFC 8785 subset, floats forbidden) | stdlib `hashlib` |
-| Desktop approvals (E1) | Windows Hello `KeyCredentialManager` RSA key, signature per approval | WinRT projections |
+| Proof of the owner (E1a) | Windows Hello `KeyCredentialManager` RSA 2048 key; PKCS#1 v1.5 with SHA-256 over a challenge for one action (§7.1); the owner's record is sealed with a MAC under the data key | `winrt-*` for the call, `cryptography` for the check |
 | Phone approvals (E3) | ECDSA P-256 Keystore key, StrongBox when available, per-use biometric | Android Keystore |
 | Device ↔ device (E5) | Tink HPKE + signatures, or libsodium key exchange + secretstream (decided in E5 spike) | Tink / libsodium |
 | Transport to relay (E5) | TLS 1.3, relay public key pinned in both apps | Platform TLS |
-| Recovery wrap (E1) | Argon2id → AES-256-GCM key wrap | `argon2-cffi` + `cryptography` |
+| Recovery wrap (E1a) | Argon2id → AES-256-GCM key wrap, cost and salt in the file | `cryptography` |
 | Random values | `secrets` / OS CSPRNG | stdlib |
 
 Rules: no custom primitives or protocols; keys never logged; keys never sent to workers; key material zeroed where the language allows (Python cannot guarantee it, see §15). Key problems at start-up end in a recovery message that says nothing was changed or deleted; Eva never regenerates a key while data exists and never deletes encrypted data on its own.
@@ -193,7 +246,7 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 
 Factory reset keeps the single-instance lock from before the log opens until the last file is gone, so no second Eva can open or create data while files are being removed. Eva never deletes a lock file it does not hold.
 
-Files are unlinked, not overwritten, so forensic tools may recover the encrypted contents. Both controls are refused while Eva is locked.
+Files are unlinked, not overwritten, so forensic tools may recover the encrypted contents. Both controls are refused while Eva is locked, and in a normal folder they need Windows Hello after the typed word. A complete factory reset also removes Eva's Windows Hello credential.
 
 Activity entries carry only: timestamp, device id, category, action type, decision, outcome, receipt id, error code. Never message text, reminder text, transcripts, tokens, file contents or full sensitive filenames (spec §4).
 
@@ -245,8 +298,8 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 
 | # | Risk | Why it remains | Mitigation |
 |---|---|---|---|
-| R1 | Same-user malware can unwrap the DPAPI key and drive Eva's UI | DPAPI protects against other users and offline theft, not code running as the owner | Windows Hello user presence for approvals (E1); optional Hello-gated key unwrap evaluated in E1 |
-| R2 | E0 demo confirmation is weak authentication | Windows Hello arrives in E1 | E0 limits it to local reminders; everything sensitive is blocked |
+| R1 | Same-user malware can unwrap the DPAPI key and drive Eva's UI | DPAPI protects against other users and offline theft, not code running as the owner | Windows Hello for approvals (E1a); a Hello-gated key is evaluated in `enhanced-privacy-evaluation.md` |
+| R2 | Demo confirmation verifies nobody | It exists for trying Eva out | Since E1a only in a separate, labelled demo folder; a normal folder refuses it |
 | R3 | Plaintext may persist in pagefile, crash dumps or SSD blocks | Python and the OS cannot guarantee memory or disk erasure | Short-lived buffers, `secure_delete`, optional disabling of Windows Error Reporting dumps for Eva; documented, not promised |
 | R4 | Secret masking in screenshots can miss things | Filters are heuristic | Owner preview and crop before anything is processed; local-only by default |
 | R5 | Voice and wake false accepts cannot be zero | Statistical recognisers | They grant nothing; measured and reported per spec §3 test plan |
@@ -260,15 +313,20 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 
 | # | Limitation in the E0 build | Effect | Planned fix |
 |---|---|---|---|
-| E0-1 | Approvals are a click in Eva's own window (`local_demo`), labelled as a demo | Anyone at the unlocked Windows session can approve a reminder | Windows Hello signature per approval (E1) |
-| E0-2 | Lock has no authentication. Since E0.1 the core refuses private reads and changes while locked, but anyone at the PC can click Unlock | It protects against a person who does not touch Eva, not one who does | Windows Hello unlock (E1) |
-| E0-3 | Pause and resume are not authenticated | Anyone at the PC can resume | Hello-gated resume (E1) |
+| E0-1 | Resolved in E1a: approvals in a normal folder need a Windows Hello signature for that request | — | — |
+| E0-2 | Resolved in E1a: unlocking needs Windows Hello | — | — |
+| E0-3 | Resolved in E1a: resuming needs Windows Hello; pausing never does | — | — |
 | E0-4 | Resolved in E0.1: reminder and request rows have retention (§9) | — | — |
 | E0-5 | Running from source in a user-writable folder | Same-user code can change Eva (R10) | Packaged install (E7) |
 | E0-6 | Tested on Windows 11 Insider Preview build 28120 only | Results may differ on stable Windows (R8) | Stable-release test machine before E7 sign-off |
 | E0-7 | Qt messages are logged as an event name only, without text | Less detail for debugging Qt warnings | Intentional; widen only with an allow-list |
 | E0.1-1 | Narrowed in the review fixes: a database made by E0 records its key check value only after the key decrypts one of its rows | A database with no encrypted rows accepts any key on its first E0.1 open; it holds nothing a wrong key could hide | None needed |
 | E0.1-2 | The clock guard trusts forward time witnessed while Eva runs, and a gap under 7 days at start-up | A clock moved ahead by less than 7 days while Eva was closed shortens retention by that much | Retention periods start at 7 days; a trusted time source is out of scope (no network) |
-| E0.2-1 | Verify history detects changed, damaged or missing entries, except when the newest entries are cut off the end: what is left is still a valid chain | Someone who can edit `eva.db` could hide the latest activity | An authenticated end mark, with E1's key work |
-| E0.1-3 | The lock flag lives in the database settings | Same-user code that edits `eva.db` can clear it (R1, R10) | Windows Hello unlock (E1) |
+| E0.2-1 | Resolved in E1a: a sealed end mark shows that the newest entries were cut off. An older copy of the whole folder put back is still not noticed | Someone who can edit the folder can go back to an earlier state | None planned: it needs something outside the folder to compare with |
+| E0.1-3 | The lock flag lives in the database settings | Since E1a an edited flag gains nothing: a normal folder with an owner always starts locked | — |
 | E0.1-4 | While paused, reminders still come due; their cards hide the text until Resume | You learn that something is due while paused | Accepted by the owner (Q8, 2026-12-22): keep tracking, hide the content, give the details after Resume |
+| E1a-1 | Eva can't close a Windows Hello prompt | A prompt can stay on screen after its request ended. Its answer counts for nothing | None: Windows offers no way (A1) |
+| E1a-2 | Anyone who can pass Windows Hello for your Windows account is the owner to Eva | Someone who knows your Windows PIN can approve | Keep the PIN to yourself; Eva can't tell people apart |
+| E1a-3 | Times, states and settings are not encrypted | Someone with the folder can see when reminders are due, not what they say | As in E0 |
+| E1a-4 | `winrt-runtime` imports Python's `socket` module when Windows Hello is first used | Eva still makes no connection and has no code that could; the import scan covers Eva's own code only | Accepted; checked again at packaging (E7) |
+| E1a-5 | Not tested: fingerprint or face, a PIN reset, a locked-out PIN, other Windows versions | Behaviour there follows Microsoft's documentation, not a measurement | Owner's checklist; stable Windows before E7 |

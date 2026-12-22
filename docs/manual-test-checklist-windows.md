@@ -1,15 +1,17 @@
-# E0, E0.1, E0.2 and correction pass manual test checklist (Windows)
+# Manual test checklist (Windows): E0 to E1a
 
 These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
-Start Eva with a separate demo data folder so your real one stays untouched:
+Items 1 to 65 use a demo folder, which has made-up reminders and no real authentication. **Part E1a at the end uses a normal folder and your own Windows Hello.** If you only have ten minutes, do that part.
 
 ```powershell
 cd "D:\Eva Project"
-powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-demo-data
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e1a-demo
 ```
 
-Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts. Items marked **(E0.1)** or **(E0.2)** are new or changed in that refinement. **Do item 15 first:** the shortcut never worked before the correction pass, and no automated test may press real keys.
+Use a new folder: one from an earlier version counts as a normal folder, and a demo refuses it.
+
+Record each result as Pass, Fail (with a note) or Skipped. Items marked **(E0.1)** or **(E0.2)** are new or changed in that refinement. Item 15 matters most: no automated test may press real keys.
 
 ## Welcome, start and tray
 
@@ -76,7 +78,7 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 | 34 | While paused, let a reminder come due | The card says "A reminder is due" and "Resume Eva to see it." **(E0.1)** | |
 | 35 | Quit and restart Eva while paused | Eva starts paused | |
 | 36 | Click Resume | Normal state returns; reminder titles are visible again | |
-| 37 | Click **Lock** | Only the lock screen shows: what is hidden, "Local demo: anyone at this PC can unlock…", and Unlock (local demo). The sidebar is hidden; any approval window closes | |
+| 37 | Click **Lock** | Only the lock screen shows: what is hidden, "Demo: synthetic data only, no real authentication…", and Unlock (demo). The sidebar is hidden; any approval window closes | |
 | 38 | While locked, let a reminder come due | The card says only "A reminder is due" and "Unlock Eva to see it." | |
 | 39 | While locked, Quit Eva from the tray and start it again | Eva starts locked **(E0.1)** | |
 | 40 | While locked, press Win+Alt+E | Eva's lock screen comes forward instead of quick ask **(E0.1)** | |
@@ -100,13 +102,13 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 | 48 | Open Privacy and security | Every capability shows its real state; voice, camera, screen, files and phone read "Not available in this build"; Cloud AI and Company data read Off | |
 | 49 | Under clean-up, change a period, then look at the preview line | It says what cleaning up now would remove (probably nothing on a fresh folder) **(E0.1)** | |
 | 50 | Click **Clear personal data** | The dialog asks you to type "clear" before the button works; afterwards reminders, name and history are gone, your theme and shortcut stay, and the page says "Personal data cleared." **(E0.2)** | |
-| 51 | Open `D:\eva-demo-data\logs\eva.log` in Notepad | Only event names and short codes; none of the reminder text or the name you typed | |
+| 51 | Open `D:\eva-e1a-demo\logs\eva.log` in Notepad | Only event names and short codes; none of the reminder text or the name you typed | |
 
 ## Key recovery (E0.1)
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 52 | Quit Eva. Rename `D:\eva-demo-data\keys` to `keys-away`, then start Eva | A message says Eva can't find its encryption key, has not created a new key and has not changed or deleted anything. Eva does not open. The new `keys` folder it leaves is empty: no key file was made | |
+| 52 | Quit Eva. Rename `D:\eva-e1a-demo\keys` to `keys-away`, then start Eva | "Eva can't open your data": it can't find its encryption key, has not created a new one and has not changed or deleted anything. A demo has no recovery code, so only Start fresh and Close Eva are offered. Choose **Close Eva** | |
 | 53 | Delete the empty `keys` folder, rename `keys-away` back to `keys`, start Eva | Eva opens normally with your demo reminders | |
 
 ## E0.2 checks
@@ -124,6 +126,39 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 | 62 | In Settings choose text size 125 %, make the window as small as it goes, then Lock | Unlock is visible without scrolling | |
 | 63 | With motion set to Follow Windows, turn Windows' animation effects off and on (Settings > Accessibility > Visual effects) | The orb stops and starts moving without restarting Eva | |
 | 64 | Open **Clear personal data** and, with its question showing, press Win+Alt+E | The question stays in front; quick ask does not open. Then press Win+D to show the desktop and press the shortcut again: the question comes forward. Cancel it | |
-| 65 | Last: leave a reminder card or quick ask open, then click **Factory reset** and type "reset" | Eva closes at once, every window with it. The database, `keys` and logs are gone from `D:\eva-demo-data`. Starting Eva again shows the welcome | |
+| 65 | Last: leave a reminder card or quick ask open, then click **Factory reset** and type "reset" | Eva closes at once, every window with it. The database, `keys` and logs are gone from `D:\eva-e1a-demo`. Starting Eva again shows the welcome | |
 
-When finished, quit Eva from the tray and delete `D:\eva-demo-data` if you no longer need it.
+When finished, quit Eva from the tray and delete `D:\eva-e1a-demo` if you no longer need it.
+
+## Part E1a: Windows Hello, with your own PIN
+
+Start Eva on a new **normal** folder. Use made-up reminder text. Eva and these steps never need your Windows account password: if anything asks for it, press Cancel.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-e1a-test
+```
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 66 | Finish the welcome | "Use Windows Hello with Eva" opens. Close it with **Not now**: Home offers to set it up, and Reminders shows only that offer | |
+| 67 | Click **Set up Windows Hello** and answer both prompts | Windows asks twice. Then the recovery code appears | |
+| 68 | While the code shows, press PrtScn or use Snipping Tool | The code's window is missing or black in the picture | |
+| 69 | Write the code on paper, click **I wrote it down** and type it back, once wrong and once right | The wrong one is refused. The right one ends set-up | |
+| 70 | Type `remind me to water the plants in 3 minutes` and click **Approve once** | The Windows Hello prompt appears in front, or in the taskbar. Nothing is created until you answer it. Then the reminder is set | |
+| 71 | Do it again, and **Cancel** the prompt | The request is canceled; no reminder | |
+| 72 | Do it again, and leave the prompt open for more than 2 minutes. Then answer it | The request expires on time. Your late answer creates nothing | |
+| 73 | Do it again, and click **Deny** in Eva while the prompt is open | The request closes at once. Answering the prompt afterwards creates nothing | |
+| 74 | Click **Lock**, then **Unlock with Windows Hello**: cancel once, then answer | It stays locked after Cancel and opens after the PIN | |
+| 75 | Click **Pause everything**, then **Resume** | Pause is immediate; Resume asks for Windows Hello | |
+| 76 | Start a reminder request, then press **Win+L**. Sign in to Windows again | Eva is locked, the approval window is gone, no reminder was created | |
+| 77 | Put the PC to sleep and wake it | Eva is locked | |
+| 78 | Privacy and security: turn **Private mode** on, look at Home, turn it off | On needs nothing; reminder text and your name leave Home. Off asks for Windows Hello | |
+| 79 | Click **Start Lockdown**, press Win+Alt+E, then end Lockdown | Quick ask does not open; Eva's lock screen comes forward. Ending it asks for Windows Hello | |
+| 80 | Under clean-up, choose a shorter period and cancel the prompt | The old period comes back | |
+| 81 | Lock Eva, click **Use recovery code**, type five wrong codes | Eva makes you wait before the next try. After you unlock, it tells you about the wrong codes | |
+| 82 | Privacy and security: **Replace code**, write the new one down, confirm it with Windows Hello | It says the old one no longer opens anything. Check that on the lock screen: the old code is refused | |
+| 83 | Activity: **Verify history** | "History verified" | |
+| 84 | Quit Eva. In `D:\eva-e1a-test\keys`, move `dek.v1.bin` to another folder. Start Eva and type the new code | Eva asks for the code, opens locked, and offers to set up Windows Hello again. Your reminders are there afterwards | |
+| 85 | Last: **Factory reset**, type "reset", answer Windows Hello | Eva closes; `eva.db` and the keys are gone | |
+
+Afterwards delete `D:\eva-e1a-test`.

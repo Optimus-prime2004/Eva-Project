@@ -1,6 +1,6 @@
 # EVA — Status
 
-Snapshot: 2026-12-22. **E0, with the E0.1 and E0.2 refinements and the final correction pass, is accepted by the owner and merged into `main`** (`7ae2810`, on GitHub). New work is done on `Vallidev`. E1a (identity) is authorized and at its first task, a compatibility check outside the app; no E1 code is in Eva yet. Plan: `superpowers/plans/2026-12-22-e1-proposal.md`.
+Snapshot: 2026-12-23. **E0, with its refinements, is accepted and merged into `main`** (`7ae2810`, on GitHub). **E1a (identity) is built on `Vallidev`** and waits for the owner's review and their own check with Windows Hello. E1b (voice) is not authorized. Plan: `superpowers/plans/2026-12-22-e1-proposal.md`.
 
 ## Works now (tested)
 
@@ -8,6 +8,14 @@ Snapshot: 2026-12-22. **E0, with the E0.1 and E0.2 refinements and the final cor
 |---|---|---|
 | Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 1 s after launch | Real launches; `measure.ps1`; `gui/test_app.py` |
 | Welcome | First launch only: what Eva is, theme, an optional display name, the shortcut and the safety controls. Skippable; nothing is collected unless you type it | `gui/test_redesign.py` |
+| Windows Hello (E1a) | In a normal folder every approval, unlock, resume and protected change needs its own Windows Hello signature, checked by Eva's core for exactly that action. Canceled, late, reused or changed ones count for nothing. Eva never sees a PIN, fingerprint or face | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_hello_adapter.py` (with a software key; real prompts only in task A1 so far) |
+| Before set-up (E1a) | Conversation, Pause, Stop, Lock and Deny work. Reminders, history and approvals stay closed; reminders approved earlier arrive without their text | `test_identity.py`, `gui/test_owner_flows.py` |
+| Recovery code (E1a) | Shown once, typed back, needed only when Windows Hello or the Windows key is lost. Replacing it changes the encryption key too and survives being cut short at any step. Waits after five wrong codes | `test_recovery.py`, `gui/test_startup_identity.py` |
+| Windows lock (E1a) | Eva locks and cancels waiting approvals when Windows locks, sleeps or switches user. A folder with an owner always starts locked | `gui/test_hello_adapter.py` (Windows' own messages, sent only to Eva's window) |
+| Private mode and Lockdown (E1a) | Private mode keeps reminder text off Home and out of cards. Lockdown locks Eva and switches quick ask off, also after a restart. Turning either off needs Windows Hello | `test_identity.py`, `gui/test_owner_flows.py` |
+| Fresh start (E1a) | When nothing opens the data: Eva moves it into a folder beside the old one and starts again. Nothing is deleted | `test_fresh_start.py`, `gui/test_startup_identity.py` |
+| Demo folders (E1a) | `run.ps1 -Demo`: a folder of its own with made-up reminders, labelled in every window. A demo never opens a normal folder, or the other way round | `test_demo_folder.py`, `gui/test_startup_identity.py` |
+| Upgrade from E0 (E1a) | Adds the new tables after a copy; the E0 version refuses the result. Tested on folders made with the released E0 code | `test_identity.py`, `test_recovery.py` |
 | Themes and text | Premium Dark, Premium Light and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
 | Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
 | Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
@@ -26,13 +34,12 @@ Snapshot: 2026-12-22. **E0, with the E0.1 and E0.2 refinements and the final cor
 | Errors | An unexpected error shows a short notice and is logged as type and code location only. If Eva cannot start, it says so and that nothing was deleted, also when its log or data folder can't be opened. A leftover lock file is explained instead of being called a running Eva. A damaged reminder is still announced, without its text, and does not hold back the others; a damaged history entry is reported by Verify | `gui/test_app.py`, `gui/test_surfaces.py`, `test_damaged_data.py` |
 | Crash safety | A crash during execution leaves a consistent state; startup reconciliation marks it failed | `test_crash_and_sweep.py` |
 | No network | No network modules in the code; sockets disabled in tests; the running app owned no TCP/UDP endpoints (E0 check) | `test_boundaries.py` |
-| Layout and accessibility | Accessible names, 40 px targets, visible focus, keyboard operation, reduced motion (Windows or Eva's setting), sidebar collapses below 900 px; checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 | `gui/test_desktop.py`, `gui/test_redesign.py`, `screenshots/e0.2/scaling/results.json` |
+| Layout and accessibility | Accessible names, 40 px targets, visible focus, keyboard operation, reduced motion (Windows or Eva's setting), sidebar collapses below 900 px; checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 | `gui/test_desktop.py`, `gui/test_redesign.py`, `screenshots/e1a/scaling/results.json` |
 
 ## Demo or limited (labelled in the app)
 
 - **Translation** is a table of five sample phrases (English ↔ Tamil), labelled "Sample translation (demo data, not a translator)". Suggestions never offer it.
-- **Approval** is a demo confirmation: a click, no Windows Hello. The approval window says so in its Verification row.
-- **Lock** refuses private actions in the core, but it is a local demo: anyone at this PC can unlock it until Windows Hello arrives in E1. The lock screen, Privacy page, welcome and tray all say so.
+- **Demo folders** have no real authentication: a click approves and unlocks. Every window says so.
 
 ## Not in this build
 
@@ -40,15 +47,17 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 
 ## Pending
 
-1. Windows Hello test (task A1): the owner sets up a Hello PIN in Windows and takes part in a two-minute test. Everything else in E1a waits for its result.
-2. The rest of `docs/manual-test-checklist-windows.md`. The owner reported the essential checks, a real Win+Alt+E press included, as passed on 2026-12-22; which other items were run was not recorded.
-3. Nothing else is open for E0. All questions in `IMPLEMENTATION_PLAN.md` §10 are answered.
+1. The owner's own check of E1a with real Windows Hello prompts, on a new synthetic folder: `manual-test-checklist-windows.md`, part E1a. No automated test may show a real prompt.
+2. The owner's review of E1a. Nothing is merged into `main` before that.
+3. The rest of the manual checklist.
+
+**Before you open your real data with this version:** it is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it at the end of set-up. The code on `main` is still E0.
 
 ## Known limitations
 
 | # | Limitation | Plan |
 |---|---|---|
-| L1 | Lock, unlock, pause and resume need no authentication | E1 (Windows Hello) |
+| L1 | Resolved in E1a: unlock and resume need Windows Hello in a normal folder; lock and pause never do | — |
 | L2 | Resolved in E0.1: reminder and request rows now have retention | — |
 | L3 | Resolved in E0.1: activity retention is adjustable (30 to 365 days) | — |
 | L4 | Withdrawn: the E0 report said Enter does nothing in the approval window. In fact Enter presses the focused button (Deny when the window opens), and a test proves it | — |
@@ -56,7 +65,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L6 | Runs from source; no installer, no code signing, no auto-update | E7 |
 | L7 | Resolved in E0.1; idle CPU with the window open is 0.26 % of one core (0.022 % of the whole machine) in the latest run | — |
 | L8 | Decided (Q8): reminders still come due while paused; the card hides the text until Resume | — |
-| L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Revisit with E1 |
+| L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Not planned |
 | L10 | Resolved in E0.1: a missing or mismatched key stops Eva with a recovery message and no new key | — |
 | L11 | Resolved in E0.1, with a limit: forward time seen while Eva runs is trusted. After Eva was closed for 7 days or more, clean-up waits for one click on the Privacy page | — |
 | L12 | Resolved in E0.1: unexpected errors show a notice | — |
@@ -65,9 +74,13 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L15 | The shortest retention choice is 7 days | By design: matches the clock guard's 7-day window |
 | L16 | Deleted files are unlinked, not overwritten, so forensic tools may recover their encrypted contents | By design on SSDs, where overwriting is unreliable |
 | L17 | Factory reset removes only files with Eva's own names, and never follows a folder that is a link. Anything else you put in the data folder stays | By design |
-| L18 | Verify history cannot tell when the newest entries were cut off the end of the history outside Eva | E1 (`SECURITY.md` §15.1, E0.2-1) |
+| L18 | Resolved in E1a: Verify history notices entries cut off the end. An older copy of the whole folder put back is not noticed | — |
 | L19 | A leftover `eva.lock` that is marked read-only (a data folder restored from a backup, say) is still reported as a running Eva | Rare and safe: Eva does not start and nothing changes. Delete the file if Eva is not in the tray |
 | L20 | Checked only by the owner: a real Win+Alt+E press, a screen reader, real sleep, and a question coming forward when Eva's main window is minimised | `manual-test-checklist-windows.md` |
+
+| L21 | Eva can't close a Windows Hello prompt; an old one can stay on screen. Answering it does nothing | None: Windows offers no way |
+| L22 | Windows Hello was tried with a PIN only, on this PC only. Fingerprint, face, a PIN reset and a locked-out PIN are untested | Owner's checklist; stable Windows before E7 |
+| L23 | A program that already runs under your Windows account can read Eva's data without Windows Hello | `SECURITY.md` §7.3; `enhanced-privacy-evaluation.md` |
 
 ### Minor issues found by the E0.1 review, not yet fixed
 

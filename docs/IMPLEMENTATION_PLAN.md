@@ -179,6 +179,7 @@ Legend: **T** automated test, **M** manual check (Windows checklist or real devi
 | pydantic v2 | Strict validation at boundaries, JSON Schema export | MIT |
 | cryptography | AES-GCM, HKDF, HMAC | Apache-2.0 / BSD |
 | tzdata | IANA time zones on Windows | Apache-2.0 |
+| winrt-runtime and seven winrt-Windows.* packages (E1a) | Windows Hello | MIT |
 | pytest, pytest-qt, pytest-socket, hypothesis | Tests | MIT, MIT, MIT, MPL-2.0 |
 | ruff, mypy | Lint, types | MIT |
 | pip-tools, pip-audit | Hash-pinned locks, vulnerability audit | BSD, Apache-2.0 |
@@ -190,7 +191,7 @@ No other runtime dependency was added in E0. Installed runtime versions: Python 
 
 | Milestone | Components |
 |---|---|
-| E1 | WinRT projections (Windows Hello, session events); sounddevice + numpy; openWakeWord (custom model); Silero VAD; faster-whisper; SpeechBrain ECAPA (weights loaded safely); argon2-cffi |
+| E1b | sounddevice + numpy; openWakeWord (custom model); Silero VAD; faster-whisper; SpeechBrain ECAPA (weights loaded safely) |
 | E2 | llama.cpp bindings + 3–4 B instruct model (GGUF); IndicTrans2; Malay translation model; Tesseract (Tamil); Windows OCR; WSL2 or container for isolated test runs |
 | E3 | Android Studio, Android SDK, Gradle; AndroidX Biometric; ZXing or CameraX barcode; generated contract classes |
 | E5 | FastAPI, uvicorn, websockets; Tink or libsodium; hosting for the relay |
@@ -389,3 +390,29 @@ Scope: corrections only, no new milestone. Each finding was checked against the 
 | 2 Minor issues (M1, M10 to M16) | Verified | See `STATUS.md` | All fixed | `gui/test_drafts.py`, `gui/test_small_windows.py`, `gui/test_surfaces.py`, `test_deletion.py` |
 | Found on the way: the global shortcut never worked | Eva's own finding | Qt hands the message over as a pointer object that is always false in a truth test; the old test used a plain number | Compared as a number; tested with real Windows messages sent to Eva's own window | `gui/test_app.py::test_eva_acts_on_real_windows_messages` |
 | 3 Independent review | A fresh reviewer checked all critical and important findings of both earlier reviews by undoing each fix, then this pass | n/a | 2 important and 5 minor findings, all fixed and re-checked by the same reviewer, who then called the branch ready to merge. The re-check found 3 more minor points: 2 fixed, 1 listed (L19) | `TEST_REPORT.md` |
+
+## 14. E1a: identity (owner brief of 2026-12-22)
+
+Tasks and decisions: `superpowers/plans/2026-12-22-e1-proposal.md`. What was built, against the owner's fifteen additional requirements:
+
+| # | Requirement | Where |
+|---|---|---|
+| 1 | Windows Hello through supported Windows APIs | `infra/windows/hello.py` (`KeyCredentialManager`) |
+| 2, 3 | Compatibility check first; real prompts only with the owner | A1, `dependency-compatibility.md`. No automated test can show a prompt |
+| 4 | No password, PIN or biometric data | Windows draws the prompt; Eva gets a status and a signature |
+| 5 | Lock with Windows | `infra/windows/session.py` |
+| 6 | Repeated recovery attempts | `AttemptLimiter` in `infra/security/recovery.py` |
+| 7 | End of the activity history | End mark in `core/services/activity.py` |
+| 8, 9 | Approvals expire while a prompt is open; changed, canceled or revoked ones are refused | `core/services/identity.py`, `approvals.py`, `execution.py`; `gui/test_owner_flows.py` |
+| 10 | E0 functions, look, speed and tests kept | Every E0 test still runs, on demo folders. Tests changed where the demo wording or a method's signature changed |
+| 11 | Interfaces for set-up, recovery and security settings | `identity_dialogs.py`, `pages/lock.py`, `pages/privacy.py` |
+| 12 | Synthetic data only | Folders in temporary directories; the E0 folder in `tests/fixtures/` was made with the released E0 code |
+| 13 | Independent review and re-review | `TEST_REPORT.md` |
+| 14, 15 | Dependencies, licences, limits; approved packages only | §5.1, `dependency-compatibility.md`, `SECURITY.md` §15 |
+
+Changes from the plan, and why:
+
+- The recovery screens are dialogs (`identity_dialogs.py`), not a page: they must also work before the main window exists.
+- A factory reset takes Windows Hello only, not the recovery code directly. With the code, set up Windows Hello again first; without either, use a fresh start.
+- Eva does not ask Windows at start whether the session is locked. A folder with an owner always starts locked, and one without shows nothing private.
+- `approvals` had to be rebuilt after all, to tie a signature to its method. Its rows are copied unchanged.

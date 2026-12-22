@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner for E0 on 2026-12-21. **E0, the E0.1 and E0.2 refinements and the final correction pass are implemented** on branch `Vallidev` and await owner review; sections describing E1+ are still design. |
-| Date | 2026-12-21, updated 2026-12-22 for the E0 build and for E0.1 (§5.1, §6.4, §6.7, §8, §9, §13, §14) |
+| Status | Approved by the owner for E0 on 2026-12-21. **E0 (with E0.1, E0.2 and the correction pass) is merged into `main`; E1a is implemented on `Vallidev`** and awaits owner review. Sections describing E1b and later are still design. |
+| Date | 2026-12-21, updated 2026-12-23 for E1a (§5.1, §6.4, §6.7, §6.8, §8, §9) |
 | Source of truth | `Eva-Standalone-Plan.md` v1.1 (the "spec"). Where this document and the spec disagree, the spec wins until the owner approves the change. Every deviation is listed in §14. |
 | Companion documents | `SECURITY.md` (threat model, permissions, crypto), `IMPLEMENTATION_PLAN.md` (requirements, milestones, checklists), `PROGRESS.md`, `TEST_REPORT.md`, `../CHANGELOG.md` |
 
@@ -75,7 +75,7 @@ The Windows app is fully usable with no relay, no phone and no network (spec §7
 | Contracts | Versioned JSON Schema (draft 2020-12) in `contracts/v1/`, generated from the pydantic models and checked in; Java classes generated from the same files in E3 | Spec §7 "shared versioned request schemas across Python and Java" |
 | Content digest | SHA-256 over **canonical JSON** (RFC 8785 subset). Floats are forbidden in contracts; money is integer minor units + ISO 4217 code | Digests must be byte-identical in Python and Java |
 | E0 command understanding | Deterministic rule-based interpreter, no model | Spec §9 E0 prompt; ambiguity becomes a clarification question, never a guess |
-| Approval verification | E0: local demo confirmation (reminders only, clearly labelled). E1: Windows Hello `KeyCredential` signature. E3: Android Keystore key + `BiometricPrompt` | Spec §4 "device-bound user-verified approval" |
+| Approval verification | E1a: Windows Hello `KeyCredential` signature (a labelled click only in demo folders). E3: Android Keystore key + `BiometricPrompt` | Spec §4 "device-bound user-verified approval" |
 | Time | Injectable `Clock` port; UTC storage + IANA zone name; `tzdata` package bundled | Spec §9 "make the clock injectable"; Windows has no system IANA database |
 | Tests | pytest, pytest-qt (offscreen), Hypothesis for parser/state machine properties, pytest-socket to forbid network | Spec §9 |
 | Dependency pinning | `pip-tools` lock files with `--generate-hashes`, installs with `--require-hashes` | Spec §9 "keep dependencies pinned"; hash pinning resists tampered packages |
@@ -93,7 +93,7 @@ The Windows app is fully usable with no relay, no phone and no network (spec §7
 │  ─────────────────────         ────────────────────              ───────────────────────     │
 │  Tray, overlay, main window ─► CommandService ─► Interpreter port ─► RuleInterpreter (E0)    │
 │  Approval window (trusted) ◄── ApprovalService ◄─ Verifier port   ─► LocalDemo (E0) /        │
-│  Reminder cards                ExecutionService                       WindowsHello (E1)      │
+│  Reminder cards                ExecutionService                       WindowsHello (E1a)     │
 │  Activity, Privacy             ReminderScheduler ◄─ Clock port                               │
 │                                PolicyService (pure)                   SQLite repositories    │
 │                                ActivityRecorder ─► Repositories ───► Field cipher ─► DPAPI   │
@@ -164,8 +164,9 @@ D:\Eva Project\
 │  │  ├─ policy/                 engine (ordered rules), registry, reminder rules, preview
 │  │  ├─ audit/                  allow-listed activity events, HMAC chain, verification
 │  │  ├─ assistant/              rule interpreter, time parser, sample phrases, conversation
-│  │  ├─ services/               approvals, execution + executors, scheduler, activity,
-│  │  │                          settings, controls (pause and lock), retention (E0.1)
+│  │  ├─ services/               identity (E1a), approvals, execution + executors, scheduler,
+│  │  │                          activity, settings, controls (pause, lock, Private, Lockdown),
+│  │  │                          retention (E0.1)
 │  │  ├─ application.py          EvaCore: the one facade the desktop layer talks to
 │  │  ├─ capabilities.py         what this build can use, with real states
 │  │  ├─ ports.py                Store / Tx interfaces implemented by infra
@@ -173,24 +174,27 @@ D:\Eva Project\
 │  ├─ contracts/v1.py            strict pydantic models; source of contracts/v1/*.schema.json
 │  ├─ infra/
 │  │  ├─ storage/                SQLite store, migrator, migrations/0001_initial.sql,
-│  │  │                          0002_private_settings.sql (E0.1), reset (factory reset, E0.2)
-│  │  ├─ security/               DPAPI protector, key ring (DEK + HKDF subkeys), field cipher
-│  │  ├─ windows/                global shortcut (RegisterHotKey), animation/contrast/time zone
+│  │  │                          0002_private_settings.sql (E0.1), 0003_identity.sql (E1a),
+│  │  │                          reset (factory reset, E0.2), fresh_start (E1a)
+│  │  ├─ security/               DPAPI protector, key ring (DEK + HKDF subkeys), field cipher,
+│  │  │                          recovery (code, key change, attempt limit; E1a)
+│  │  ├─ windows/                global shortcut (RegisterHotKey), animation/contrast/time zone,
+│  │  │                          hello (Windows Hello), session (lock, sleep, user switch; E1a)
 │  │  ├─ paths.py                data folder layout
 │  │  ├─ files.py                file removal with retries (E0.2)
 │  │  └─ logging_setup.py        allow-list JSON log
 │  ├─ desktop/ui/                controller, main window, sidebar, top bar, pages/ (home,
-│  │                             reminders, activity, privacy, settings, layout), approval
+│  │                             reminders, activity, privacy, settings, lock, layout), approval
 │  │                             window, overlay (quick ask), reminder card, onboarding,
-│  │                             dialogs, tray; design system: tokens, theme, icons, orb,
+│  │                             dialogs, identity_dialogs (set-up, recovery; E1a), tray; design system: tokens, theme, icons, orb,
 │  │                             brand (logo, app icon), widgets, fonts;
 │  │                             assets/fonts/ (Mukta Malar, JetBrains Mono, OFL licences)
 │  ├─ app.py                     composition root (the only module that knows every class)
-│  └─ __main__.py                python -m eva [--minimized]
-├─ tests/{unit,integration,gui}  plus helpers.py (synthetic data only)
+│  └─ __main__.py                python -m eva [--minimized] [--demo]
+├─ tests/{unit,integration,gui}  plus helpers.py, owner.py (stand-in for Windows Hello)
 ├─ scripts/                      setup, run, check, lock, export_contracts, capture_screenshots,
 │                                measure (E0.1)
-└─ docs/                         these documents, screenshots/ (e0, e0.1, e0.2), manual Windows checklist
+└─ docs/                         these documents, screenshots/ (e0 to e0.2, e1a), manual Windows checklist
 ```
 
 Folders for later milestones (`desktop/audio`, `desktop/capture`, `workers/`, `gateway/`, `android/`) are created by the milestone that needs them, not ahead of time.
@@ -274,7 +278,7 @@ Evaluation order (first failing rule wins):
 ### 6.4 Approval protocol
 
 1. The approval window shows the preview and holds `(request_id, content_digest)`.
-2. On approve, the verifier produces evidence: E0 `local_demo` (same-process click in the trusted window); E1 a Windows Hello signature over `request_id ‖ content_digest ‖ expires_at ‖ device_id`; E3 an Android Keystore signature over the same payload after `BiometricPrompt`.
+2. On approve, the verifier produces evidence. Normal folder (E1a): a Windows Hello signature over a challenge that names the request, its digest, the expiry, the device and a nonce (§6.8). Demo folder: `local_demo`, a click that verifies nobody. E3: an Android Keystore signature over the same payload after `BiometricPrompt`.
 3. `ApprovalService.approve` recomputes the digest from the stored request, verifies the evidence, checks expiry with the injected clock **and** an in-process monotonic deadline, and records the decision in one transaction. The approval row is unique per `request_id`; a second approval of the same request is rejected and logged.
 4. At execution, `ExecutionService` re-runs the policy, recomputes the digest, re-reads any `resource_version`, then consumes the approval with `UPDATE … SET consumed_at=? WHERE request_id=? AND consumed_at IS NULL` and requires exactly one row changed.
 5. Any change to content, destination, price, device or file produces a different digest, so the old approval cannot match (spec §4).
@@ -300,10 +304,31 @@ Evaluation order (first failing rule wins):
 
 | Control | Effect | Milestone |
 |---|---|---|
-| Emergency pause (top bar, tray, quick ask, typed `pause everything`) | Cancels every pending approval, stops executing work at the next safe point, kills workers (E1+), blocks new actions until resumed by a local owner action (E1: Windows Hello). Since E0.1, reminder text is hidden in cards and lists until Resume. The paused state is stored and survives a restart | E0, E0.1 |
-| Lock (top bar, tray, quick ask) | Since E0.1 enforced in `EvaCore` and the policy engine: private reads, settings changes, deletes, dismissing cards, resume and new requests are refused (`LockedError`); pending approvals are canceled; the screen shows only the lock page and reminder cards read "A reminder is due". The lock is stored and survives a restart. Anyone at the PC can still unlock it (local demo) | E0 (screen), E0.1 (core, persisted), E1 (Hello unlock) |
+| Emergency pause (top bar, tray, quick ask, typed `pause everything`) | Cancels every pending approval, stops executing work at the next safe point, kills workers (E1+), blocks new actions until resumed with Windows Hello. Since E0.1, reminder text is hidden in cards and lists until Resume. The paused state is stored and survives a restart | E0, E0.1 |
+| Lock (top bar, tray, quick ask) | Since E0.1 enforced in `EvaCore` and the policy engine: private reads, settings changes, deletes, dismissing cards, resume and new requests are refused (`LockedError`); pending approvals are canceled; the screen shows only the lock page and reminder cards read "A reminder is due". The lock is stored and survives a restart. Since E1a, unlocking needs Windows Hello, Eva locks when Windows locks, sleeps or switches user, and a folder with an owner always starts locked | E0 (screen), E0.1 (core), E1a (Hello, Windows) |
+| Private mode (Privacy page) | Reminder text stays out of cards and Home, the name out of the greeting. Turning it off needs Windows Hello | E1a |
+| Lockdown (Privacy page) | Lock, plus no quick ask. Survives a restart; ending it needs Windows Hello | E1a |
 | Remote kill switch | One control disables all remote requests and revokes pending approvals (spec §4) | E3/E5; E0 shows it as "Remote access: off, not available in this build" |
-| Lockdown, Private, Guest, Sleep, Remote, Security | Authority-reducing modes from spec §6A | Private and Lockdown with E1; Guest with E2; layout modes in P2 |
+| Guest, Sleep, Remote, Security | Authority-reducing modes from spec §6A | Guest with E2; layout modes in P2 |
+
+### 6.8 Proof of the owner (E1a)
+
+```
+window ──approve(id, digest)──► DesktopController ──ask_owner(action)──► EvaCore / IdentityService
+                                        │                                  makes a Challenge (once, expires)
+                                        ▼
+                          OwnerVerifier port ◄── HelloVerifier (worker thread; Windows draws the prompt)
+                                        │ signature
+                                        ▼
+                     EvaCore.approve(id, digest, Proof) ── checks signature, action, time, single use
+```
+
+- `core/services/identity.py` holds the folder's state, the open challenges and the check. A `Protected` action is a purpose, a subject and a digest, so a signature for one request, setting or value fits no other.
+- Every protected `EvaCore` method takes a `Proof` and verifies it itself. The desktop only carries it; `HelloVerifier`'s word is never enough.
+- The adapter runs Windows' blocking calls on a thread of its own and answers through a queued Qt signal. The windows never wait. One prompt at a time; a second request answers "busy" and stays pending.
+- While Windows asks, the request stays pending: Deny, closing, the time limit, Pause and Lock work as always, and a late answer finds nothing to approve.
+- Start-up order (`app.py`): choose and check the folder path (demo or normal) → take the folder's lock → undo an interrupted fresh start → open the log → finish or undo an interrupted key change → open the key (or ask for the recovery code) → check the folder's kind → migrate → build the core.
+- Factory reset and fresh start both leave through the event loop's exit code, after the database and log are closed and while the folder's lock is held.
 
 ---
 
@@ -461,11 +486,13 @@ END;
 
 Deletion of activity is only through the owner's "Delete history" control or retention (90 days in E0, applied at startup and once a day while running). Both remove a prefix of the chain inside the purge guard and store the last removed row's MAC as the new anchor in setting `activity.anchor`, together with its own MAC tag, so the remaining chain still verifies and a forged anchor does not. Retention for reminder and request rows (encrypted) is not built yet; see `docs/STATUS.md`.
 
+E1a adds `0003_identity.sql`: `auth_credentials` (the credential's name in Windows, its public key, when it was made or revoked, and a MAC over the row), triggers that keep history entries from being changed except while they are sealed again under a new data key, and room for a signature in `approvals`, which is rebuilt with identical rows. The folder's kind, the owner mark, Private mode, Lockdown and the history's end mark are settings.
+
 ### 8.4 Later tables (designed now, created by their milestone's migration)
 
 | Milestone | Tables |
 |---|---|
-| E1 | `auth_credentials` (Windows Hello key id, public key), `voice_templates` (encrypted, deletable), `listening_settings` |
+| E1b | `voice_templates` (encrypted, deletable), `listening_settings` |
 | E2 | `conversations`, `messages` (encrypted, only when history is enabled), `capture_sessions` (metadata only), `patch_proposals` (base revision digest, affected files) |
 | E3 | `pairing_invitations` (one-time, 2-min expiry), device keys in `devices`, `device_sessions` |
 | E4 | `contact_resolutions` (no contact copies stored), `recurring_rules` |
@@ -549,7 +576,7 @@ The orb animates only while it is visible, its window is not minimised, and moti
 - **Windows messages:** one native event filter handles the global shortcut, a changed Windows setting (motion) and a changed clock (reminders, expiries and the clean-up hold). Tests must send it real messages: Qt's pointer object is always false in a truth test, which kept the shortcut from working until the correction pass.
 - **Tooltips** that hold the owner's text are escaped, because Qt reads a tooltip that looks like HTML as HTML.
 - **Notices:** paused, clean-up on hold, and "Something went wrong inside Eva" (with Dismiss) sit above the page.
-- **Locked:** only the lock page shows: what is hidden, the local-demo note and Unlock (local demo).
+- **Locked:** only the lock page shows: what is hidden, and one button for the way in (§9.7). Demo folders say that anyone can unlock them.
 - No working-looking control exists for an unbuilt feature; the Privacy page lists them as "Not available in this build".
 
 ### 9.5 Quick ask (tray or the global shortcut)
@@ -588,8 +615,8 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 │ ⓘ Cost            None                                        │
 │ ⌨ Requested from  Typed on this PC                            │
 │ ⓘ Request         E4GD-7T5M-CICG                              │
-│ ⚿ Demo confirmation. Device verification with Windows Hello   │
-│   comes in milestone E1.                                      │
+│ ⚿ Windows Hello. Windows asks for your PIN, fingerprint or    │
+│   face, for this request only.                                │
 ├───────────────────────────────────────────────────────────────┤
 │ Closing this window cancels the request.  [ Deny ] [Approve once] │
 └───────────────────────────────────────────────────────────────┘
@@ -604,11 +631,16 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 
 - **Reminders:** "Coming up" and "Earlier" (shown, missed, canceled), with an empty state; cancel is itself an approved action. Titles read "Hidden while Eva is paused" during a pause.
 - **Activity:** time, what happened, receipt and detail; Verify history and Delete history (asks first). Never content.
-- **Privacy and security:** Protections; What Eva can use (real states; unbuilt items "Not available in this build"); Controls (lock and pause explained); Automatic clean-up (a period per category, a preview, Clean up now, and the clock-guard notice); Delete data (reminder history, Clear personal data, Factory reset).
+- **Privacy and security:** Protections; What Eva can use (real states; unbuilt items "Not available in this build"); Checking that it is you (Windows Hello and recovery code, E1a); Controls (Pause, Lock, Private mode, Lockdown); Automatic clean-up (a period per category, a preview, Clean up now, and the clock-guard notice); Delete data (reminder history, Clear personal data, Factory reset).
 - **Settings:** theme, text size, reduced motion, display name, global shortcut, quick ask on top, data folder (shown as `%LOCALAPPDATA%\...` in a read-only field that scrolls rather than cutting a long path off), and the Android panel reading "Android release unavailable".
 - **Reminder card:** a floating card with Open Eva and Dismiss; while locked or paused it says only that a reminder is due.
 - **Welcome:** three steps on first launch (what Eva is; theme and optional name; the shortcut and safety controls); Skip is always available.
 - **Dialogs:** destructive actions ask first with Cancel focused; Clear personal data needs the typed word "clear" and Factory reset "reset". Dialogs scroll on short screens with their buttons in view.
+
+- **Setting up (E1a):** Windows Hello, the recovery code, typing it back, done. One dialog, a scrolling body and fixed buttons; the code comes first on its page, so it never sits below the edge of a short window.
+- **Lock screen (E1a):** one main button for the one way in: Unlock with Windows Hello, Set up Windows Hello, Use recovery code, or Unlock (demo).
+- **Start-up recovery (E1a):** the same recovery dialog, when Windows can't open the key: type the code, or start fresh.
+- **Demo folder (E1a):** a strip above the top bar, "(demo)" in the title, and a line on the approval window, reminder card, quick ask, lock screen and tray.
 
 ### 9.8 Accessibility and copy
 
@@ -686,7 +718,7 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 | D12 | Global shortcut | Not specified | Win+Alt+E by default, two alternatives, and since E0.1 a custom one with at least two modifiers | My call in E0; custom shortcuts per the E0.1 brief (§9.5) |
 | D13 | Policy rule order | — | Deployment profile checked before the registry | Changed in E0 (§6.3) |
 | D14 | Retention of reminders and requests (Q7) | Not specified | Defaults from the owner's E0.1 brief, adjustable, with preview and a clock guard; shortest period 7 days | Built in E0.1 |
-| D15 | Lock | Local unlock | E0: the screen hid content. E0.1: the core refuses private reads and changes while locked and the lock survives restarts; anyone at the PC can still unlock until Windows Hello (E1) | Labelled "local demo" wherever unlock is offered |
+| D15 | Lock | Local unlock | E0: the screen hid content. E0.1: the core refuses private reads and changes while locked. E1a: unlocking needs Windows Hello, and Windows locking locks Eva | Demo folders keep a click, labelled as a demo |
 | D16 | Data folder in Settings | Not specified | Shown as `%LOCALAPPDATA%\...` so screenshots and screen shares don't reveal the Windows account name | My call in E0 |
 | D17 | Approvals page | Approvals inbox (§2) | E0.1 removes the Approvals page from navigation (the brief's sidebar has none); a waiting request shows in Home's strip with its countdown and Review, and in the orb state | My call in E0.1; a closed approval window cancels its request, so the strip shows everything still waiting |
 | D18 | Loading indicators | Brief §7 asks for them | No spinner: every E0 request completes within one frame; Processing is shown by the orb and its words | My call in E0.1; a progress indicator comes with the first slow operation (E1+) |
