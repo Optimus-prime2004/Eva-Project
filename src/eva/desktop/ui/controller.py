@@ -62,6 +62,7 @@ class ChatMessage:
 
 class DesktopController(QObject):
     conversation_changed = Signal()
+    conversation_reset = Signal()  # a new conversation: unsent text goes too
     approvals_changed = Signal()
     reminders_changed = Signal()
     activity_changed = Signal()
@@ -251,10 +252,12 @@ class DesktopController(QObject):
         return turn
 
     def new_conversation(self) -> None:
-        """Start again. The conversation was never saved, so this only clears the screen;
-        requests already waiting for approval stay in their windows."""
+        """Start again: the core forgets any unanswered question and starts a new session, and
+        the screen clears. Requests already waiting for approval stay in their windows."""
+        self._core.new_conversation()
         self.messages.clear()
         self.conversation_changed.emit()
+        self.conversation_reset.emit()
         self.touch()
 
     def _say(self, text: str) -> None:

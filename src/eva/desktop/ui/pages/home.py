@@ -274,6 +274,7 @@ class ConversationPage(QWidget):
         layout.addLayout(bottom)
 
         controller.conversation_changed.connect(self._render)
+        controller.conversation_reset.connect(self.input.clear)
         controller.approvals_changed.connect(self._refresh_pending)
         controller.ticked.connect(self._refresh_pending)
         controller.presence_changed.connect(self.hero_orb.set_state)

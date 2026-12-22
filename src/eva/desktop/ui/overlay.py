@@ -132,7 +132,16 @@ class Overlay(QWidget):
         self.setTabOrder(self.lock_button, self.open_button)
         controller.presence_changed.connect(self._presence)
         controller.controls_changed.connect(self._sync_pause)
+        controller.conversation_reset.connect(self.forget)
         self._sync_pause()
+
+    def forget(self) -> None:
+        """Drop unsent text and the last reply (a new conversation, or personal data cleared)."""
+        self.input.clear()
+        self.reply_label.clear()
+        self.reply_label.setVisible(False)
+        if self.isVisible():
+            self.adjustSize()
 
     @staticmethod
     def _flags(*, on_top: bool) -> Qt.WindowType:

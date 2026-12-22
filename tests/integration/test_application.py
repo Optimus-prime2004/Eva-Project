@@ -305,3 +305,35 @@ def test_retention_runs_on_tick_once_per_day(env: Env, clock: ManualClock) -> No
     assert summaries.count("Old activity history removed") == 1
     assert "Eva paused" not in summaries
     assert core.verify_history().ok
+
+
+# -- conversation reset (E0.2) -----------------------------------------------------------------
+
+
+def test_new_conversation_forgets_an_unanswered_question(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    first = core.submit_text("remind me to call the bank at 5")
+    assert first.reply_text == "5 AM or 5 PM?" and core.awaiting_answer
+    core.new_conversation()
+    assert not core.awaiting_answer
+    turn = core.submit_text("5 pm")  # a new message, not the old reminder's time
+    assert turn.request is None
+    assert core.pending() == []
+
+
+def test_new_conversation_starts_a_new_session(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    before = core.submit_text("remind me to call the bank at 5 pm").request
+    core.new_conversation()
+    after = core.submit_text("remind me to stretch in 10 minutes").request
+    assert before is not None and after is not None
+    assert before.session_id != after.session_id
+    assert core.session_id == after.session_id
+
+
+def test_new_conversation_keeps_requests_waiting_for_approval(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    request_id = ask_for_reminder(core)
+    core.new_conversation()
+    assert [view.id for view in core.pending()] == [request_id]
+    approve(core, request_id)  # still approvable after the reset

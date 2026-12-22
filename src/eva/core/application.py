@@ -145,7 +145,6 @@ class EvaCore:
         self._commands = CommandService(
             RuleInterpreter(), self._approvals, self.context, self._on_control
         )
-        self._session_id = new_id()
 
     @classmethod
     def create(
@@ -178,6 +177,15 @@ class EvaCore:
     @property
     def awaiting_answer(self) -> bool:
         return self._commands.awaiting_answer
+
+    @property
+    def session_id(self) -> str:
+        return self._commands.session_id
+
+    def new_conversation(self) -> None:
+        """Start a new conversation: forget any unanswered question and take a new session id.
+        Requests already waiting for approval belong to their windows and stay pending."""
+        self._commands.new_session()
 
     def context(self) -> PolicyContext:
         return PolicyContext(
@@ -342,7 +350,7 @@ class EvaCore:
             "zone": reminder.zone,
         }
         proposal = ActionProposal("reminder.cancel", 1, params)
-        outcome = self._approvals.submit(proposal, self.context(), self._session_id)
+        outcome = self._approvals.submit(proposal, self.context(), self._commands.session_id)
         if isinstance(outcome, Submitted):
             return Turn(SUBMITTED_REPLY, request=outcome.request)
         return Turn(outcome.question if isinstance(outcome, Clarify) else outcome.message)

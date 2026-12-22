@@ -734,3 +734,19 @@ def test_a_long_data_folder_is_shown_whole_and_never_cut_off(ui: Ui, qtbot: QtBo
         if w.isVisible() and w.text() and not w.wordWrap() and w.width() + 1 < w.sizeHint().width()
     ]
     assert cut_off == []
+
+
+def test_new_conversation_clears_the_composer_and_the_question(ui: Ui, qtbot: QtBot) -> None:
+    ui.say(qtbot, "remind me to call the bank at 5")
+    assert ui.core.awaiting_answer
+    ui.window.home.input.setText("5 pm")  # typed but not sent
+    overlay = ui.window.overlay
+    overlay.input.setText("call the bank")  # quick ask shares the conversation
+    overlay.reply_label.setText("5 AM or 5 PM?")
+    qtbot.mouseClick(ui.window.sidebar.new_conversation_button, Qt.MouseButton.LeftButton)
+    assert not ui.core.awaiting_answer
+    assert ui.window.home.input.text() == ""
+    assert overlay.input.text() == "" and overlay.reply_label.text() == ""
+    assert ui.controller.messages == []
+    ui.say(qtbot, "5 pm")
+    assert ui.core.pending() == []  # the old question no longer completes

@@ -54,8 +54,19 @@ class CommandService:
     def awaiting_answer(self) -> bool:
         return self._draft is not None
 
+    @property
+    def session_id(self) -> str:
+        return self._session_id
+
     def reset(self) -> None:
+        """Forget an unanswered question (stop, pause, lock)."""
         self._draft = None
+
+    def new_session(self) -> None:
+        """Start a new conversation: forget any open question and take a new session id, so
+        nothing said before can complete or be attributed to what is said next."""
+        self._draft = None
+        self._session_id = new_id()
 
     def handle(self, text: str) -> Turn:
         ctx = self._context()
