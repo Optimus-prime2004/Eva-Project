@@ -29,7 +29,7 @@ from eva.core.domain.models import (
 from eva.core.domain.states import RequestState
 from eva.core.timeutil import parse_utc_iso, utc_iso
 from eva.infra.security.cipher import FieldCipher
-from eva.infra.security.keyring import KeyRing
+from eva.infra.security.keyring import KeyMismatchError, KeyRing
 from eva.infra.storage.migrator import migrate
 
 PRAGMAS = (
@@ -55,11 +55,37 @@ def open_store(
 ) -> SqliteStore:
     conn = open_database(path)
     try:
+        _check_key(conn, keyring)
         migrate(conn, backup_dir, clock_now=now or datetime.now(UTC))
+        _record_key(conn, keyring)
     except BaseException:
         conn.close()
         raise
     return SqliteStore(conn, FieldCipher(keyring.field_key))
+
+
+KEY_CHECK = "crypto.key_check"
+
+
+def _check_key(conn: sqlite3.Connection, keyring: KeyRing) -> None:
+    """Refuse a key that belongs to another database, before anything is written."""
+    has_settings = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'"
+    ).fetchone()
+    if has_settings is None:
+        return  # a new database
+    row = conn.execute("SELECT value_json FROM settings WHERE key=?", (KEY_CHECK,)).fetchone()
+    if row is not None and json.loads(row[0]) != keyring.key_check():
+        raise KeyMismatchError("the key does not belong to this database")
+
+
+def _record_key(conn: sqlite3.Connection, keyring: KeyRing) -> None:
+    """Remember which key this database uses (databases from before E0.1 learn it now)."""
+    conn.execute(
+        "INSERT INTO settings (key, value_json, updated_at) VALUES (?,?,?)"
+        " ON CONFLICT(key) DO NOTHING",
+        (KEY_CHECK, json.dumps(keyring.key_check()), utc_iso(datetime.now(UTC))),
+    )
 
 
 def _ts(dt: datetime | None) -> str | None:

@@ -7,8 +7,17 @@ import platform
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from types import TracebackType
 
-from PySide6.QtCore import QLockFile, QTimer, QtMsgType, qInstallMessageHandler, qVersion
+from PySide6.QtCore import (
+    QLockFile,
+    QObject,
+    QTimer,
+    QtMsgType,
+    Signal,
+    qInstallMessageHandler,
+    qVersion,
+)
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from eva import __version__
@@ -22,15 +31,34 @@ from eva.desktop.ui.theme import apply_theme
 from eva.desktop.ui.tray import EvaTray
 from eva.infra.logging_setup import close_logging, configure_logging, log_event
 from eva.infra.paths import DataLayout, data_dir, ensure_layout
-from eva.infra.security.keyring import KeyProtector, KeyRing, KeyUnavailableError
+from eva.infra.security.keyring import (
+    KeyMismatchError,
+    KeyMissingError,
+    KeyProtector,
+    KeyRing,
+    KeyUnavailableError,
+)
 from eva.infra.storage.migrator import MigrationError
 from eva.infra.storage.store import SqliteStore, open_store
 
 HOTKEY_ID = 0xE7A1
 SECOND_INSTANCE_TEXT = "Eva is already running. Look for it in the system tray."
 KEY_ERROR_TEXT = (
-    "Eva can't read its encryption key with this Windows account, so it won't open its data. "
-    "Nothing was changed."
+    "Eva can't unlock its encryption key with this Windows account, so it won't open its "
+    "data. This happens when Eva's data folder was copied from another Windows account or PC. "
+    "Nothing was changed or deleted. Sign in with the Windows account that set up Eva, or "
+    "move Eva's data folder somewhere else to start over."
+)
+KEY_MISSING_TEXT = (
+    "Eva can't find its encryption key (the keys folder inside Eva's data folder), so it "
+    "can't open your data. Eva has not created a new key and has not changed or deleted "
+    "anything. To recover, restore the keys folder from a backup. To start over instead, move "
+    "Eva's data folder somewhere else and start Eva again."
+)
+KEY_MISMATCH_TEXT = (
+    "Eva's encryption key does not belong to its database, so Eva won't open it. Nothing was "
+    "changed or deleted. Restore the keys folder that was saved with this database, or move "
+    "Eva's data folder somewhere else to start over."
 )
 MIGRATION_ERROR_TEXT = (
     "Eva's database was changed or comes from a newer version, so Eva won't open it. "
@@ -82,7 +110,9 @@ def compose(
     use_tray: bool = True,
     use_hotkey: bool = True,
 ) -> Composition:
-    keyring = KeyRing.load_or_create(layout.keys, protector)
+    keyring = KeyRing.load_or_create(
+        layout.keys, protector, require_existing=layout.database.exists()
+    )
     store = open_store(layout.database, keyring, backup_dir=layout.backups)
     core = EvaCore.create(store, clock, keyring.audit_mac, zone)
     fonts = load_fonts()
@@ -138,6 +168,33 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     composition.shutdown_hooks.append(lambda: app.removeNativeEventFilter(event_filter))
 
 
+class ErrorNotifier(QObject):
+    """Tells the window that an unexpected error happened, after the log hook has recorded
+    it. The window shows a short notice; the error's own text is never displayed."""
+
+    raised = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._previous = sys.excepthook
+
+    def _hook(
+        self, kind: type[BaseException], error: BaseException, tb: TracebackType | None
+    ) -> None:
+        self._previous(kind, error, tb)
+        self.raised.emit()
+
+    def uninstall(self) -> None:
+        if sys.excepthook == self._hook:
+            sys.excepthook = self._previous
+
+
+def install_error_notifier() -> ErrorNotifier:
+    notifier = ErrorNotifier()
+    sys.excepthook = notifier._hook
+    return notifier
+
+
 def _notice(text: str, *, auto_close_ms: int | None = None) -> None:
     box = QMessageBox(QMessageBox.Icon.Information, "Eva", text)
     if auto_close_ms is not None:
@@ -159,14 +216,18 @@ def run_app(argv: list[str]) -> int:
         _notice(SECOND_INSTANCE_TEXT, auto_close_ms=5000)
         close_logging(handler)
         return 1
+    notifier = install_error_notifier()
     try:
-        return _run_locked(app, layout, argv)
+        return _run_locked(app, layout, argv, notifier)
     finally:
+        notifier.uninstall()
         lock.unlock()
         close_logging(handler)
 
 
-def _run_locked(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
+def _run_locked(
+    app: QApplication, layout: DataLayout, argv: list[str], notifier: ErrorNotifier
+) -> int:
     from eva.infra.security.dpapi import DpapiKeyProtector
     from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
 
@@ -180,6 +241,14 @@ def _run_locked(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
             reduce_motion=not animations_enabled(),
             high_contrast=high_contrast_enabled(),
         )
+    except KeyMissingError:
+        log_event("app.key_missing")
+        _notice(KEY_MISSING_TEXT)
+        return 2
+    except KeyMismatchError:
+        log_event("app.key_mismatch")
+        _notice(KEY_MISMATCH_TEXT)
+        return 2
     except KeyUnavailableError:
         log_event("app.key_unavailable")
         _notice(KEY_ERROR_TEXT)

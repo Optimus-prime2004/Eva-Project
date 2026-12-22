@@ -97,6 +97,51 @@ def test_error_in_a_qt_callback_is_logged_without_its_text(qtbot: QtBot, tmp_pat
     assert sys.excepthook is previous  # close_logging puts the old hook back
 
 
+def test_deleted_key_folder_is_reported_not_regenerated(qtbot: QtBot, tmp_path: Path) -> None:
+    import shutil
+
+    from eva.app import KEY_MISSING_TEXT
+    from eva.infra.security.keyring import KeyMissingError
+
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    layout = ensure_layout(tmp_path / "Eva")
+    first = compose(
+        app, layout, protector=FakeProtector(), clock=ManualClock(T0), zone=ZONE,
+        use_tray=False, use_hotkey=False,
+    )  # fmt: skip
+    first.shutdown()
+    first.window.deleteLater()
+    shutil.rmtree(layout.keys)
+    layout.keys.mkdir()
+    with pytest.raises(KeyMissingError):
+        compose(
+            app, layout, protector=FakeProtector(), clock=ManualClock(T0), zone=ZONE,
+            use_tray=False, use_hotkey=False,
+        )  # fmt: skip
+    assert list(layout.keys.iterdir()) == []
+    assert "has not created a new key" in KEY_MISSING_TEXT
+
+
+@pytest.mark.qt_no_exception_capture
+def test_unexpected_error_raises_the_notifier(qtbot: QtBot, tmp_path: Path) -> None:
+    from eva.app import install_error_notifier
+
+    handler = configure_logging(tmp_path / "logs", capture_unhandled=True)
+    notifier = install_error_notifier()
+    try:
+
+        def failing() -> None:
+            raise RuntimeError(f"details {MARKER}")
+
+        with qtbot.waitSignal(notifier.raised, timeout=2000):
+            QTimer.singleShot(0, failing)
+    finally:
+        notifier.uninstall()
+        close_logging(handler)
+    assert MARKER not in (tmp_path / "logs" / LOG_FILE).read_text(encoding="utf-8")
+
+
 def test_second_instance_exits(tmp_path: Path) -> None:
     layout = ensure_layout(tmp_path / "Eva")
     held = acquire_instance_lock(layout.instance_lock)

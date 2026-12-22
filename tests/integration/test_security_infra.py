@@ -93,3 +93,30 @@ def test_dpapi_keyring_round_trip(tmp_path: Path) -> None:
     k1 = KeyRing.load_or_create(tmp_path / "keys", DpapiKeyProtector())
     k2 = KeyRing.load_or_create(tmp_path / "keys", DpapiKeyProtector())
     assert k1.field_key == k2.field_key
+
+
+# -- E0.1: key recovery (L10) ---------------------------------------------------------------------
+
+
+def test_missing_key_with_existing_data_is_refused_not_replaced(tmp_path: Path) -> None:
+    from eva.infra.security.keyring import KEY_FILE, KeyMissingError
+
+    with pytest.raises(KeyMissingError):
+        KeyRing.load_or_create(tmp_path / "keys", FakeProtector(), require_existing=True)
+    assert not (tmp_path / "keys" / KEY_FILE).exists()  # no replacement key was made
+
+
+def test_store_detects_a_different_key(tmp_path: Path) -> None:
+    from eva.infra.security.keyring import KeyMismatchError
+    from eva.infra.storage.store import open_store
+
+    first = KeyRing.load_or_create(tmp_path / "keys", FakeProtector())
+    store = open_store(tmp_path / "eva.db", first, backup_dir=tmp_path / "backups")
+    store.close()
+    other = KeyRing.load_or_create(tmp_path / "other-keys", FakeProtector())
+    before = (tmp_path / "eva.db").read_bytes()
+    with pytest.raises(KeyMismatchError):
+        open_store(tmp_path / "eva.db", other, backup_dir=tmp_path / "backups")
+    assert (tmp_path / "eva.db").read_bytes() == before  # nothing was changed
+    reopened = open_store(tmp_path / "eva.db", first, backup_dir=tmp_path / "backups")
+    reopened.close()

@@ -25,6 +25,14 @@ class KeyUnavailableError(Exception):
     """The key file exists but cannot be unwrapped. It is never overwritten automatically."""
 
 
+class KeyMissingError(KeyUnavailableError):
+    """Eva's data exists but its key file is gone. No replacement key is made."""
+
+
+class KeyMismatchError(KeyUnavailableError):
+    """The key opens but does not belong to this database. Nothing is changed."""
+
+
 def _derive(dek: bytes, label: bytes) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=label).derive(dek)
 
@@ -35,12 +43,21 @@ class KeyRing:
             raise ValueError("DEK must be 256 bits")
         self.field_key = _derive(dek, b"eva:v1:field")
         self.audit_key = _derive(dek, b"eva:v1:audit")
+        self._check_key = _derive(dek, b"eva:v1:key-check")
+
+    def key_check(self) -> str:
+        """A value that identifies this key without revealing it, stored beside the data."""
+        return hmac.new(self._check_key, b"eva:v1:key-check", hashlib.sha256).hexdigest()
 
     def audit_mac(self, data: bytes) -> bytes:
         return hmac.new(self.audit_key, data, hashlib.sha256).digest()
 
     @classmethod
-    def load_or_create(cls, key_dir: Path, protector: KeyProtector) -> KeyRing:
+    def load_or_create(
+        cls, key_dir: Path, protector: KeyProtector, *, require_existing: bool = False
+    ) -> KeyRing:
+        """Load the key, or create one for a new installation. With require_existing (Eva's
+        database already exists) a missing key is an error: a new key could not read the data."""
         path = key_dir / KEY_FILE
         if path.exists():
             blob = path.read_bytes()
@@ -53,6 +70,8 @@ class KeyRing:
             if len(dek) != 32:
                 raise KeyUnavailableError("key file holds a key of the wrong size")
             return cls(dek)
+        if require_existing:
+            raise KeyMissingError("the key file is missing")
         key_dir.mkdir(parents=True, exist_ok=True)
         dek = secrets.token_bytes(32)
         tmp = path.with_suffix(".tmp")
