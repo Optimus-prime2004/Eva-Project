@@ -141,6 +141,7 @@
 
 - **Owner binding.** One Eva installation belongs to one Windows user profile. Data and keys are per user (DPAPI current-user scope).
 - **E0.** Relies on the interactive Windows session, which is weak. That is why E0 blocks every sensitive capability (spec §9).
+- **E0.1 lock.** Lock is enforced by `EvaCore` (`ControlsService.require_unlocked`) and the policy engine, not by widgets: while locked, reading reminders, requests or activity, verifying or deleting history, changing settings or the display name, dismissing reminder cards, resuming and running clean-up raise `LockedError`; typed requests get a fixed reply; the policy engine denies every action; locking cancels every pending approval. Pause and Stop stay allowed because they only reduce what Eva may do. The lock flag is stored (`control.locked`) and survives a restart. Unlocking is still a click (local demo) until Windows Hello in E1, and every place that offers it says so.
 - **E1.** Windows Hello set up during first use; approvals and unlock require it. Lock and emergency pause resume require it.
 - **E3 pairing.** Desktop shows a QR containing a one-time invitation (128-bit token, desktop ephemeral public key, 2-minute expiry). Phone generates its Keystore identity key and sends it with key attestation. Both screens show a 6-digit code derived from the key-exchange transcript; the owner compares them; both sides then require Windows Hello and phone biometric. Pairing QR codes are separate from the APK download QR (spec §8).
 - **Revocation.** Any paired device can revoke a lost peer. Revocation deletes the peer's pinned key, ends sessions, cancels its pending approvals and notifies the relay to reject it.
@@ -152,6 +153,7 @@
 |---|---|---|
 | Field encryption | AES-256-GCM with a key derived from the DEK (HKDF-SHA256, label `eva:v1:field`), 96-bit random nonce, AAD `eva:v1:<table>:<column>:<row id>`, version-prefixed ciphertext for rotation | `cryptography` |
 | DEK protection | 256-bit random DEK wrapped with DPAPI `CryptProtectData` (current user, entropy `eva:v1:dek`, UI forbidden), stored as `keys\dek.v1.bin` | Windows API via `ctypes` |
+| Key check (E0.1) | HMAC-SHA256 under an HKDF subkey (label `eva:v1:key-check`), stored as setting `crypto.key_check`; a key that does not match refuses to open the database (`KeyMismatchError`). If `eva.db` exists but the key file does not, Eva stops with `KeyMissingError` and never makes a new key | `cryptography` |
 | Activity chain | HMAC-SHA256 with a key derived from the DEK (HKDF, label `eva:v1:audit`); the deletion anchor carries its own MAC tag | `cryptography` |
 | Content digest | SHA-256 over canonical JSON (RFC 8785 subset, floats forbidden) | stdlib `hashlib` |
 | Desktop approvals (E1) | Windows Hello `KeyCredentialManager` RSA key, signature per approval | WinRT projections |
@@ -161,7 +163,7 @@
 | Recovery wrap (E1) | Argon2id → AES-256-GCM key wrap | `argon2-cffi` + `cryptography` |
 | Random values | `secrets` / OS CSPRNG | stdlib |
 
-Rules: no custom primitives or protocols; keys never logged; keys never sent to workers; key material zeroed where the language allows (Python cannot guarantee it, see §15).
+Rules: no custom primitives or protocols; keys never logged; keys never sent to workers; key material zeroed where the language allows (Python cannot guarantee it, see §15). Key problems at start-up end in a recovery message that says nothing was changed or deleted; Eva never regenerates a key while data exists and never deletes encrypted data on its own.
 
 ## 9. Data protection, minimisation and retention
 
@@ -170,11 +172,17 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 | Raw audio (E1) | In-memory rolling buffer for activation only, discarded | Never stored |
 | Transcripts | Shown, then discarded unless chat history is on | Session |
 | Chat history | Off; opt-in from E2, encrypted | Until owner deletes |
-| Activity log | On, metadata only | 90 days (fixed in E0; adjustable later), plus a delete control |
-| Reminders | Encrypted text | Target: until delivered + 30 days, or owner deletes. **Not built in E0:** reminder and request rows are kept, encrypted, until a retention rule exists (pending, see `STATUS.md`) |
+| Activity log | On, metadata only | 90 days by default, adjustable 30 to 365 (E0.1), plus a delete control |
+| Reminders | Encrypted text | Active reminders and cards still on screen: kept. Shown or missed and dismissed: 30 days (7 to 365). Canceled: 7 days (7 to 90) |
+| Action requests | Encrypted preview | Expired, denied, canceled or failed: 7 days (7 to 90). Completed: 30 days (7 to 365). A request a reminder still refers to is kept with it |
+| Display name (E0.1) | Off unless the owner types one | Encrypted (`private_settings`); until the owner clears it or deletes all data |
 | Screen captures | Memory only | Until the explanation closes |
 | Voice template | Off until enrolled | Until owner deletes or re-enrols |
 | Memory and knowledge (P1) | Off | Owner-set expiry per item |
+
+**Clean-up (E0.1).** Runs at start-up and once per UTC day, or from the Privacy page after a preview that shows how many records each category would lose. Activity history is trimmed by its oldest entries and a MAC-tagged anchor records where it now starts, so Verify still passes and the clean-up itself is logged. **Clock guard:** forward time that Eva's monotonic clock witnessed while running is trusted. At start-up, a wall clock more than 7 days past the last clean-up mark, or a jump of more than 1 hour against the monotonic clock while running, holds automatic clean-up until the owner confirms the clock on the Privacy page. Holding only keeps data longer. The shortest period is 7 days, so a wrong clock inside the guard's window cannot remove anything younger than the owner chose.
+
+**Delete controls (E0.1).** Delete history, Delete reminder history and Delete all local data each ask first; delete-all needs the typed word "delete". Delete-all keeps the encryption key, device id, lock and pause state and the clock mark, resets preferences, and leaves one "All local data deleted" activity entry. Deleting Eva's data folder removes everything, including the key.
 
 Activity entries carry only: timestamp, device id, category, action type, decision, outcome, receipt id, error code. Never message text, reminder text, transcripts, tokens, file contents or full sensitive filenames (spec §4).
 
@@ -242,9 +250,13 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 | # | Limitation in the E0 build | Effect | Planned fix |
 |---|---|---|---|
 | E0-1 | Approvals are a click in Eva's own window (`local_demo`), labelled as a demo | Anyone at the unlocked Windows session can approve a reminder | Windows Hello signature per approval (E1) |
-| E0-2 | Lock hides content but has no authentication | Anyone at the PC can unlock; it protects against a glance, not a person | Windows Hello unlock (E1) |
+| E0-2 | Lock has no authentication. Since E0.1 the core refuses private reads and changes while locked, but anyone at the PC can click Unlock | It protects against a person who does not touch Eva, not one who does | Windows Hello unlock (E1) |
 | E0-3 | Pause and resume are not authenticated | Anyone at the PC can resume | Hello-gated resume (E1) |
-| E0-4 | Reminder and request rows (encrypted) have no retention rule | Old reminder titles stay in the database, encrypted, until a retention rule is built | Retention for reminders and requests (pending; proposed for E1) |
+| E0-4 | Resolved in E0.1: reminder and request rows have retention (§9) | — | — |
 | E0-5 | Running from source in a user-writable folder | Same-user code can change Eva (R10) | Packaged install (E7) |
 | E0-6 | Tested on Windows 11 Insider Preview build 28120 only | Results may differ on stable Windows (R8) | Stable-release test machine before E7 sign-off |
 | E0-7 | Qt messages are logged as an event name only, without text | Less detail for debugging Qt warnings | Intentional; widen only with an allow-list |
+| E0.1-1 | The key check value is learned the first time E0.1 opens a database made by E0 (trust on first use) | A key swapped before that first open is caught only when rows fail to decrypt | None needed after the first E0.1 open |
+| E0.1-2 | The clock guard trusts forward time witnessed while Eva runs, and a gap under 7 days at start-up | A clock moved ahead by less than 7 days while Eva was closed shortens retention by that much | Retention periods start at 7 days; a trusted time source is out of scope (no network) |
+| E0.1-3 | The lock flag lives in the database settings | Same-user code that edits `eva.db` can clear it (R1, R10) | Windows Hello unlock (E1) |
+| E0.1-4 | While paused, reminders still come due; their cards hide the text until Resume | You learn that something is due while paused | Owner decision Q8 |

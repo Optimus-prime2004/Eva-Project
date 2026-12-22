@@ -2,9 +2,9 @@
 
 Eva is a private personal assistant for one person. This repository holds the Windows desktop app; an Android companion comes later. The full vision is in `Eva-Standalone-Plan.md`.
 
-**Current build: E0 (foundation).** It is a tray app with typed chat, local reminders that only happen after you approve them in a separate window, an emergency pause, a lock screen, a tamper-evident activity history and a privacy page. It has no voice, camera, screen capture, file access, cloud AI, phone or network features. The "translation" is a small table of sample phrases and says so. See `docs/STATUS.md` for exactly what works and what does not.
+**Current build: E0 (foundation) with the E0.1 refinement.** It is a tray app with typed chat, local reminders that only happen after you approve them in a separate window, an emergency pause, a lock, a tamper-evident activity history with retention you can set, and a privacy page. E0.1 added the dark, light and match-Windows themes, an animated orb, a welcome tour, quick ask as a floating window, and lock and pause enforced by Eva's core rather than only by the screen. It has no voice, camera, screen capture, file access, cloud AI, phone or network features. The "translation" is a small table of sample phrases and says so. See `docs/STATUS.md` for exactly what works and what does not.
 
-![Eva home screen with a reminder request waiting for approval](docs/screenshots/01-home-with-request.png)
+![Eva home screen in the dark theme, with a reminder request waiting for approval](docs/screenshots/e0.1/dark/06-home-waiting.png)
 
 ## Requirements
 
@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-demo-data
 ```
 
-Eva opens its window and puts an icon in the system tray. Closing the window keeps Eva running in the tray; use **Quit Eva** in the tray menu to stop it. Press **Win+Alt+E** anywhere for quick ask. Only one Eva runs per data folder; a second start shows a short notice and exits.
+Eva opens its window and puts an icon in the system tray. The first start shows a short welcome (theme, an optional name, the shortcut); you can skip it. Closing the window keeps Eva running in the tray; use **Quit Eva** in the tray menu to stop it. Press **Win+Alt+E** anywhere for quick ask (Settings lets you choose another shortcut). Only one Eva runs per data folder; a second start shows a short notice and exits.
 
 To start straight to the tray, run it directly with `--minimized`:
 
@@ -57,13 +57,28 @@ The owner's manual checks are in `docs/manual-test-checklist-windows.md`.
 
 ## Screenshots
 
-`docs/screenshots/` holds renders of Eva's own windows made from synthetic data. To regenerate them (and run the 13-step walkthrough that checks them):
+Renders of Eva's own windows, made from synthetic data:
+
+- `docs/screenshots/e0.1/dark/` and `docs/screenshots/e0.1/light/`: every screen of the current build in both themes (20 screens, plus full-length Privacy and Settings).
+- `docs/screenshots/e0.1/scaling/`: Home, approval and Settings at 100 % to 200 % for 1366x768, 1920x1080 and 2560x1440, with `results.json`.
+- `docs/screenshots/e0/`: the E0 build, kept for before-and-after comparison.
+
+To regenerate them (the walkthrough checks 22 steps per theme as it goes):
 
 ```powershell
 .venv\Scripts\python.exe scripts\capture_screenshots.py C:\path\to\an\empty\scratch\folder
+.venv\Scripts\python.exe scripts\capture_screenshots.py C:\path\to\another\empty\folder --scaling
 ```
 
 The script refuses your real data folder and any folder that is not empty. It renders only Eva's windows; it does not capture the screen.
+
+## Measure
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\measure.ps1 -DataDir C:\path\to\an\empty\scratch\folder
+```
+
+Starts Eva three times against the scratch folder (window visible, minimised, tray only) and reports start-up time, memory and idle CPU, both as a share of one core and of the whole machine. It stops only the Eva it started.
 
 ## Where Eva keeps data
 
@@ -71,12 +86,12 @@ The script refuses your real data folder and any folder that is not empty. It re
 
 | Path | What it is |
 |---|---|
-| `eva.db` | SQLite database. Reminder text and approval previews are encrypted with AES-256-GCM |
+| `eva.db` | SQLite database. Reminder text, approval previews and your display name are encrypted with AES-256-GCM |
 | `keys\dek.v1.bin` | The database key, wrapped by Windows DPAPI for your Windows account |
 | `logs\eva.log` | Event names and short codes only; never what you typed |
 | `backups\` | Copy of the database taken before each schema upgrade |
 
-Delete the folder to remove everything. The database key only works for your Windows account on this PC.
+Privacy and security in Eva lets you preview and run clean-up, delete reminder history, or delete all local data (you type "delete" to confirm). Deleting the folder removes everything, including the key. The database key only works for your Windows account on this PC; if the key is missing or does not match, Eva says so and changes nothing.
 
 ## Project layout
 
@@ -94,7 +109,7 @@ Delete the folder to remove everything. The database key only works for your Win
 - `docs/STATUS.md`: what works today and what is pending
 - `docs/ARCHITECTURE.md`: how Eva is built
 - `docs/SECURITY.md`: threat model and safeguards
-- `docs/IMPLEMENTATION_PLAN.md`: milestones and the E0 checklist
+- `docs/IMPLEMENTATION_PLAN.md`: milestones, the E0 checklist and E0.1 (§11)
 - `docs/PROGRESS.md`: progress log
 - `docs/TEST_REPORT.md`: test runs with real output
 - `CHANGELOG.md`

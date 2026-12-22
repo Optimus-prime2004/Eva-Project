@@ -2,16 +2,17 @@
 
 ## Current state
 
-**Phase:** E0 built on branch `feature/e0-foundation` (not pushed, not merged). Waiting for the owner to review it, run `manual-test-checklist-windows.md` and approve the next step.
-**Automated checks:** 526 tests pass offscreen and 45 GUI tests pass on the real Windows desktop; ruff, format, mypy strict and pip-audit clean (`TEST_REPORT.md`).
-**Next step:** owner review of E0. E1 (Windows Hello, voice activation) starts only with the owner's approval.
+**Phase:** E0 plus the E0.1 refinement, built on branch `feature/e0-foundation` (not pushed, not merged). Waiting for the owner's final review of E0.1 and the manual checklist.
+**Automated checks:** see the latest E0.1 run in `TEST_REPORT.md` (803 tests offscreen; the 253 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
+**Next step:** owner review of E0.1. Push, merge and E1 (Windows Hello, voice activation) each wait for the owner's approval.
 
 ## Milestones
 
 | Phase | Status | Evidence |
 |---|---|---|
 | Planning | Approved for E0 (2026-12-21) | `ARCHITECTURE.md`, `SECURITY.md`, `IMPLEMENTATION_PLAN.md` |
-| E0 Tray app, policy, approvals, reminders | **Built; awaiting owner review and manual checks** | `STATUS.md`, `TEST_REPORT.md`, `screenshots/` |
+| E0 Tray app, policy, approvals, reminders | Built; owner chose to keep the branch and asked for E0.1 first (2026-12-22) | `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0/` |
+| E0.1 Redesign, security hardening, retention, performance | **Built; awaiting the owner's final review** | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
 | E1 Windows Hello, voice activation | Not started | — |
 | E2 Chat, translation, screen and code | Not started | — |
 | E3 Android app and pairing | Not started | — |
@@ -23,7 +24,7 @@
 
 ## Open decisions
 
-See `IMPLEMENTATION_PLAN.md` §10. Q1 approved; Q2, Q3, Q5, Q6 and the new Q7 (reminder and request retention) are open; Q4 (visual direction) waits on the screenshots.
+See `IMPLEMENTATION_PLAN.md` §10. Q1 approved. Q7 (retention) was decided by the owner's E0.1 brief and is built. Q4 (visual direction) was redirected by the E0.1 brief; the result waits on the owner's review of `screenshots/e0.1/`. Q2, Q3, Q5 and Q6 are open.
 
 ## Log
 
@@ -51,3 +52,16 @@ See `IMPLEMENTATION_PLAN.md` §10. Q1 approved; Q2, Q3, Q5, Q6 and the new Q7 (r
 - Measured the running app: 1.04 s to ready, 97 MB working set, idle CPU 0.13 % of total, no TCP or UDP endpoints.
 - Saved 11 screenshots (renders of Eva's own windows, synthetic data). Updated all six maintained documents and added `README.md`, `STATUS.md` and the manual checklist.
 - Final whole-branch review (a self-review: no separate reviewer was available in this session). Fixed two findings test-first: Eva kept running unseen when the window closed without a tray, and errors in Qt callbacks left no trace under `pythonw`. Deferred minors are listed in `STATUS.md`.
+
+### 2026-12-22 — E0.1 approved and built
+
+- The owner kept `feature/e0-foundation` as it was (option 3) and asked for E0.1 before E0 is accepted: a premium redesign, security hardening, retention (Q7), performance work and an independent review. No push, no merge, no E1.
+- Wrote the plan `docs/superpowers/plans/2026-12-22-e0.1-refinement.md` (Tasks 1 to 8) and executed it test-first on the same branch.
+- Task 1: lock and pause enforced in `EvaCore` and the policy engine; lock persists across restarts; reminder text masked while locked or paused; closing an approval window cancels its request.
+- Task 2: no replacement key when data exists (L10); key check value against a swapped key; recovery messages; a visible notice for unexpected errors (L12).
+- Task 3: configurable retention with preview and the clock guard (L11); delete reminder history and delete all local data; encrypted display name (migration 0002); settings for theme, text size, shortcut and quick ask.
+- Task 4: the 1-second tick only while needed, otherwise 30 seconds.
+- Task 5: design system (tokens, themes, icons, orb, logo and app icon). Task 6: every screen and window rebuilt, plus onboarding and confirm dialogs.
+- Task 7: screenshots of every screen in both themes, a scaling matrix (1366x768, 1920x1080, 2560x1440 at 100 to 200 %) and measurements. Fixed what they found: approval window taller than short screens, top bar overflow, a shadow effect re-blurring on every caret blink, faint scroll handles.
+- Task 8: documents; a real-desktop GUI run found Windows' own fonts replacing Eva's in menus and lists, and a start-up trace found 23 labels flashing as separate windows (start-up to ready 1.81 s to 0.77 s). Both fixed with tests. Independent review by a separate reviewer agent (results in `TEST_REPORT.md`).
+- Correction to the E0 report: L4 ("Enter does nothing in the approval window") was wrong. Enter presses the focused button, Deny, and a test already proved it.

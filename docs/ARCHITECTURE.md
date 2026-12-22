@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner for E0 on 2026-12-21. **E0 is implemented** on branch `feature/e0-foundation` and awaits owner review; sections describing E1+ are still design. |
-| Date | 2026-12-21, updated 2026-12-22 for the E0 build |
+| Status | Approved by the owner for E0 on 2026-12-21. **E0 and the E0.1 refinement are implemented** on branch `feature/e0-foundation` and await owner review; sections describing E1+ are still design. |
+| Date | 2026-12-21, updated 2026-12-22 for the E0 build and for E0.1 (§5.1, §6.4, §6.7, §8, §9, §13, §14) |
 | Source of truth | `Eva-Standalone-Plan.md` v1.1 (the "spec"). Where this document and the spec disagree, the spec wins until the owner approves the change. Every deviation is listed in §14. |
 | Companion documents | `SECURITY.md` (threat model, permissions, crypto), `IMPLEMENTATION_PLAN.md` (requirements, milestones, checklists), `PROGRESS.md`, `TEST_REPORT.md`, `../CHANGELOG.md` |
 
@@ -164,26 +164,31 @@ D:\Eva Project\
 │  │  ├─ audit/                  allow-listed activity events, HMAC chain, verification
 │  │  ├─ assistant/              rule interpreter, time parser, sample phrases, conversation
 │  │  ├─ services/               approvals, execution + executors, scheduler, activity,
-│  │  │                          settings, controls (pause and lock)
+│  │  │                          settings, controls (pause and lock), retention (E0.1)
 │  │  ├─ application.py          EvaCore: the one facade the desktop layer talks to
 │  │  ├─ capabilities.py         what this build can use, with real states
 │  │  ├─ ports.py                Store / Tx interfaces implemented by infra
 │  │  └─ clock.py, ids.py, canonical.py, timeutil.py
 │  ├─ contracts/v1.py            strict pydantic models; source of contracts/v1/*.schema.json
 │  ├─ infra/
-│  │  ├─ storage/                SQLite store, migrator, migrations/0001_initial.sql
+│  │  ├─ storage/                SQLite store, migrator, migrations/0001_initial.sql,
+│  │  │                          0002_private_settings.sql (E0.1)
 │  │  ├─ security/               DPAPI protector, key ring (DEK + HKDF subkeys), field cipher
 │  │  ├─ windows/                global shortcut (RegisterHotKey), animation/contrast/time zone
 │  │  ├─ paths.py                data folder layout
 │  │  └─ logging_setup.py        allow-list JSON log
-│  ├─ desktop/ui/                controller, main window, pages/, approval window, overlay,
-│  │                             reminder card, tray, presence mark, theme, fonts, widgets,
+│  ├─ desktop/ui/                controller, main window, sidebar, top bar, pages/ (home,
+│  │                             reminders, activity, privacy, settings, layout), approval
+│  │                             window, overlay (quick ask), reminder card, onboarding,
+│  │                             dialogs, tray; design system: tokens, theme, icons, orb,
+│  │                             brand (logo, app icon), widgets, fonts;
 │  │                             assets/fonts/ (Mukta Malar, JetBrains Mono, OFL licences)
 │  ├─ app.py                     composition root (the only module that knows every class)
 │  └─ __main__.py                python -m eva [--minimized]
 ├─ tests/{unit,integration,gui}  plus helpers.py (synthetic data only)
-├─ scripts/                      setup, run, check, lock, export_contracts, capture_screenshots
-└─ docs/                         these documents, screenshots/, manual Windows checklist
+├─ scripts/                      setup, run, check, lock, export_contracts, capture_screenshots,
+│                                measure (E0.1)
+└─ docs/                         these documents, screenshots/ (e0, e0.1), manual Windows checklist
 ```
 
 Folders for later milestones (`desktop/audio`, `desktop/capture`, `workers/`, `gateway/`, `android/`) are created by the milestone that needs them, not ahead of time.
@@ -272,6 +277,7 @@ Evaluation order (first failing rule wins):
 4. At execution, `ExecutionService` re-runs the policy, recomputes the digest, re-reads any `resource_version`, then consumes the approval with `UPDATE … SET consumed_at=? WHERE request_id=? AND consumed_at IS NULL` and requires exactly one row changed.
 5. Any change to content, destination, price, device or file produces a different digest, so the old approval cannot match (spec §4).
 6. A chat message saying "approved" is just text to the interpreter; the interpreter has no access to `ApprovalService`.
+7. (E0.1) Closing the approval window or pressing Esc cancels the request (`EvaCore.cancel_request`, code `closed`); the window says so above its buttons. The preview includes a Target row ("Eva's reminder list on this PC"), so the target shown is part of the digest. Lock and pause cancel every pending request.
 
 ### 6.5 Reminder scheduler (exactly once)
 
@@ -292,8 +298,8 @@ Evaluation order (first failing rule wins):
 
 | Control | Effect | Milestone |
 |---|---|---|
-| Emergency pause (header button, tray, quick ask opened by the global shortcut, typed `pause everything`) | Cancels every pending approval, stops executing work at the next safe point, kills workers (E1+), blocks new actions until resumed by a local owner action (E1: Windows Hello). The paused state is stored and survives a restart | E0 |
-| Lock (header, tray, quick ask) | Hides conversation, private panels and open approval windows; reminder cards show only "A reminder is due". E0 lock is in memory and anyone at the PC can unlock it | E0 (screen only), E1 (Hello unlock) |
+| Emergency pause (top bar, tray, quick ask, typed `pause everything`) | Cancels every pending approval, stops executing work at the next safe point, kills workers (E1+), blocks new actions until resumed by a local owner action (E1: Windows Hello). Since E0.1, reminder text is hidden in cards and lists until Resume. The paused state is stored and survives a restart | E0, E0.1 |
+| Lock (top bar, tray, quick ask) | Since E0.1 enforced in `EvaCore` and the policy engine: private reads, settings changes, deletes, dismissing cards, resume and new requests are refused (`LockedError`); pending approvals are canceled; the screen shows only the lock page and reminder cards read "A reminder is due". The lock is stored and survives a restart. Anyone at the PC can still unlock it (local demo) | E0 (screen), E0.1 (core, persisted), E1 (Hello unlock) |
 | Remote kill switch | One control disables all remote requests and revokes pending approvals (spec §4) | E3/E5; E0 shows it as "Remote access: off, not available in this build" |
 | Lockdown, Private, Guest, Sleep, Remote, Security | Authority-reducing modes from spec §6A | Private and Lockdown with E1; Guest with E2; layout modes in P2 |
 
@@ -337,11 +343,12 @@ Follows spec §6 steps 1–7: authenticated phone session → scoped search appr
 | Reminder text, chat history (E2, opt-in), memories (P1), voice template (E1), device names | AES-256-GCM field encryption; AAD = `eva:v1:<table>:<column>:<row id>` so ciphertext cannot be moved between rows |
 | Action params containing personal text | Encrypted blob; the non-sensitive envelope (type, version, timestamps, state) stays queryable |
 | Activity log | Never contains content to begin with (allow-listed fields only); rows are chained with HMAC-SHA256 |
-| Settings | Plain (non-secret flags only) |
+| Settings | Plain (non-secret flags only: theme, text size, shortcut, retention periods, lock and pause flags, clock mark, key check value) |
+| Display name (E0.1) | AES-256-GCM in `private_settings`, row-bound AAD like every personal field |
 
 ### 8.3 E0 schema
 
-As shipped in `src/eva/infra/storage/migrations/0001_initial.sql`, plus `schema_migrations (version, checksum, applied_at)` created by the migrator. Changes from the planning draft: `action_requests` gained `preview_enc` (the encrypted preview the owner saw) and `receipt_id`; `audit_purge_guard` and two triggers make `activity_log` append-only at the database level.
+As shipped in `src/eva/infra/storage/migrations/0001_initial.sql`, plus `schema_migrations (version, checksum, applied_at)` created by the migrator. E0.1 adds `0002_private_settings.sql`: `private_settings (key TEXT PRIMARY KEY, value_enc BLOB NOT NULL, updated_at TEXT NOT NULL) STRICT` for the encrypted display name; E0 databases are upgraded in place after a backup. Changes from the planning draft: `action_requests` gained `preview_enc` (the encrypted preview the owner saw) and `receipt_id`; `audit_purge_guard` and two triggers make `activity_log` append-only at the database level.
 
 ```sql
 -- Eva schema v1 (E0). See docs/ARCHITECTURE.md §8.3. Personal text is stored only in *_enc
@@ -467,129 +474,139 @@ Deletion of activity is only through the owner's "Delete history" control or ret
 
 ## 9. UI and UX design
 
+E0 shipped an "ink and paper" design with a kolam presence mark. The owner's E0.1 brief redirected it to a premium dark and light design with an animated orb. This section describes E0.1; the E0 look is kept in `docs/screenshots/e0/` for comparison.
+
 ### 9.1 Design intent
 
-Eva is a personal instrument that asks permission. The interface has to make two things unmistakable at every moment: **what Eva is doing**, and **what Eva can currently use**. "Futuristic" here means precise and luminous, not busy: thin vector line-work, a calm dark field, one warm light source.
+Eva is a personal instrument that asks permission. Every screen makes two things unmistakable: **what Eva is doing** (the orb and its words) and **what Eva can use** ("On this PC" and "No network" chips; the Privacy page). The memorable element is one luminous object, the orb; everything around it stays quiet: flat surfaces, hairline borders, one reading column (760 px), no decorative gradients.
 
-Two surfaces with different roles:
+The approval window is the one trusted surface. It is a separate top-level window with its own header band ("Eva security check") in the `trust_bg` colour, a fixed template of typed fields, and buttons the chat cannot produce. Chat bubbles render plain text only: no rich text, links, images, colour or borders from content.
 
-- **Ink surfaces** hold Eva's words, conversation and lists. Model-generated content only ever appears here, as plain text.
-- **Paper surfaces** are trusted system surfaces: approval windows, permission and privacy controls. They are light, solid and structured, so the chat can never imitate them. Chat cannot render colour, borders, images or rich text.
+### 9.2 Tokens (`desktop/ui/tokens.py`)
 
-### 9.2 Tokens (proposal)
+| Token | Dark | Light | Role |
+|---|---|---|---|
+| `bg` | `#090D18` | `#F4F5F9` | Window background |
+| `bg_alt` | `#101625` | `#ECEEF4` | Sidebar, page bands |
+| `surface` | `#171F32` | `#FFFFFF` | Raised surfaces, composer, cards |
+| `text` | `#F8FAFC` | `#0B1020` | Primary text |
+| `text_muted` | `#A1AEC3` | `#4B5568` | Secondary text |
+| `accent` | `#8B5CF6` | `#7C3AED` | Selection, primary buttons, focus |
+| `accent_text` | `#A78BFA` | `#6D28D9` | Accent-coloured small text (AA safe) |
+| `cyan` | `#22D3EE` | `#0891B2` | Second accent, graphics |
+| `success` / `warning` / `error` | `#34D399` / `#FBBF24` / `#F87171` | `#047857` / `#92400E` / `#B91C1C` | States |
 
-| Name | Hex | Role |
+The dark values are the owner's palette. Where a briefed colour fails WCAG AA for small text, a text-safe variant sits beside it (`accent_text`; primary buttons use `#7C3AED`). Light values are Eva's own; every text token is contrast-tested (body ≥ 4.5:1, large text and icons ≥ 3:1).
+
+Type: **Mukta Malar** (OFL) for all interface text, one family for Tamil and Latin; tabular figures app-wide because its default figures sit below cap height. **JetBrains Mono** only where exact characters matter (request ids). Scale at 100 %: 12 / 13 / 15 / 17 / 22 / 30 px; text size setting 90, 100, 112 or 125 %. Spacing 4 to 40 px; radii 8 (small), 10 (controls), 12 (bubbles, panels), 18 (floating windows). Smallest target 40 px.
+
+Themes: Premium Dark, Premium Light, Match Windows (follows `QStyleHints.colorScheme()` at runtime). Fusion is the base style under Eva's style sheet, so the look is the same on every Windows build and offscreen; under Windows high contrast Eva drops its style sheet and uses the native style and system colours.
+
+### 9.3 The orb (`desktop/ui/orb.py`)
+
+A painter-drawn sphere: layered radial light, a soft rim and E0's kolam line inside it, so the identity carries over. The same mark, still, is the logo and app icon (`brand.py`). Every state has words beside it, so colour and motion are never the only signal.
+
+| State | Words | When |
 |---|---|---|
-| Ink | `#10162A` | Window background (blue-ink, not neutral black) |
-| Deep slate | `#1A2238` | Panels, rail, input field |
-| Mist | `#E4E8F1` | Primary text on ink (contrast ≈ 15:1) |
-| Pewter | `#98A2B8` | Secondary text on ink (≈ 7:1) |
-| Lamp brass | `#D9A441` | Eva's presence mark and keyboard focus ring; the one bold colour (≈ 8:1 on ink) |
-| Paper | `#F4F5F7` | Trusted surfaces, with Ink text |
-| Signal red | `#E5484D` | Emergency pause and stop only |
-| Check green | `#4CC38A` | Completed state only |
+| Idle | Idle | Two quiet minutes in Ready |
+| Ready | Ready | Waiting for input |
+| Processing | Working on it | While a request is handled |
+| Waiting | Waiting for your approval | A request is open in the approval window |
+| Success | Done | After an approved action completes |
+| Error | Something went wrong | A failed approval or an unexpected error; settles after 4 s |
+| Paused | Paused | Emergency pause on |
+| Locked | Locked | Lock on |
+| Listening, Speaking, Voice verification | — | Defined for E1; nothing in this build can produce them, and no microphone code exists |
 
-Type: **Mukta Malar** (SIL OFL) for all interface text. One family designed for both Tamil and Latin, so English, Tamil and mixed text share weights and rhythm instead of falling back to a mismatched system font. **JetBrains Mono** (SIL OFL) only where character-exact reading matters: code, diffs, request IDs and the exact target in approval windows. Scale (px at 100 %): 13 / 15 / 18 / 24, line height 1.5 for body. Respects Windows text scaling. If the fonts are not approved for download, fallback is Nirmala UI + Cascadia Mono, both shipped with Windows.
-
-### 9.3 The presence mark
-
-The single memorable element: a small *pulli kolam*, a 3×3 dot grid with one continuous line looping around the dots, drawn in lamp brass. Its line-work changes with Eva's state, and **every state also has a text label and an icon**, so colour and motion are never the only signal (spec §2: visible labels for idle, listening, processing, waiting for approval, executing, finished).
-
-| State | Mark | Label |
-|---|---|---|
-| Idle | Line at rest, dim brass | Ready |
-| Listening (E1) | Dots brighten with input level | Listening |
-| Processing | Line traces around the grid | Working |
-| Waiting for approval | Line stops, grid outlined | Waiting for your approval |
-| Executing | Line fills progressively | Doing it now |
-| Finished | Loop closes once | Done |
-| Paused | Mark greyed, red bar | Paused |
-| Locked | Mark hidden | Locked |
-
-With Windows "Animation effects" off, states change without motion.
+The orb animates only while it is visible, its window is not minimised, and motion is allowed (Windows animation setting or Eva's reduced-motion switch). Otherwise it is drawn once per state change.
 
 ### 9.4 Main window
 
 ```
-┌────────────────────────────────────────────────────────────────────────────────┐
-│ [kolam] Eva   Ready                                  [Lock]  [Pause everything] │
-├────────────┬───────────────────────────────────────────┬───────────────────────┤
-│ Home       │ Today                                     │ Waiting for you       │
-│ Approvals 1│                                           │  Reminder, 5:00 PM    │
-│ Reminders  │ You  remind me to call the bank at 5      │  [Review]             │
-│ Activity   │ Eva  5 AM or 5 PM?                        │                       │
-│ Privacy    │ You  5 pm                                 │ Today                 │
-│ Settings   │ Eva  I've prepared a reminder. Review it  │  5:00 PM Call the bank│
-│            │      in the approval window.              │                       │
-│            │                                           │ What Eva can use      │
-│            │                                           │  Microphone      Off  │
-│            │                                           │  Screen          Off  │
-│            │                                           │  Files           Off  │
-│            │                                           │  Cloud AI        Off  │
-│            │                                           │  Remote access   Off  │
-│            ├───────────────────────────────────────────┤  Memory          Off  │
-│            │ [ Type a request                    ][Send]│  Chat history  Session│
-└────────────┴───────────────────────────────────────────┴───────────────────────┘
+┌──────────────┬────────────────────────────────────────────────────────────────────────┐
+│ (o) Eva   [▯]│ Home  (o) Ready     [On this PC] [No network] [▭] [Pause everything] Lock │
+│[New conversation]├────────────────────────────────────────────────────────────────────┤
+│ Home         │                               (o)                                      │
+│ Reminders    │                      Good morning, Asha                                │
+│ Activity     │  I set reminders on this PC and ask before I act. Nothing you type     │
+│ Privacy and  │                     leaves this computer.                              │
+│  security    │ [Remind me to stretch in 10 minutes] [Remind me to call the bank at 5 pm] │
+│ Settings     │                       [What can you do?]                               │
+│              │                                                                        │
+│ Quick ask    │   ┌──────────────────────────────────────────────────────────┐        │
+│ Win+Alt+E    │   │ Ask Eva                                            [↑]   │        │
+│              │   └──────────────────────────────────────────────────────────┘        │
+│              │   Enter to send. Shift+Enter for a new line.                           │
+└──────────────┴────────────────────────────────────────────────────────────────────────┘
 ```
 
-The "What Eva can use" strip is always visible. It is the personal equivalent of the spec §6B requirement to always show input scope, model location, network policy and storage behaviour. Unbuilt capabilities read "Off, not available in this build", never a working-looking toggle.
+- **Sidebar:** brand, New conversation, Home, Reminders, Activity, Privacy and security, Settings, and quick ask with its shortcut. Collapses to icons by the toggle or automatically below 900 px. Hidden while locked.
+- **Top bar:** page title, orb and its words, "On this PC" and "No network" chips, a theme menu, Pause everything (Resume when paused) and Lock. It shortens its chips and controls step by step to fit the width it has.
+- **Home:** a greeting (with the display name only if the owner gave one), the orb, suggestions for real features only (a suggestion fills the composer and never sends), then the conversation as bubbles. A strip shows a waiting request with its countdown and Review. The floating composer is multiline (Enter sends, Shift+Enter adds a line), has a clear button, and shows its keyboard hint below.
+- **Notices:** paused, clean-up on hold, and "Something went wrong inside Eva" (with Dismiss) sit above the page.
+- **Locked:** only the lock page shows: what is hidden, the local-demo note and Unlock (local demo).
+- No working-looking control exists for an unbuilt feature; the Privacy page lists them as "Not available in this build".
 
-### 9.5 Compact overlay (tray or a configurable global shortcut)
+### 9.5 Quick ask (tray or the global shortcut)
 
-The default shortcut is **Win+Alt+E**. Ctrl+Alt combinations clash with AltGr keyboard layouts and Ctrl+Shift combinations with code editors, so Settings offers Win+Alt+E, Ctrl+Alt+Space and Ctrl+Shift+Space only. Registration uses `RegisterHotKey` with `MOD_NOREPEAT` on the main window. If Windows refuses it, Settings says so and suggests another choice instead of failing silently. Win+Alt+E registered on this PC during the E0 launch.
+The default shortcut is **Win+Alt+E**. Settings offers Win+Alt+E, Ctrl+Alt+Space, Ctrl+Shift+Space or a custom one (at least two of Ctrl, Alt, Shift, Win plus A to Z, 0 to 9, F1 to F12 or Space). Registration uses `RegisterHotKey` with `MOD_NOREPEAT` on the main window; if Windows refuses it, Settings says so.
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ ⠿ (o)  Ask Eva                                          [↑]  │
+│ Eva's reply, plain text                                       │
+│ Ready                     Stop  [Pause everything]  [🔒] [↗] │
+└──────────────────────────────────────────────────────────────┘
+```
+
+A separate rounded floating window: drag it by the grip (its position is remembered), Esc dismisses it, Tab moves through input, send, stop, pause, lock and open. It fades in and out (no fade with reduced motion) and stays on top unless the owner turns that off. It shares the main conversation. Push-to-talk arrives in E1; in this build it is absent rather than disabled-looking.
+
+### 9.6 Approval window (trusted surface, separate top-level window)
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ [kolam] Ready          [Stop] [Lock] [Open] [Pause everything] │
-│ [ Ask Eva                                             ][Send] │
-│ Eva's reply, plain text                                       │
+│ (shield) Eva security check                  ◷ Expires in 1:54 │
+├───────────────────────────────────────────────────────────────┤
+│ Create a reminder?                                            │
+│ Eva will do this only if you approve it here. Nothing typed   │
+│ in the chat can approve a request.                            │
+│ 🔔 Reminder        [ Call the plumber ]   (exact text, mono)  │
+│ ◷ When            Today, 21 Dec 2026, 5:00 PM (Asia/Kolkata)  │
+│ ▣ Target          Eva's reminder list on this PC              │
+│ ↻ Repeats         No                                          │
+│ ▭ Where it shows  In Eva on this PC, while Eva is running     │
+│ ⛉ Data shared     Nothing leaves this PC                      │
+│ ⓘ Cost            None                                        │
+│ ⌨ Requested from  Typed on this PC                            │
+│ ⚿ Verification    Demo confirmation. Device verification with │
+│                   Windows Hello comes in milestone E1.        │
+│ ⓘ Request         E4GD-7T5M-CICG                              │
+├───────────────────────────────────────────────────────────────┤
+│ Closing this window cancels the request.  [ Deny ] [Approve once] │
 └───────────────────────────────────────────────────────────────┘
 ```
 
-Push-to-talk and the microphone state appear here in E1; in E0 they are absent rather than disabled-looking.
-
-### 9.6 Approval window (paper surface, separate native window)
-
-```
-┌─ Eva approval ─────────────────────────────────────────────────────┐
-│ Create a reminder?                                                  │
-│                                                                     │
-│ Reminder        Call the bank                                       │
-│ When            Today, 21 Dec 2026, 5:00 PM (Asia/Kolkata)          │
-│ Repeats         No                                                  │
-│ Where it shows  In Eva on this PC, while Eva is running             │
-│ Data shared     Nothing leaves this PC                              │
-│ Cost            None                                                │
-│ Requested from  Typed on this PC                                    │
-│ Request         7F3K-92QD-W1M4                                      │
-│                                                                     │
-│ Expires in 1:54                                                     │
-│ Demo confirmation. Device verification with Windows Hello comes in  │
-│ milestone E1.                                                       │
-│                                          [ Deny ]  [ Approve once ] │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-- Opens as its own top-level window, never inside the chat.
-- Initial focus is on **Deny**. **Approve once** arms after 1 s, so a double-click or a keystroke already in flight cannot approve.
-- No field comes from model prose; each line is a typed field through a fixed template.
-- On expiry the window greys out and reads "This request expired. Nothing was changed."
+- Opens as its own top-level window, never inside the chat. Initial focus on **Deny**; Enter presses the focused button. **Approve once** arms after 1 s.
+- Each row is a typed field from a fixed template; nothing comes from model prose. The target row is part of the bound preview.
+- On short screens the details scroll while the rule and both buttons stay in view; the window is kept inside the available screen area.
+- Closing the window or Esc cancels the request. On expiry it reads "This request expired. Nothing was changed."
 
 ### 9.7 Other screens
 
-- **Approvals inbox:** initiating device, action, exact target, data shared, cost, expiry countdown, Approve once / Deny (spec §2).
-- **Reminders:** upcoming, delivered, missed; cancel is itself an approved action.
-- **Activity:** timestamp, device, action, decision, outcome, receipt id, error status. Never content.
-- **Privacy:** device list, each capability with its real state, folder boundaries (E5), cloud routing (E2), delete history, remote kill switch (E3/E5). Each unbuilt control reads "Not available in this build".
-- **Settings, Get Android app:** "Android release unavailable" until a verified signed release exists (spec §8).
+- **Reminders:** "Coming up" and "Earlier" (shown, missed, canceled), with an empty state; cancel is itself an approved action. Titles read "Hidden while Eva is paused" during a pause.
+- **Activity:** time, what happened, receipt and detail; Verify history and Delete history (asks first). Never content.
+- **Privacy and security:** Protections; What Eva can use (real states; unbuilt items "Not available in this build"); Controls (lock and pause explained); Automatic clean-up (a period per category, a preview, Clean up now, and the clock-guard notice); Delete data (reminder history, all local data).
+- **Settings:** theme, text size, reduced motion, display name, global shortcut, quick ask on top, data folder (shown as `%LOCALAPPDATA%\...`), and the Android panel reading "Android release unavailable".
+- **Reminder card:** a floating card with Open Eva and Dismiss; while locked or paused it says only that a reminder is due.
+- **Welcome:** three steps on first launch (what Eva is; theme and optional name; the shortcut and safety controls); Skip is always available.
+- **Dialogs:** destructive actions ask first with Cancel focused; Delete all local data needs the typed word "delete".
 
 ### 9.8 Accessibility and copy
 
-- Full keyboard operation, visible focus ring (lamp brass, 2 px), logical tab order, accessible names on every control, minimum 40 × 40 px targets, high-contrast mode honoured, no information by colour alone.
-- Tamil text must render with correct shaping (Qt uses HarfBuzz). An automated test checks the bundled font loads and covers the Tamil block; shaping itself is checked by eye with synthetic Tamil strings in the manual Windows checklist.
-- Copy: plain verbs, sentence case. Buttons say exactly what happens ("Approve once", "Deny", "Pause everything") and results reuse the verb ("Approved once", "Denied"). Errors say what happened and what to do, without apology. Lock-screen and notification text says only "Review a request in Eva." (spec §2).
-
-Clickable mockups can be produced before the E0 UI is built if the owner wants to react to the look first.
+- Full keyboard operation, a visible 2 px focus ring, logical tab order, accessible names on every control, tooltips on icon buttons, minimum 40 px targets, Windows high contrast honoured, no information by colour alone, reduced motion from Windows or Eva's own switch.
+- Checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 (`scripts/capture_screenshots.py --scaling`); Eva's smallest window is 540 x 460 logical px.
+- Tamil renders with HarfBuzz shaping in Mukta Malar; a test checks font coverage and round-tripping, and shaping is checked by eye in the manual checklist.
+- Copy: plain verbs, sentence case. Buttons say exactly what happens ("Approve once", "Deny", "Pause everything") and results reuse the verb. Errors say what happened and what to do, without apology; recovery messages say that nothing was changed or deleted. Notifications say only "Review a request in Eva." or "A reminder is due. Open Eva to see it." (spec §2).
 
 ---
 
@@ -630,11 +647,11 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 
 ## 13. Quality attributes
 
-| Attribute | Target (E0) | How it is checked | E0 result (see `TEST_REPORT.md`) |
+| Attribute | Target (E0) | How it is checked | Result (see `TEST_REPORT.md`) |
 |---|---|---|---|
-| Idle CPU | < 1 % | Measured on the running app | 0.13 % of all 12 logical CPUs (1.6 % of one core), from the 1 s scheduler tick |
-| Memory | < 250 MB without models | Measured | 97 MB working set, 50 MB private |
-| Startup to tray | < 3 s | Measured | 1.0 s from launch to `app.started` |
+| Idle CPU | < 1 % | Process CPU time over 60 s on the running app (`scripts/measure.ps1`), reported per core and per machine | E0: 1.6 % of one core (0.13 % of all 12 logical CPUs). E0.1: window open 0.29 % of one core (0.024 % of all); minimised 0.05 % (0.004 %); tray 0.03 % (0.002 %). Met both ways |
+| Memory | < 250 MB without models | Measured | E0: 97 MB working set, 50 MB private. E0.1: 103 MB working set, 59 MB private |
+| Startup to tray | < 3 s | Measured from launch | E0: 1.0 s to `app.started`. E0.1: 0.87 s to `app.started`, window shown at 0.88 s |
 | UI response to input | < 100 ms | pytest-qt timing test | Passes (typed request → approval window, best of three, offscreen) |
 | Durability | Approvals and reminders survive process kill | Kill-and-restart integration test | Passes (subprocess `os._exit` inside the execution transaction) |
 | Offline | Works with networking disabled; no sockets opened | pytest-socket plus import scan | Passes; the running app owned 0 TCP and 0 UDP endpoints |
@@ -649,16 +666,18 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 | D1 | Python version | 3.12 | 3.14 (3.14.11 installed per user) | Approved by the owner for E0 |
 | D2 | Folder layout | `core/`, `desktop/` at top level | Same folders under `src/eva/`; storage adapters moved from `core/storage` to `infra/storage` | My call (clean architecture dependency rule) |
 | D3 | Status document | `docs/STATUS.md` | Kept as a short snapshot; detailed tracking lives in `PROGRESS.md` | My call |
-| D4 | Emergency pause and reminders | Not specified | Pause cancels approvals and blocks actions; reminder cards still display | My call |
+| D4 | Emergency pause and reminders | Not specified | Pause cancels approvals and blocks actions; reminders still come due, but since E0.1 their cards and list entries hide the text until Resume | My call; E0.1 follows the owner's brief; Q8 asks whether to hold delivery instead |
 | D5 | Time zone change | Not specified | Reminders keep their original zone; re-anchoring needs fresh approval | My call |
 | D6 | Chat history in E0 | "if enabled" | Session-only in E0; persistent encrypted history arrives with E2 chat | My call, avoids a toggle with nothing behind it |
 | D7 | Get Android app panel | E3 | Panel shown from E0, reading "Android release unavailable" | My call, matches the spec's required wording |
 | D8 | Local approval expiry | "short" | 120 s local, 60 s remote | My call |
-| D9 | Activity retention | Not specified | 90 days default, owner adjustable, delete control | My call |
-| D10 | Visual identity | Not specified | Ink/paper surfaces, lamp brass, kolam presence mark, Mukta Malar | Built in E0; owner may redirect |
+| D9 | Activity retention | Not specified | 90 days default, owner adjustable (30 to 365 since E0.1), delete control | My call; adjustable since E0.1 |
+| D10 | Visual identity | Not specified | E0: ink/paper surfaces, lamp brass, kolam mark. E0.1: premium dark and light themes, violet and cyan accents, animated orb that keeps the kolam line, Mukta Malar | Redirected by the owner's E0.1 brief |
 | D11 | Qt package | PySide6 | PySide6-Essentials (same Qt, fewer modules) | My call in E0: smaller install, nothing E0 needs is missing |
-| D12 | Global shortcut | Not specified | Win+Alt+E by default, two alternatives | My call in E0 (§9.5) |
+| D12 | Global shortcut | Not specified | Win+Alt+E by default, two alternatives, and since E0.1 a custom one with at least two modifiers | My call in E0; custom shortcuts per the E0.1 brief (§9.5) |
 | D13 | Policy rule order | — | Deployment profile checked before the registry | Changed in E0 (§6.3) |
-| D14 | Activity retention | Not specified | 90 days, fixed in E0; owner-adjustable period later | E0 builds the fixed period only |
-| D15 | Lock in E0 | Local unlock | Lock hides content, but anyone at the PC can unlock until Windows Hello (E1) | Labelled on the lock screen |
+| D14 | Retention of reminders and requests (Q7) | Not specified | Defaults from the owner's E0.1 brief, adjustable, with preview and a clock guard; shortest period 7 days | Built in E0.1 |
+| D15 | Lock | Local unlock | E0: the screen hid content. E0.1: the core refuses private reads and changes while locked and the lock survives restarts; anyone at the PC can still unlock until Windows Hello (E1) | Labelled "local demo" wherever unlock is offered |
 | D16 | Data folder in Settings | Not specified | Shown as `%LOCALAPPDATA%\...` so screenshots and screen shares don't reveal the Windows account name | My call in E0 |
+| D17 | Approvals page | Approvals inbox (§2) | E0.1 removes the Approvals page from navigation (the brief's sidebar has none); a waiting request shows in Home's strip with its countdown and Review, and in the orb state | My call in E0.1; a closed approval window cancels its request, so the strip shows everything still waiting |
+| D18 | Loading indicators | Brief §7 asks for them | No spinner: every E0 request completes within one frame; Processing is shown by the orb and its words | My call in E0.1; a progress indicator comes with the first slow operation (E1+) |

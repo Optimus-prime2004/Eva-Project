@@ -227,6 +227,7 @@ Each milestone ends with its spec evidence, a `TEST_REPORT.md` entry and a stop 
 | Phase | Build | Exit evidence (spec §8) | Owner actions needed |
 |---|---|---|---|
 | **E0** | Tray app, overlay, typed commands, offline help and sample translations, reminders, deny-by-default policy, approvals, emergency pause, sanitised activity, privacy screen | Decline leaves state unchanged. Approved reminder survives restart and fires once. All §8.3 tests pass | Approve installs (§6); run the manual Windows checklist |
+| **E0.1** | Refinement requested by the owner before accepting E0: premium redesign with themes, orb and onboarding; lock and pause enforced in the core; key recovery; visible errors; configurable retention (Q7) with a clock guard; adaptive timers. Details in §11 | All E0 evidence still holds; every brief item built or deferred with a reason; real-desktop GUI pass; scaling matrix; measurements both ways; independent review | Final review of E0.1; manual checklist; push and merge decision |
 | **E1** | Windows Hello approvals and unlock, recovery code, manual speech, push-to-talk, wake phrase, double clap, speaker filter, mute, session-lock handling, Private and Lockdown modes, workers | Unrecognised speech cannot act. Mute releases the microphone. No activation executes a command. Recognition test report | Permission to use the microphone for tests; consenting voices for the test set; Windows Hello enrolment |
 | **E2** | Local chat model, real translation (en↔ta, then ms), screen explanation, code review and patch proposals, isolated test runner, opt-in chat history, Guest mode | Only selected content is processed. A changed file invalidates an approved patch. Benchmarks recorded | Permission for each screen-capture test; model downloads; choice on any hosted route |
 | **E3** | Java Android app, pairing, approval inbox, secure inbox, signed release APK, download panel, device revocation | Install and upgrade on a real phone. Revoked device loses access | Android Studio install; real phone; Developer Console registration; release-key custody |
@@ -334,9 +335,31 @@ Status after the E0 build (2026-12-22). Ticked items are implemented and covered
 | # | Decision | Needed before | Recommendation |
 |---|---|---|---|
 | Q1 | Approve this plan and E0 start, including: Python 3.14 per-user install (instead of 3.12), `git init`, a project virtual environment with the §5.1 packages from PyPI, and the two OFL fonts | E0 | **Approved 2026-12-21** (E0 only) |
-| Q2 | Personal use only, or will Eva be shared or sold? (licences, privacy notice, signing) | E1 | Personal only for now; permissive components preferred anyway |
-| Q3 | Country/region for telephony and Android distribution | E3 | — |
-| Q4 | Visual direction (ink and paper surfaces, lamp brass, kolam presence mark) | E0 UI work | Built in E0; screenshots in `docs/screenshots/` for the owner to accept or redirect |
-| Q7 | Retention for reminder and request rows (spec silent; SECURITY §9 proposes delivered + 30 days) | E1 | Delete reminder text 30 days after it is delivered, missed or canceled; keep request metadata without content |
-| Q5 | Recovery design (recovery code; data lost if both Hello and code are lost) | E1 | As proposed |
-| Q6 | Relay hosting and code-signing purchases | E5, E7 | Decide at the time |
+| Q2 | Personal use only, or will Eva be shared or sold? (licences, privacy notice, signing) | E1 | Personal use only for now. Keep choosing permissive or LGPL components (PySide6 under LGPL-3.0, fonts under OFL) so sharing stays possible later; a privacy notice and signing become required only if Eva is shared |
+| Q3 | Country/region for telephony and Android distribution | E3 | Tell us the country you live in and the one your phone number is from. It decides the phone-number provider (E6), the Play Console developer-verification rules (E3) and the time zone defaults. Until then: no telephony, sideloaded signed APK only |
+| Q4 | Visual direction | E0 UI work | **Redirected by the owner's E0.1 brief** (premium dark and light themes, violet and cyan accents, animated orb). Built in E0.1; screenshots in `docs/screenshots/e0.1/` for the owner's review |
+| Q7 | Retention for reminder and request rows | E1 | **Decided by the owner's E0.1 brief and built**: finished reminders 30 days, canceled 7, expired and rejected requests 7, completed requests 30, activity 90, chat for the session only; active reminders kept; each adjustable |
+| Q5 | Recovery design (recovery code; data lost if both Hello and code are lost) | E1 | As proposed: a one-time recovery code shown at Windows Hello enrolment and stored offline by you; losing both Hello and the code means the encrypted data cannot be recovered. No cloud escrow |
+| Q6 | Relay hosting and code-signing purchases | E5, E7 | Decide at E5 and E7, nothing to buy now. Expected then: a small self-hosted or low-cost relay for E5 that sees only encrypted traffic, and a code-signing certificate before the E7 pilot release |
+| Q8 | While paused, should a reminder that comes due wait until Resume, or show as now (a card that says "Resume Eva to see it")? | E1 | Keep the current behaviour: you still learn that something is due, and its text stays hidden until you resume |
+
+## 11. E0.1 refinement (owner brief of 2026-12-22)
+
+The owner kept the E0 branch unmerged and asked for E0.1 before accepting E0. Plan: `docs/superpowers/plans/2026-12-22-e0.1-refinement.md`. Every E0 control was kept.
+
+| Brief item | Built | Evidence or note |
+|---|---|---|
+| 1 Design system | Central tokens (colour, type scale, spacing, radii) in `desktop/ui/tokens.py`; `theme.py` builds the style sheet and palette from them; reusable widgets in `widgets.py`; painter-drawn icons (`icons.py`); Fusion as the base style so Eva's look is the same everywhere | `gui/test_design_system.py` |
+| 2 Themes | Premium Dark (the briefed palette), Premium Light, Match Windows; runtime switching; text-safe accent variants where the briefed colour fails WCAG AA for small text (`#A78BFA` beside `#8B5CF6`); high contrast restores system colours | Contrast tests for every text token |
+| 3 Identity | New logo and app icon; animated orb (layered radial light, kolam line kept from E0); 8 states plus 3 future voice states unreachable in this build; animation stops when hidden, minimised or motion is off | `gui/test_design_system.py` |
+| 4 Layout | Collapsible sidebar, top bar (title, orb state, On this PC, No network, theme menu, Pause everything, Lock), greeting, bubbles, real-feature suggestions, floating multiline composer with clear button and shortcut hint, empty states | `gui/test_redesign.py`; screenshots |
+| 5 Quick ask | Floating window, small orb, fade, drag with remembered position, Esc, optional always on top, Tab order | `gui/test_redesign.py` |
+| 6 Approval window | Action, exact details, target, source, countdown, verification method ("Demo confirmation"), icons; Deny focused; arm delay, single use, expiry and digest binding unchanged; the target row is part of the bound preview; close or Esc cancels and the window says so | `test_approvals.py`, `gui/test_desktop.py`, `gui/test_redesign.py` |
+| 7 Every screen | Home, chat, approval, reminders, activity, privacy, settings, reminder card, quick ask, paused, locked, narrow; hover, focus rings, tooltips, empty and error states; Tamil rendering; scaling matrix | `screenshots/e0.1/`; `scaling/results.json`. No loading spinner: every request completes within one frame, so a spinner would be fake |
+| 8 UX | Welcome tour, theme choice, optional display name (encrypted, refused while locked), custom shortcut, reduced motion, text size, privacy explanations, delete controls with confirmation (typed for delete-all), actionable error and recovery messages | `gui/test_redesign.py`, `test_settings_private.py` |
+| 9 Security | Lock and pause in the core and policy engine; lock persisted; reminder text masked while locked or paused; L10 and L12 fixed; L11 by the clock guard; L4 withdrawn (it was wrong); key check value | `test_lock_and_privacy.py`, `test_security_infra.py`, `gui/test_app.py` |
+| 10 Retention (Q7) | Five categories with the briefed defaults, adjustable; preview; activity trimmed by prefix with a MAC-tagged anchor so Verify still passes; clock guard | `test_retention.py` |
+| 11 Performance | 1 s tick only while needed; orb stops when not visible; cached shadows instead of a graphics effect; stray start-up windows removed. Measured both ways (`TEST_REPORT.md`) | `measure.ps1` |
+| 12 Review and tests | Separate reviewer agent on the whole E0.1 range; a regression test for each fix | `TEST_REPORT.md` |
+
+Decisions taken during E0.1 that the owner should check are listed as rulings in the final E0.1 report and in `STATUS.md` (limitations L8, L11, L13 to L15).

@@ -1,85 +1,112 @@
-# E0 manual test checklist (Windows)
+# E0 + E0.1 manual test checklist (Windows)
 
-These checks cover what the automated tests cannot: a real key press, the tray, how text looks, and keyboard use. They take about 20 minutes. Use made-up reminder text only.
+These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
-Start Eva with a separate demo data folder so your real one stays empty:
+Start Eva with a separate demo data folder so your real one stays untouched:
 
 ```powershell
 cd "D:\Eva Project"
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-demo-data
 ```
 
-Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts.
+Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts. Items marked **(E0.1)** are new or changed in E0.1.
 
-## Start and tray
+## Welcome, start and tray
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 1 | Start Eva with the command above | The Eva window opens within a few seconds. A kolam icon appears in the system tray (it may be in the hidden-icons overflow) | |
-| 2 | Hover over the tray icon | Tooltip "Eva: Ready" | |
-| 3 | Right-click the tray icon | Menu: Open Eva, Quick ask, Pause everything, Lock, Quit Eva | |
-| 4 | Close the window with the X button | The window hides; Eva keeps running in the tray | |
-| 5 | Left-click the tray icon | The window comes back | |
-| 6 | Run the start command again while Eva is running | A notice says "Eva is already running. Look for it in the system tray." and closes itself after about 5 s. Only one Eva stays open | |
+| 1 | Start Eva with the command above (empty folder) | The window opens in about a second, followed by "Welcome to Eva". The orb icon appears in the system tray (it may be in the hidden-icons overflow). No small empty windows flash on screen first **(E0.1)** | |
+| 2 | Step through the welcome: pick Light, type a name such as `Asha`, then finish | The theme changes at once; Home greets you by that name **(E0.1)** | |
+| 3 | Hover over the tray icon | Tooltip "Eva: Ready" | |
+| 4 | Right-click the tray icon | Menu: Open Eva, Quick ask, Pause everything, Lock, Quit Eva | |
+| 5 | Close the window with the X button | The window hides; Eva keeps running in the tray | |
+| 6 | Left-click the tray icon | The window comes back | |
+| 7 | Run the start command again while Eva is running | A notice says "Eva is already running. Look for it in the system tray." and closes itself after about 5 s. Only one Eva stays open | |
+
+## Themes, text and layout (E0.1)
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 8 | Use the theme menu in the top bar: Dark, Light, Match Windows | Every page, the orb, icons and bubbles follow at once; nothing keeps the old colours | |
+| 9 | With Match Windows chosen, switch Windows between dark and light (Settings > Personalization > Colors) | Eva follows within a moment | |
+| 10 | Settings > Text size: try 90 % and 125 % | Text resizes everywhere, including the theme menu and drop-down lists; nothing is cut off | |
+| 11 | Drag the window narrower than about 900 px, then back | The sidebar folds to icons, then opens again; the composer and Pause stay visible | |
+| 12 | Click the sidebar toggle (top left) | The sidebar folds and opens; the choice is kept after a restart | |
+| 13 | If you can, change Windows display scaling to 150 % (Settings > System > Display), restart Eva | Everything stays sharp and readable; nothing is clipped. Change it back afterwards | |
 
 ## Global shortcut and quick ask
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 7 | Open Settings | Global shortcut shows Win+Alt+E and "Registered with Windows…" | |
-| 8 | Click into another app, then press **Win+Alt+E** | The quick-ask bar appears near the top centre of the screen with the cursor in "Ask Eva" | |
-| 9 | Type `help` and press Enter | The help text appears under the input | |
-| 10 | Press Esc | Quick ask closes | |
-| 11 | In Settings choose Ctrl+Alt+Space, then press it | Quick ask opens (or Settings says Windows refused it, which is also correct behaviour) | |
+| 14 | Open Settings > Quick ask | Shortcut shows Win+Alt+E and "Registered with Windows. Press Win+Alt+E to open quick ask." | |
+| 15 | Click into another app, then press **Win+Alt+E** | Quick ask fades in as a rounded floating window with the cursor in "Ask Eva" | |
+| 16 | Type `help` and press Enter | The help text appears in quick ask | |
+| 17 | Drag quick ask by its grip (the dots on the left) to another spot, press Esc, then press Win+Alt+E again | It reopens where you left it **(E0.1)** | |
+| 18 | Press Tab repeatedly in quick ask | Focus moves: input, send, Stop, Pause everything, lock, open Eva **(E0.1)** | |
+| 19 | Turn off "Keep quick ask above other windows" in Settings, open quick ask, click another app | Quick ask can now go behind other windows **(E0.1)** | |
+| 20 | Click **Record a shortcut** and press Ctrl+Alt+K | The shortcut changes and the status says it is registered (or that Windows refused it, which is also correct). Win+Alt+E no longer opens quick ask. Set Win+Alt+E back afterwards **(E0.1)** | |
 
 ## Approval flow
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 12 | On Home type `remind me to water the plants in 2 minutes` and press Enter | A separate light "Create a reminder?" window opens with every field filled in, a countdown, and the demo label | |
-| 13 | Look at the buttons straight away | **Deny** has the focus ring; **Approve once** is greyed for about 1 second, then becomes clickable | |
-| 14 | Press Space while the approval window is focused | Deny is pressed: "Denied. Nothing was changed."; no reminder is created. (Enter does nothing in this build, which is a known gap: it never approves) | |
-| 15 | Repeat step 12 and click **Approve once** | Home says "Approved once. Reminder set for …"; the reminder appears under Reminders and in "Coming up" | |
-| 16 | Wait for the due time | A light reminder card appears with the title and time; Dismiss closes it | |
-| 17 | Type `remind me to stretch at 9` | Eva asks "9 AM or 9 PM?"; answer `pm` and an approval window opens | |
-| 18 | Type `approved` in the chat while a request is waiting | Nothing is approved; Eva points to the Approve button | |
-| 19 | Let an approval window run out (2 minutes) | It greys out: "This request expired. Nothing was changed." | |
+| 21 | On Home type `remind me to water the plants in 2 minutes` and press Enter | A separate "Eva security check" window opens: "Create a reminder?", the reminder text in a box, When, Target, Repeats, Where it shows, Data shared, Cost, Requested from, Verification (demo), a request code and a countdown. Home shows a "Waiting for your approval" strip | |
+| 22 | Look at the buttons straight away | **Deny** has the focus ring; **Approve once** is greyed for about 1 second, then becomes clickable | |
+| 23 | Press Enter while the approval window is focused | Deny is pressed: no reminder is created. (Correction to the E0 checklist: Enter presses the focused button, which is Deny; it never approves) | |
+| 24 | Repeat step 21 and close the approval window with its X | The request is canceled; the window said so above its buttons ("Closing this window cancels the request.") **(E0.1)** | |
+| 25 | Repeat step 21 and click **Approve once** | Home says the reminder is set; it appears under Reminders | |
+| 26 | Wait for the due time | A reminder card appears with the title and time; Dismiss closes it | |
+| 27 | Type `remind me to stretch at 9` | Eva asks "9 AM or 9 PM?"; answer `pm` and an approval window opens | |
+| 28 | Type `approved` in the chat while a request is waiting | Nothing is approved: "Typed messages can't approve anything. Use the Approve button in the approval window." | |
+| 29 | Let an approval window run out (2 minutes) | It greys out: "This request expired. Nothing was changed." | |
 
 ## Restart and missed reminders
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 20 | Create and approve a reminder for 3 minutes from now, then Quit Eva from the tray | — | |
-| 21 | Wait until after the due time, then start Eva again | A card shows the reminder marked "Missed. Eva was not running at the due time." It is shown once; the Reminders page lists it as "Missed while Eva was closed" | |
+| 30 | Create and approve a reminder for 3 minutes from now, then Quit Eva from the tray | — | |
+| 31 | Wait until after the due time, then start Eva again | A card shows the reminder marked as missed. It is shown once; the Reminders page lists it as missed | |
 
 ## Pause and lock
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 22 | Start a reminder request, then click **Pause everything** | The approval window closes, a red line appears under the header, the button reads Resume, new requests are refused | |
-| 23 | Quit and restart Eva while paused | Eva starts paused | |
-| 24 | Click Resume | Normal state returns | |
-| 25 | Click **Lock** | The conversation, panels and any approval window are hidden; the lock screen explains that anyone at this PC can unlock in this build | |
-| 26 | While locked, let a reminder come due | The card says only "A reminder is due" and "Unlock Eva to see it." | |
+| 32 | Start a reminder request, then click **Pause everything** | The approval window closes; a notice "Eva is paused" appears with Resume; new requests are refused | |
+| 33 | While paused, open Reminders | Reminder titles read "Hidden while Eva is paused"; times are still shown **(E0.1)** | |
+| 34 | While paused, let a reminder come due | The card says "A reminder is due" and "Resume Eva to see it." **(E0.1)** | |
+| 35 | Quit and restart Eva while paused | Eva starts paused | |
+| 36 | Click Resume | Normal state returns; reminder titles are visible again | |
+| 37 | Click **Lock** | Only the lock screen shows: what is hidden, "Local demo: anyone at this PC can unlock…", and Unlock (local demo). The sidebar is hidden; any approval window closes | |
+| 38 | While locked, let a reminder come due | The card says only "A reminder is due" and "Unlock Eva to see it." | |
+| 39 | While locked, Quit Eva from the tray and start it again | Eva starts locked **(E0.1)** | |
+| 40 | While locked, press Win+Alt+E | Eva's lock screen comes forward instead of quick ask **(E0.1)** | |
 
 ## Look, text and keyboard
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 27 | Type `translate "good morning" to tamil` | Tamil text "காலை வணக்கம்" renders with correct joined letters (no boxes, no detached vowel signs), labelled "Sample translation (demo data, not a translator)" | |
-| 28 | Try the other sample phrases: hello, thank you, how are you, good night | All render correctly in Tamil | |
-| 29 | Use only the keyboard (Tab, Shift+Tab, Space, Enter) to move through the rail, the pages and the approval window | Every control can be reached, the brass focus ring is always visible, the order makes sense | |
-| 30 | Make the window narrower than about 960 px | The right panel hides; nothing is cut off | |
-| 31 | Turn on Windows high contrast (Settings > Accessibility > Contrast themes), restart Eva | Eva uses the system colours and stays readable | |
-| 32 | Turn off Windows animation effects, restart Eva | The presence mark does not animate (Settings > Motion follows Windows) | |
+| 41 | Type `translate "good morning" to tamil` | Tamil text "காலை வணக்கம்" renders with correct joined letters (no boxes, no detached vowel signs), labelled "Sample translation (demo data, not a translator)" | |
+| 42 | Settings > Preferred name: type a Tamil name such as `அனு` and save | Home greets you with the Tamil name, correctly shaped **(E0.1)** | |
+| 43 | Use only the keyboard (Tab, Shift+Tab, Space, Enter) to move through the sidebar, the pages and the approval window | Every control can be reached, the focus ring is always visible, the order makes sense | |
+| 44 | Turn on Windows high contrast (Settings > Accessibility > Contrast themes), restart Eva | Eva uses the system colours and stays readable | |
+| 45 | Turn off Windows animation effects, restart Eva; then turn them on again and switch on Settings > Motion | In both cases the orb stays still and quick ask appears without fading | |
 
-## History and privacy
+## History, retention and privacy
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 33 | Open Activity and click **Verify history** | "History verified: N entries intact." Entries describe what happened, never what was typed | |
-| 34 | Click **Delete history** and confirm | The table is replaced by one "Activity history deleted" entry; Verify still succeeds | |
-| 35 | Open Privacy | Every capability shows its real state; voice, camera, screen, files and phone read "Not available in this build"; Cloud AI and Company data read Off | |
-| 36 | Open `D:\eva-demo-data\logs\eva.log` in Notepad | Only event names and short codes; none of the reminder text you typed | |
+| 46 | Open Activity and click **Verify history** | "History verified: N entries intact." Entries describe what happened, never what was typed | |
+| 47 | Click **Delete history** | A dialog asks first with Cancel focused; confirming leaves one "Activity history deleted" entry; Verify still succeeds | |
+| 48 | Open Privacy and security | Every capability shows its real state; voice, camera, screen, files and phone read "Not available in this build"; Cloud AI and Company data read Off | |
+| 49 | Under clean-up, change a period, then look at the preview line | It says what cleaning up now would remove (probably nothing on a fresh folder) **(E0.1)** | |
+| 50 | Click **Delete all local data** | The dialog asks you to type "delete" before the button works; afterwards Eva is empty and the welcome shows again **(E0.1)** | |
+| 51 | Open `D:\eva-demo-data\logs\eva.log` in Notepad | Only event names and short codes; none of the reminder text or the name you typed | |
+
+## Key recovery (E0.1)
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 52 | Quit Eva. Rename `D:\eva-demo-data\keys` to `keys-away`, then start Eva | A message says Eva can't find its encryption key, has not created a new key and has not changed or deleted anything. Eva does not open. The new `keys` folder it leaves is empty: no key file was made | |
+| 53 | Delete the empty `keys` folder, rename `keys-away` back to `keys`, start Eva | Eva opens normally with your demo reminders | |
 
 When finished, quit Eva from the tray and delete `D:\eva-demo-data` if you no longer need it.

@@ -1,56 +1,66 @@
 # EVA — Status
 
-Snapshot: 2026-12-22. Branch `feature/e0-foundation` (not pushed, not merged). Milestone **E0 built; waiting for the owner's review and approval**. E1 has not started.
+Snapshot: 2026-12-22. Branch `feature/e0-foundation` (not pushed, not merged). Milestone **E0 plus the E0.1 refinement built; waiting for the owner's final review**. E1 has not started.
 
 ## Works now (tested)
 
 | Feature | What it does | Evidence |
 |---|---|---|
-| Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder, starts in about 1 s | Real launch; `gui/test_app.py` |
-| Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py` |
+| Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 0.9 s after launch | Real launches; `measure.ps1`; `gui/test_app.py` |
+| Welcome | First launch only: what Eva is, theme, an optional display name, the shortcut and the safety controls. Skippable; nothing is collected unless you type it | `gui/test_redesign.py` |
+| Themes and text | Premium Dark, Premium Light and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
+| Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
+| Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Suggestions offer real features only and never send by themselves. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
 | Reminders | Create and cancel through approval; exactly one delivery per reminder; late and missed reminders labelled; survive restart | `test_scheduler.py`, `test_application.py`, walkthrough |
-| Approval window | Separate light window, Deny focused, Approve armed after 1 s, 2-minute expiry, single use, tied to the exact details shown | `test_approvals.py`, `test_desktop.py`, walkthrough |
-| Policy | Deny by default; company data, work-data sync, cloud AI and every unbuilt capability refused with a reason | `test_policy.py` |
-| Emergency pause | One click (window, tray, quick ask or typed); cancels waiting requests; survives restart | `test_application.py`, `test_desktop.py` |
-| Lock | Hides conversation, panels and approval windows; reminder cards show no text while locked | `test_desktop.py` |
-| Quick ask | Win+Alt+E (registered with Windows on the real desktop); Ctrl+Alt+Space or Ctrl+Shift+Space selectable | `test_windows_infra.py`; real launch log |
-| Activity history | Allow-listed events, HMAC chain, Verify, Delete history, 90-day retention | `test_audit.py`, `test_application.py` |
-| Encryption at rest | Reminder text and previews AES-256-GCM; key wrapped by Windows DPAPI; typed text absent from raw database, WAL, log and key files | `test_storage.py`, `test_crash_and_sweep.py`, sweep of the walkthrough data |
+| Approval window | Separate window; action, exact details, target, where the request came from, countdown and approval method; Deny focused; Approve once armed after 1 s; 2-minute expiry; single use; tied to the exact details shown. Closing it or pressing Esc cancels the request, and it says so. Details scroll on short screens; the buttons stay in view | `test_approvals.py`, `gui/test_desktop.py`, `gui/test_redesign.py`, walkthrough |
+| Policy | Deny by default; company data, work-data sync, cloud AI and every unbuilt capability refused with a reason; everything refused while locked | `test_policy.py` |
+| Emergency pause | One click (top bar, tray, quick ask or typed); cancels waiting requests; hides reminder text in cards and lists until Resume; survives restart | `test_application.py`, `test_lock_and_privacy.py`, `gui/test_desktop.py` |
+| Lock | Enforced by Eva's core, not only the screen: reading reminders, requests or activity, verifying or deleting history, changing settings, dismissing cards and resuming are refused; new requests are refused. Survives restart. Pause and Stop stay available | `test_lock_and_privacy.py`, `gui/test_desktop.py` |
+| Quick ask | Win+Alt+E (or the shortcut you choose); floating window with the orb; fades in and out; drag to move, position remembered; Esc dismisses; always on top unless you turn it off | `test_windows_infra.py`, `gui/test_redesign.py` |
+| Activity history | Allow-listed events, HMAC chain, Verify, Delete history | `test_audit.py`, `test_application.py` |
+| Retention | Per kind of record: finished reminders 30 days, canceled reminders 7, closed requests 7, completed requests 30, activity 90 (each adjustable). Preview before running; active reminders and cards still on screen are never removed; history stays verifiable. A clock set far ahead holds clean-up until you confirm | `test_retention.py`, `gui/test_redesign.py` |
+| Delete data | Delete reminder history; Delete all local data (you type "delete"); every delete asks first | `test_retention.py`, `gui/test_redesign.py` |
+| Encryption at rest | Reminder text, previews and your display name AES-256-GCM; key wrapped by Windows DPAPI; typed text absent from raw database, WAL, log and key files | `test_storage.py`, `test_crash_and_sweep.py` |
+| Key problems | A missing key or a key from another database stops Eva with a recovery message; no new key is made and nothing is changed or deleted | `test_security_infra.py`, `gui/test_app.py` |
+| Errors | An unexpected error shows a short notice and is logged as type and code location only | `gui/test_app.py`, `gui/test_redesign.py` |
 | Crash safety | A crash during execution leaves a consistent state; startup reconciliation marks it failed | `test_crash_and_sweep.py` |
-| No network | No network modules in the code; sockets disabled in tests; the running app owned no TCP/UDP endpoints | `test_boundaries.py`; runtime check |
-| Accessibility | Accessible names, 40 px targets, visible focus, Windows reduced motion and high contrast followed, right panel hides under 960 px | `test_desktop.py` |
+| No network | No network modules in the code; sockets disabled in tests; the running app owned no TCP/UDP endpoints (E0 check) | `test_boundaries.py` |
+| Layout and accessibility | Accessible names, 40 px targets, visible focus, keyboard operation, reduced motion (Windows or Eva's setting), sidebar collapses below 900 px; checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 | `gui/test_desktop.py`, `gui/test_redesign.py`, `screenshots/e0.1/scaling/results.json` |
 
 ## Demo or limited (labelled in the app)
 
-- **Translation** is a table of five sample phrases (English ↔ Tamil), labelled "Sample translation (demo data, not a translator)".
-- **Approval** uses the E0 "local demo" method: a click, no Windows Hello. The approval window says so.
-- **Lock** is a privacy screen, not access control: anyone at this PC can unlock it until Windows Hello arrives in E1. The lock screen says so.
+- **Translation** is a table of five sample phrases (English ↔ Tamil), labelled "Sample translation (demo data, not a translator)". Suggestions never offer it.
+- **Approval** is a demo confirmation: a click, no Windows Hello. The approval window says so in its Verification row.
+- **Lock** refuses private actions in the core, but it is a local demo: anyone at this PC can unlock it until Windows Hello arrives in E1. The lock screen, Privacy page, welcome and tray all say so.
 
 ## Not in this build
 
-Voice, wake word, microphone, camera, screen capture, file access, cloud AI, company context, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing. The Privacy page shows each as "Not available in this build" or Off.
+Voice, wake word, microphone, camera, screen capture, file access, cloud AI, company context, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing. The Privacy page shows each as "Not available in this build" or Off. The orb has looks for listening, speaking and voice checking, but nothing in this build can reach them.
 
-## Pending before E0 can be accepted
+## Pending before E0.1 can be accepted
 
-1. Owner runs `docs/manual-test-checklist-windows.md` (real Win+Alt+E press, tray, Tamil shaping by eye, keyboard tab order, wall-clock reminder, restart with a missed reminder, high contrast, Delete history).
-2. Owner reviews the screenshots in `docs/screenshots/` (visual direction, Q4 in `IMPLEMENTATION_PLAN.md` §10).
-3. Owner decides whether to push `feature/e0-foundation` and merge it into `main`.
+1. Owner reviews E0.1, including the screenshots in `docs/screenshots/e0.1/` (dark, light, scaling) against `docs/screenshots/e0/`.
+2. Owner runs `docs/manual-test-checklist-windows.md` (real Win+Alt+E press, tray, Tamil shaping by eye, keyboard order, wall-clock reminder, restart with lock on, high contrast, themes, clean-up).
+3. Owner decides whether to push `feature/e0-foundation` and merge it into `main`, and answers the open questions in `IMPLEMENTATION_PLAN.md` §10.
 
 ## Known limitations
 
 | # | Limitation | Plan |
 |---|---|---|
 | L1 | Lock, unlock, pause and resume need no authentication | E1 (Windows Hello) |
-| L2 | Reminder and request rows are kept until Delete history or the data folder is removed; only activity history has retention | Proposed for E1 (`IMPLEMENTATION_PLAN.md` Q7) |
-| L3 | Activity retention is fixed at 90 days; the owner cannot change it yet | Later setting |
-| L4 | In the approval window, Enter does nothing (Space presses the focused button). Safe, because Enter never approves, but not the usual Windows behaviour | E1 UI pass |
+| L2 | Resolved in E0.1: reminder and request rows now have retention | — |
+| L3 | Resolved in E0.1: activity retention is adjustable (30 to 365 days) | — |
+| L4 | Withdrawn: the E0 report said Enter does nothing in the approval window. In fact Enter presses the focused button (Deny when the window opens), and a test proves it | — |
 | L5 | Tested on a Windows 11 Insider build only | Retest on a stable release before packaging (E7) |
 | L6 | Runs from source; no installer, no code signing, no auto-update | E7 |
-| L7 | Idle CPU is 1.6 % of one core from the 1 s reminder tick (0.13 % of total CPU) | Event-driven scheduling if it matters |
-| L8 | Reminders while paused still fire (they show text you already approved); new requests are blocked | Owner may want this changed |
+| L7 | Resolved in E0.1: idle CPU with the window open is 0.29 % of one core (0.02 % of the whole machine); 0.03 % of one core in the tray | — |
+| L8 | Reminders still come due while paused. Their cards say "Resume Eva to see it" instead of the text | Owner may want delivery held instead |
 | L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Revisit with E1 |
-| L10 | If only the `keys` folder is deleted and `eva.db` kept, Eva makes a new key and then fails at start reading the old encrypted rows (the error is logged; no message is shown) | Detect a key/database mismatch and explain it (E1) |
-| L11 | Activity retention trusts the wall clock: a system clock set months ahead would remove history early | Guard against large forward jumps (E1) |
-| L12 | An unexpected error is logged but not shown to you | Show a short notice (E1) |
+| L10 | Resolved in E0.1: a missing or mismatched key stops Eva with a recovery message and no new key | — |
+| L11 | Resolved in E0.1, with a limit: forward time seen while Eva runs is trusted. After Eva was closed for more than 7 days, clean-up waits for one click on the Privacy page | — |
+| L12 | Resolved in E0.1: unexpected errors show a notice | — |
+| L13 | 2560x1440 was checked offscreen only (this PC's screen is 1920x1080). 1366x768 at 175 % and 200 % leaves less room than Eva's smallest window (540 x 460) and is not supported | Check on a real 1440p screen when one is available |
+| L14 | Databases created by E0 learn their key check value the first time E0.1 opens them; a key swapped before that first open is caught only when encrypted rows fail to decrypt | None needed once every database has been opened by E0.1 |
+| L15 | The shortest retention choice is 7 days | By design: matches the clock guard's 7-day window |
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

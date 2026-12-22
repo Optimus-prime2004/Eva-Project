@@ -16,11 +16,82 @@ This report records only tests that were actually run, with the exact command, e
 | Display | 125 % scaling (device pixel ratio 1.25) |
 | CPU / RAM | Intel Core i5-12450HX, 12 logical CPUs / 11.7 GB |
 | Python | 3.14.11 (per-user install), virtual environment `.venv` |
-| Qt | PySide6-Essentials 6.12.1, Qt runtime 6.12.1, default style `windows11` |
+| Qt | PySide6-Essentials 6.12.1, Qt runtime 6.12.1; E0 used the default style `windows11`, E0.1 uses Fusion under Eva's style sheet (native style under high contrast) |
 | Test tools | pytest 9.2.0, pytest-qt 4.5.0, pytest-socket 0.8.1 (`--disable-socket`), hypothesis 6.177.1 |
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+<!-- E0.1-FINAL-RUN -->
+
+### 2026-12-22 — E0.1 — start-up, memory and idle CPU
+
+Command (Eva runs for real against an empty scratch folder; the script refuses the real data folder and stops only the process it started):
+
+    powershell -ExecutionPolicy Bypass -File scripts\measure.ps1 -DataDir <empty scratch folder> -Seconds 60
+
+**Method.** Start-up is timed from launching `pythonw -m eva` to the `app.started` line in `eva.log` and to the main window getting a window handle (polled every 50 ms). CPU is the process's `TotalProcessorTime` over 60 s, after 10 s to settle, for the real interpreter process (the venv's `pythonw.exe` is a launcher stub that starts it as a child). It is reported two ways: **% of one core** (CPU time ÷ wall time) and **% of all 12 logical processors** (that figure ÷ 12). Memory is the working set and private bytes at the end of the window. The welcome tour was marked as seen first, so the measured state is the everyday one. Windows 11 Insider build 28120, 125 % scaling, on AC power (checked just after the run).
+
+Result (final code, after the two fixes found in Task 8):
+
+    start-up: app.started after 0.87 s, window shown after 0.88 s
+    tray start-up: app.started after 0.99 s
+
+    State                 CPU ms Over s % of one core % of all 12 Working set MB Private MB
+    Window visible           172     60         0.286      0.0239          103.1       58.5
+    Window minimised          31     60         0.052      0.0043            101       58.6
+    Tray only (no window)     16     60         0.026      0.0022           95.3       55.4
+
+| Measure | E0 | E0.1 | Target (`ARCHITECTURE.md` §13) |
+|---|---|---|---|
+| Idle CPU, window open | 1.6 % of one core, 0.13 % of all 12 (30 s) | 0.29 % of one core, 0.024 % of all 12 (60 s) | < 1 %: **met both ways** in E0.1 |
+| Idle CPU, minimised | not measured | 0.05 % of one core, 0.004 % of all 12 | < 1 % |
+| Idle CPU, tray only | not measured | 0.03 % of one core, 0.002 % of all 12 | < 1 % |
+| Memory | 97.2 MB working set, 49.5 MB private | 103.1 MB working set, 58.5 MB private | < 250 MB |
+| Launch to `app.started` | 1.04 s | 0.87 s (window shown 0.88 s) | < 3 s |
+
+Earlier runs in this session, for the record: before the cached shadow, the window-visible figure was 0.755 % of one core; with the shadow fix but before the stray-window fix, start-up was 1.94 s to `app.started`. Not measured: battery drain and GPU use directly. Eva draws with Qt's raster engine (no GPU contexts); idle CPU above is the proxy for battery cost.
+
+### 2026-12-22 — E0.1 — scripted walkthrough and screenshots, both themes
+
+Command:
+
+    .venv\Scripts\python.exe scripts\capture_screenshots.py <empty scratch folder>
+
+Real composition (real DPAPI, synthetic data, a fixed clock at 21 Dec 2026 08:30 Asia/Kolkata, synthetic name "Asha") on Qt's `windows` platform. Each step is checked as it goes and the script exits non-zero on any failure; images are renders of Eva's own windows (`QWidget.grab()`), not screen captures. Result: `Qt platform: windows`, **44 checks passed** (22 per theme). Images: `docs/screenshots/e0.1/dark/` and `light/`, 22 each (welcome 1 to 3, home, empty reminders, waiting request, approval, conversation, reminder card, reminders, activity, privacy and privacy full-length, settings and settings full-length, delete-all confirmation, quick ask, paused, locked, error notice, narrow window, clean-up on hold). The E0 set is kept in `docs/screenshots/e0/` for comparison.
+
+### 2026-12-22 — E0.1 — scaling matrix
+
+Command:
+
+    .venv\Scripts\python.exe scripts\capture_screenshots.py <empty scratch folder> --scaling
+
+One child process per screen and scale, with `QT_ENABLE_HIGHDPI_SCALING=0` and `QT_SCALE_FACTOR` set to the scale, so the window gets exactly the logical space a Windows display of that size and scale gives (less a 48 px taskbar). Each child checks the device pixel ratio, that the window fits, that the composer, send, Review and Pause are inside it, that the sidebar folds below 900 px, that no label is clipped (Home and Settings), and that the approval window fits the screen with both buttons visible. This PC's screen is 1920x1080, and Windows keeps windows inside the physical screen, so 2560x1440 ran on Qt's offscreen platform (same layout code, no real compositor).
+
+| Screen | 100 % | 125 % | 150 % | 175 % | 200 % |
+|---|---|---|---|---|---|
+| 1366x768 (windows) | ok | ok | ok | not supported (781x391 logical) | not supported (683x336 logical) |
+| 1920x1080 (windows) | ok | ok | ok | ok | ok |
+| 2560x1440 (offscreen) | ok | ok | ok | ok | ok |
+
+"Not supported" means the logical screen is smaller than Eva's smallest window (540 x 460), so Windows would show part of it off-screen; the approval window still fits there (369 and 317 px tall, scrolling its details). Images and `results.json` are in `docs/screenshots/e0.1/scaling/`. These runs scale through Qt, not by changing the Windows display setting; a real change of Windows scaling is item 13 of the manual checklist.
+
+### Defects found by E0.1's real-platform runs (all fixed, each with a test that failed first)
+
+| Defect | Found by | Fix | Test |
+|---|---|---|---|
+| Approval window about 640 px tall, taller than 1366x768 at 125 % and above | Scaling matrix | Details scroll; rule and buttons fixed; `fit_to()` keeps it on the available screen | `test_approval_window_fits_a_short_screen` |
+| Top bar overflowed beside the open sidebar at 911 px | Scaling matrix | Top bar shortens chips and controls to fit | `test_top_bar_fits_beside_the_open_sidebar` |
+| A drop-shadow graphics effect re-blurred the composer on every caret blink (about 1.25 % of one core) | Idle CPU measurement | Cached shadow image drawn under the surface | `test_floating_surfaces_have_no_graphics_effect`, `test_shadow_follows_its_surface_and_is_drawn_from_a_cache` |
+| Scroll-bar handles nearly invisible | Screenshots | Handle uses the control-border colour (≥ 3:1) | `test_scroll_handles_stand_out` |
+| Windows' own fonts (Segoe UI 9 pt) replaced Eva's in menus, drop-down lists and the activity header after each restyle, ignoring text size and figures | Real-desktop GUI run (`-RealGui`) | Application font set after styling | `test_windows_class_fonts_give_way_to_evas_font` (fails only with `EVA_GUI_REAL=1`) |
+| 23 labels shown before they had a parent became separate windows, flashing on the desktop during start-up | Window trace of a real start | Optional labels are only hidden, never shown while parentless | `test_building_eva_shows_no_stray_windows` |
+
+Visual defects seen in the renders and fixed in Task 6, each with a test in `gui/test_redesign.py`: a stray composer scroll bar, bubbles wrapping too early, initial focus on the sidebar toggle, a gap from an empty name status in Settings, Activity spanning the full width, notice spacing, an invisible disabled send icon in the light theme, a misleading "delete" placeholder, and the error state lingering in a later screenshot.
+
+### E0 tests in E0.1
+
+All E0 tests still run, except two whose subject was replaced by the redesign: `test_locked_presence_mark_is_drawn` (the kolam presence mark became the orb; now `test_locked_tray_icon_is_drawn`) and `test_right_panel_hidden_below_960px` (the right panel is gone; now `test_pending_request_stays_reachable_when_narrow` and `test_sidebar_collapses_below_900px`). One E0 test changed its expectation by ruling: `test_activity_older_than_retention_is_purged_on_startup` now accounts for the clock guard. E0 had 267 test functions (526 tests); E0.1 has 397 (803 tests).
 
 ### 2026-12-22 — E0 — final check after the review fixes
 
