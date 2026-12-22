@@ -31,6 +31,7 @@ from eva.core.domain.models import (
 )
 from eva.core.domain.states import RequestState
 from eva.core.timeutil import parse_utc_iso, utc_iso
+from eva.infra.files import remove_file
 from eva.infra.security.cipher import DecryptionError, FieldCipher
 from eva.infra.security.keyring import KeyMismatchError, KeyRing
 from eva.infra.storage.migrator import migrate
@@ -144,13 +145,26 @@ class SqliteStore:
         self._cipher = cipher
         self._backup_dir = backup_dir
 
-    def delete_backups(self, older_than: datetime | None = None) -> int:
+    def _backups(self) -> list[Path]:
         if self._backup_dir is None or not self._backup_dir.is_dir():
-            return 0
+            return []
+        # Only Eva's own copies; anything else in the folder is left alone.
+        return [
+            path
+            for path in self._backup_dir.iterdir()
+            if path.name.startswith("eva.db.bak-") and path.is_file()
+        ]
+
+    def backup_count(self) -> int:
+        return len(self._backups())
+
+    def compact(self) -> bool:
+        busy, _log, _done = self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        return int(busy) == 0
+
+    def delete_backups(self, older_than: datetime | None = None) -> int:
         removed = 0
-        for path in self._backup_dir.iterdir():
-            if not path.name.startswith("eva.db.bak-") or not path.is_file():
-                continue  # not one of Eva's backups
+        for path in self._backups():
             if older_than is not None:
                 found = _BACKUP_NAME.fullmatch(path.name)
                 if found is None:
@@ -158,8 +172,8 @@ class SqliteStore:
                 taken = datetime.strptime(found.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=UTC)
                 if taken >= older_than:
                     continue
-            path.unlink(missing_ok=True)
-            removed += 1
+            if remove_file(path):
+                removed += 1
         return removed
 
     @contextmanager
@@ -482,6 +496,29 @@ class SqliteTx:
         # A reminder's source request is protected by a foreign key; the delete fails loudly.
         self._c.execute("DELETE FROM approvals WHERE request_id=?", (request_id,))
         self._c.execute("DELETE FROM action_requests WHERE id=?", (request_id,))
+
+    def delete_personal_records(self) -> None:
+        # Children before parents, so the foreign keys never object.
+        for table in (
+            "reminder_occurrences",
+            "reminders",
+            "approvals",
+            "action_requests",
+            "private_settings",
+        ):
+            self._c.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed table names
+
+    def personal_data_counts(self) -> dict[str, int]:
+        tables = {
+            "reminders": "reminders",
+            "requests": "action_requests",
+            "private_settings": "private_settings",
+            "activity": "activity_log",
+        }
+        return {
+            name: int(self._c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])  # noqa: S608
+            for name, table in tables.items()
+        }
 
     # -- settings and devices ---------------------------------------------------------------
     def get_setting(self, key: str) -> JsonValue:

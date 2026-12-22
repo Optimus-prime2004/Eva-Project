@@ -209,7 +209,7 @@ def test_clean_up_is_refused_while_locked(env: Env, clock: ManualClock) -> None:
     with pytest.raises(LockedError):
         core.delete_reminder_history()
     with pytest.raises(LockedError):
-        core.delete_all_data()
+        core.clear_personal_data()
 
 
 # -- delete local data ----------------------------------------------------------------------------
@@ -225,20 +225,6 @@ def test_delete_reminder_history_keeps_scheduled_reminders(env: Env, clock: Manu
     assert core.verify_history().ok
 
 
-def test_delete_all_data_returns_eva_to_a_fresh_start(env: Env, clock: ManualClock) -> None:
-    core = core_for(env, clock)
-    delivered_and_dismissed(core, clock)
-    approve_text(core, "remind me to call the bank in 2 hours")
-    core.set_display_name("Kavi")
-    core.settings.set("ui.onboarded", True)
-    core.delete_all_data()
-    assert core.reminders() == [] and core.pending() == []
-    assert core.display_name() is None
-    assert core.settings.get("ui.onboarded") is False
-    assert [e.summary for e in core.activity()] == ["All local data deleted"]
-    assert core.verify_history().ok
-
-
 def _backup(env: Env, at: timedelta, name: str = "eva.db.bak-v1-{}") -> Path:
     """A migration backup written `at` before T0 (the migrator stamps names in UTC)."""
     folder = env.data_dir / "backups"
@@ -248,14 +234,14 @@ def _backup(env: Env, at: timedelta, name: str = "eva.db.bak-v1-{}") -> Path:
     return path
 
 
-def test_delete_all_data_removes_migration_backups(env: Env, clock: ManualClock) -> None:
-    # A backup is a full copy of the database from before an upgrade: deleting all local
+def test_clear_personal_data_removes_migration_backups(env: Env, clock: ManualClock) -> None:
+    # A backup is a full copy of the database from before an upgrade: clearing personal
     # data must take it too.
     core = core_for(env, clock)
     old, recent = _backup(env, timedelta(days=30)), _backup(env, timedelta(hours=1))
     other = env.data_dir / "backups" / "notes.txt"  # not Eva's: left alone
     other.write_bytes(b"x")
-    core.delete_all_data()
+    assert core.clear_personal_data().complete
     assert not old.exists() and not recent.exists()
     assert other.exists()
 

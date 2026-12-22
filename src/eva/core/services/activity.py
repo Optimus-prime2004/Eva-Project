@@ -108,15 +108,19 @@ class ActivityService:
 
     def delete_all(self, action: str = "history.delete") -> int:
         """Delete every row, keep the chain verifiable, and record that history was deleted."""
-        now = self._clock.now()
         with self._store.transaction() as tx:
-            rows = tx.activity_rows()
-            removed = 0
-            if rows:
-                last = rows[-1]
-                removed = tx.purge_activity_through(last.seq or 0)
-                tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
-            self._recorder.record(tx, now, "security", action_type=action)
+            return self.clear_in(tx, self._clock.now(), action)
+
+    def clear_in(self, tx: Tx, now: datetime, action: str) -> int:
+        """Inside the caller's transaction: delete every row, anchor the chain so Verify still
+        passes, and record ``action`` as the first entry of the new history."""
+        rows = tx.activity_rows()
+        removed = 0
+        if rows:
+            last = rows[-1]
+            removed = tx.purge_activity_through(last.seq or 0)
+            tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
+        self._recorder.record(tx, now, "security", action_type=action)
         return removed
 
     def count_older_than(self, cutoff: datetime) -> int:
@@ -174,6 +178,7 @@ _SECURITY = {
     "data.retention": "Old reminders and requests removed",
     "data.delete_reminders": "Reminder history deleted",
     "data.delete_all": "All local data deleted",
+    "data.clear_personal": "Personal data cleared",
 }
 
 

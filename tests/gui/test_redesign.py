@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
+from eva.core.application import ClearReport, ClearStep
 from eva.desktop.ui.dialogs import Confirmation, ConfirmDialog
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.orb import OrbState
@@ -342,7 +343,7 @@ def test_deleting_data_clears_reminder_text_from_screen(ui: Ui, qtbot: QtBot) ->
     assert "Water the plants" in _visible_text(popup)
     ui.say(qtbot, "remind me to call the bank at 5 pm")
     assert ui.window.approval_windows()
-    assert ui.controller.delete_all_data()
+    assert ui.controller.clear_personal_data() is not None
     qtbot.wait(20)
     assert not popup.isVisible()
     assert not ui.window.approval_windows()
@@ -444,16 +445,72 @@ def test_clock_hold_is_explained_and_can_be_confirmed(ui: Ui, qtbot: QtBot) -> N
     assert not ui.window.retention_banner.isVisibleTo(ui.window)
 
 
-def test_delete_all_data_asks_first(ui: Ui, qtbot: QtBot) -> None:
+def test_clear_personal_data_asks_first(ui: Ui, qtbot: QtBot) -> None:
     _approve(ui, qtbot, "remind me to stretch in 10 minutes")
+    ui.core.settings.set("ui.theme", "dark")
     page = ui.window.privacy_page
     asked: list[Confirmation] = []
     page.ask = lambda c: asked.append(c) or False
-    qtbot.mouseClick(page.delete_all_button, Qt.MouseButton.LeftButton)
-    assert asked and asked[0].typed_word == "delete" and len(ui.core.reminders()) == 1
+    qtbot.mouseClick(page.clear_button, Qt.MouseButton.LeftButton)
+    assert asked and asked[0].typed_word == "clear" and len(ui.core.reminders()) == 1
     page.ask = lambda _c: True
-    qtbot.mouseClick(page.delete_all_button, Qt.MouseButton.LeftButton)
-    assert ui.core.reminders() == [] and ui.core.settings.get("ui.onboarded") is False
+    qtbot.mouseClick(page.clear_button, Qt.MouseButton.LeftButton)
+    assert ui.core.reminders() == []
+    assert ui.core.settings.get("ui.theme") == "dark"  # Eva's own setup stays
+    assert page.result_label.text() == "Personal data cleared."
+
+
+def test_clear_personal_data_reports_partial_failure_without_success(
+    ui: Ui, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    partial = ClearReport(
+        (ClearStep("records", True), ClearStep("backups", False), ClearStep("verify", False))
+    )
+    monkeypatch.setattr(ui.core, "clear_personal_data", lambda: partial)
+    page = ui.window.privacy_page
+    page.ask = lambda _c: True
+    qtbot.mouseClick(page.clear_button, Qt.MouseButton.LeftButton)
+    text = page.result_label.text()
+    assert "cleared." not in text.lower()
+    assert "not" in text and "copies kept from before upgrades" in text
+    assert "try again" in text.lower()
+
+
+def test_factory_reset_asks_for_the_typed_word_and_explains_what_goes(ui: Ui, qtbot: QtBot) -> None:
+    ui.say(qtbot, "remind me to call the bank at 5 pm")
+    page = ui.window.privacy_page
+    asked: list[Confirmation] = []
+    page.ask = lambda c: asked.append(c) or False
+    requested: list[bool] = []
+    ui.controller.factory_reset_requested.connect(lambda: requested.append(True))
+    qtbot.mouseClick(page.factory_reset_button, Qt.MouseButton.LeftButton)
+    assert asked and asked[0].typed_word == "reset"
+    text = asked[0].text.lower()
+    for part in (
+        "reminders",
+        "activity",
+        "name",
+        "settings",
+        "encryption key",
+        "logs",
+        "backups",
+        "cannot be undone",
+        "close",
+    ):
+        assert part in text, part
+    assert not requested and ui.core.pending()
+    page.ask = lambda _c: True
+    qtbot.mouseClick(page.factory_reset_button, Qt.MouseButton.LeftButton)
+    assert requested == [True]
+    assert ui.core.pending() == []  # nothing waits for approval while Eva closes
+
+
+def test_factory_reset_is_refused_while_locked(ui: Ui, qtbot: QtBot) -> None:
+    requested: list[bool] = []
+    ui.controller.factory_reset_requested.connect(lambda: requested.append(True))
+    ui.controller.lock()
+    assert not ui.controller.request_factory_reset()
+    assert not requested
 
 
 def test_delete_reminder_history_asks_first(ui: Ui, qtbot: QtBot) -> None:

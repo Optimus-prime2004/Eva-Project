@@ -5,6 +5,7 @@ The UI never touches the store, the policy engine or the services directly.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -108,6 +109,45 @@ class AppStartup:
     reconciled: ReconcileReport
     missed: list[Delivered]
     undismissed: list[Delivered]
+
+
+# Each step of Clear personal data is idempotent, so a failed attempt is simply tried again.
+CLEAR_ATTEMPTS = 3
+
+
+@dataclass(frozen=True)
+class ClearStep:
+    """One part of Clear personal data: requests (cancel waiting ones), records (the database,
+    in one transaction), compact (empty the write-ahead log), backups, verify (read back)."""
+
+    name: str
+    ok: bool
+
+
+@dataclass(frozen=True)
+class ClearReport:
+    steps: tuple[ClearStep, ...]
+
+    @property
+    def complete(self) -> bool:
+        """True only when every step worked and the read-back found nothing personal left."""
+        return all(step.ok for step in self.steps)
+
+    @property
+    def failed(self) -> tuple[str, ...]:
+        return tuple(step.name for step in self.steps if not step.ok)
+
+
+def _attempt(step: Callable[[], object]) -> bool:
+    """Run an idempotent step up to CLEAR_ATTEMPTS times; a step fails by raising or by
+    returning False."""
+    for _ in range(CLEAR_ATTEMPTS):
+        try:
+            if step() is not False:
+                return True
+        except Exception:  # noqa: S112 - reported by name in the ClearReport
+            continue
+    return False
 
 
 def _ensure_device(store: Store, clock: Clock, device_name: str) -> str:
@@ -275,21 +315,52 @@ class EvaCore:
             self._recorder.record(tx, now, "security", action_type="data.delete_reminders")
         return len(gone)
 
-    def delete_all_data(self) -> None:
-        """Delete every reminder, request, preference, the display name, the activity
-        history and the copies taken before upgrades, leaving one entry saying so. The
-        encryption key and device id stay."""
+    def clear_personal_data(self) -> ClearReport:
+        """Remove everything personal: reminders, requests, the display name, the activity
+        history (one "Personal data cleared" entry starts the new one) and the copies taken
+        before upgrades; then read back what is left. The database part is one transaction,
+        every step is retried, and the report is complete only if the read-back finds nothing
+        personal. Kept: the encryption key, device id, lock and pause state, clock mark and
+        app preferences."""
         self._controls.require_unlocked()
-        self._commands.reset()
+        self._commands.new_session()
+        steps = (
+            ClearStep("requests", _attempt(self._cancel_for_clear)),
+            ClearStep("records", _attempt(self._clear_records)),
+            ClearStep("compact", _attempt(self._store.compact)),
+            ClearStep("backups", _attempt(self._remove_backups)),
+        )
+        return ClearReport((*steps, ClearStep("verify", self._nothing_personal_left())))
+
+    def _cancel_for_clear(self) -> None:
         self._approvals.cancel_all_pending("data_deleted")
-        self._settings.reset_preferences()
+
+    def _clear_records(self) -> None:
+        now = self._clock.now()
         with self._store.transaction() as tx:
-            for reminder in tx.reminder_lifecycles():
-                tx.delete_reminder(reminder.id)
-            for request in tx.request_lifecycles():
-                tx.delete_request(request.id)
-        self._activity.delete_all("data.delete_all")
+            tx.delete_personal_records()
+            self._activity.clear_in(tx, now, "data.clear_personal")
+
+    def _remove_backups(self) -> bool:
         self._store.delete_backups()
+        return self._store.backup_count() == 0
+
+    def _nothing_personal_left(self) -> bool:
+        try:
+            with self._store.transaction() as tx:
+                counts = tx.personal_data_counts()
+            left = self._store.backup_count()
+        except Exception:
+            return False
+        expected = {"reminders": 0, "requests": 0, "private_settings": 0, "activity": 1}
+        return counts == expected and left == 0
+
+    def begin_factory_reset(self) -> None:
+        """Refuse while locked; otherwise cancel everything waiting, so nothing runs while Eva
+        closes for a factory reset (the files themselves are removed after shutdown)."""
+        self._controls.require_unlocked()
+        self._commands.new_session()
+        self._approvals.cancel_all_pending("data_deleted")
 
     # -- personal settings ----------------------------------------------------------------------
 
@@ -471,6 +542,8 @@ __all__ = [
     "Capability",
     "CapabilityState",
     "ChainResult",
+    "ClearReport",
+    "ClearStep",
     "ControlKind",
     "Delivered",
     "Deny",

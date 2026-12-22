@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 from eva.app import Composition, compose  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.desktop.ui.dialogs import ConfirmDialog  # noqa: E402
-from eva.desktop.ui.pages.privacy import DELETE_ALL  # noqa: E402
+from eva.desktop.ui.pages.privacy import FACTORY_RESET  # noqa: E402
 from eva.desktop.ui.theme import ThemeManager, active_tokens  # noqa: E402
 from eva.infra.paths import data_dir, ensure_layout  # noqa: E402
 from eva.infra.security.dpapi import DpapiKeyProtector  # noqa: E402
@@ -207,7 +207,7 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
     save(window, folder, "13-settings.png")
     save_full_page(window.settings_page, folder, "13-settings-full.png")
 
-    dialog = ConfirmDialog(window, DELETE_ALL)
+    dialog = ConfirmDialog(window, FACTORY_RESET)
     dialog.show()
     check(not dialog.confirm_button.isEnabled(), f"[{mode}] delete-all waits for the word")
     save(dialog, folder, "14-confirm-delete-all.png")

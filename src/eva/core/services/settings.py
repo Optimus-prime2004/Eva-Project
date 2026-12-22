@@ -144,14 +144,6 @@ class SettingsService:
         with self._store.transaction() as tx:
             tx.set_setting(key, value)
 
-    def reset_preferences(self) -> None:
-        """Forget every preference, so Eva starts as on first launch."""
-        self._guard()
-        with self._store.transaction() as tx:
-            for key in _VALIDATORS:
-                tx.delete_setting(key)
-            tx.set_private_setting(DISPLAY_NAME_KEY, None)
-
     def display_name(self) -> str | None:
         self._guard()
         with self._store.transaction() as tx:

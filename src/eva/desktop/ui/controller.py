@@ -15,6 +15,7 @@ from eva.core.application import (
     ApproveOutcome,
     Capability,
     ChainResult,
+    ClearReport,
     Delivered,
     EvaCore,
     LockedError,
@@ -63,6 +64,7 @@ class ChatMessage:
 class DesktopController(QObject):
     conversation_changed = Signal()
     conversation_reset = Signal()  # a new conversation: unsent text goes too
+    factory_reset_requested = Signal()  # the app closes, then removes Eva's files
     approvals_changed = Signal()
     reminders_changed = Signal()
     activity_changed = Signal()
@@ -427,16 +429,30 @@ class DesktopController(QObject):
         self._after_data_change()
         return removed
 
-    def delete_all_data(self) -> bool:
+    def clear_personal_data(self) -> ClearReport | None:
+        """None while locked. Screens are cleared even after a partial failure: whatever went
+        must not stay on display."""
         try:
-            self._core.delete_all_data()
+            report = self._core.clear_personal_data()
         except LockedError:
-            return False
+            return None
         self.messages.clear()
         self.conversation_changed.emit()
+        self.conversation_reset.emit()
         self._after_data_change()
         self.data_deleted.emit()
         self.settings_changed.emit("*")
+        return report
+
+    def request_factory_reset(self) -> bool:
+        """Cancel everything waiting and ask the app to close and remove Eva's files.
+        False while locked."""
+        try:
+            self._core.begin_factory_reset()
+        except LockedError:
+            return False
+        self._after_data_change()
+        self.factory_reset_requested.emit()
         return True
 
     def _after_data_change(self) -> None:

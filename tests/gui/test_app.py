@@ -14,11 +14,12 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from eva.app import compose
+from eva.app import compose, factory_reset_notice
 from eva.core.clock import ManualClock
 from eva.desktop.ui.instance import acquire_instance_lock
 from eva.infra.logging_setup import LOG_FILE, close_logging, configure_logging
 from eva.infra.paths import ensure_layout
+from eva.infra.storage.reset import ResetReport
 from tests.helpers import MARKER, T0, ZONE, FakeProtector
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -211,3 +212,55 @@ def test_fresh_app_table_keeps_full_height_figures(tmp_path: Path) -> None:
     )  # fmt: skip
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["1", "1"]
+
+
+def test_factory_reset_closes_eva_then_removes_its_files(tmp_path: Path) -> None:
+    # The whole flow through run_app, in a temporary data folder: ask for the reset, Eva quits,
+    # closes its database and log, then removes its files and says so.
+    child = (
+        "import json, sys\n"
+        "from PySide6.QtCore import QTimer\n"
+        "import eva.app as appmod\n"
+        "import eva.infra.security.dpapi as dpapi\n"
+        "from tests.helpers import FakeProtector\n"
+        "dpapi.DpapiKeyProtector = FakeProtector\n"
+        "notices = []\n"
+        "appmod._notice = lambda text, **_k: notices.append(text)\n"
+        "appmod._wire_hotkey = lambda *_a: None  # never take the owner's shortcut\n"
+        "real_compose = appmod.compose\n"
+        "def compose(*a, **k):\n"
+        "    c = real_compose(*a, **k)\n"
+        "    c.window.maybe_onboard = lambda: None\n"
+        "    def go():\n"
+        "        c.controller.send('remind me to stretch in 10 minutes')\n"
+        "        c.controller.request_factory_reset()\n"
+        "    QTimer.singleShot(300, go)\n"
+        "    QTimer.singleShot(15000, lambda: appmod.QApplication.exit(7))\n"
+        "    return c\n"
+        "appmod.compose = compose\n"
+        "code = appmod.run_app(['eva'])\n"
+        "print(json.dumps({'code': code, 'notices': notices}))\n"
+    )
+    root = tmp_path / "Eva"
+    root.mkdir()
+    (root / "notes.txt").write_bytes(b"not Eva's")
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "EVA_DATA_DIR": str(root),
+           "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)])}  # fmt: skip
+    result = subprocess.run(
+        [sys.executable, "-c", child], env=env, capture_output=True, timeout=90, check=False,
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr[-2000:]
+    outcome = json.loads(result.stdout.decode().strip().splitlines()[-1])
+    assert outcome["code"] == 0
+    assert len(outcome["notices"]) == 1 and "Eva was reset" in outcome["notices"][0]
+    assert sorted(p.name for p in root.iterdir()) == ["notes.txt"]
+
+
+def test_factory_reset_notice_names_what_stayed(tmp_path: Path) -> None:
+    root = tmp_path / "Eva"
+    done = factory_reset_notice(ResetReport(("eva.db",), (), ()), root)
+    assert "Eva was reset" in done and "start eva again" in done.lower()
+    partial = factory_reset_notice(ResetReport((), ("eva.db", "logs/eva.log"), ("keys",)), root)
+    assert "Eva was reset" not in partial
+    assert "eva.db" in partial and "logs/eva.log" in partial and "keys" in partial
+    assert str(root) in partial

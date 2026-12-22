@@ -8,7 +8,12 @@ from collections.abc import Callable
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
-from eva.core.application import RETENTION_CHOICES, CapabilityState, RetentionPreview
+from eva.core.application import (
+    RETENTION_CHOICES,
+    CapabilityState,
+    ClearReport,
+    RetentionPreview,
+)
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
 from eva.desktop.ui.pages.layout import PageColumn
@@ -75,14 +80,43 @@ DELETE_REMINDERS = Confirmation(
     "stay. This cannot be undone.",
     "Delete reminder history",
 )
-DELETE_ALL = Confirmation(
-    "Delete all local data?",
-    "Eva removes every reminder, request and activity entry and the copies kept from "
-    "before upgrades, and resets your preferences and name. The encryption key stays, so "
-    "Eva keeps working. This cannot be undone.",
-    "Delete everything",
-    typed_word="delete",
+CLEAR_PERSONAL = Confirmation(
+    "Clear personal data?",
+    "Eva removes every reminder and request, your name, the activity history and the copies "
+    "kept from before upgrades. Your settings, such as the theme and shortcut, stay, and so "
+    "does the encryption key, so Eva keeps working. This cannot be undone.",
+    "Clear personal data",
+    typed_word="clear",
 )
+FACTORY_RESET = Confirmation(
+    "Factory reset Eva?",
+    "Eva will close, then remove everything it keeps in its data folder: your reminders, "
+    "requests, name and activity history, all settings, the encryption key, the logs and the "
+    "backups kept from before upgrades. Other files in that folder are left alone. The next "
+    "time you start Eva, it sets up again like a new install. This cannot be undone.",
+    "Reset and close Eva",
+    typed_word="reset",
+)
+# What each step of Clear personal data covers, in words; "verify" is named only when
+# nothing else failed.
+CLEAR_PARTS = {
+    "requests": "requests waiting for approval",
+    "records": "reminders, requests, your name and activity history",
+    "compact": "old copies inside the database file",
+    "backups": "copies kept from before upgrades",
+    "verify": "a final check found personal data still stored",
+}
+
+
+def clear_result_text(report: ClearReport) -> str:
+    if report.complete:
+        return "Personal data cleared."
+    failed = [name for name in report.failed if name != "verify"] or ["verify"]
+    parts = "; ".join(CLEAR_PARTS[name] for name in failed)
+    return (
+        f"Some personal data was not removed: {parts}. Close other programs that may be "
+        "using Eva's data folder, then try again."
+    )
 
 
 def preview_text(preview: RetentionPreview | None) -> str:
@@ -200,11 +234,16 @@ class PrivacyPage(QWidget):
         )
         self.delete_reminders_button.setAccessibleName("Delete reminder history")
         self.delete_reminders_button.clicked.connect(self._delete_reminders)
-        self.delete_all_button = IconButton(
-            "trash", "Delete all local data", text="Delete everything", kind="danger", role="error"
+        self.clear_button = IconButton(
+            "trash", "Clear personal data", text="Clear", kind="danger", role="error"
         )
-        self.delete_all_button.setAccessibleName("Delete all local data")
-        self.delete_all_button.clicked.connect(self._delete_all)
+        self.clear_button.setAccessibleName("Clear personal data")
+        self.clear_button.clicked.connect(self._clear_personal)
+        self.factory_reset_button = IconButton(
+            "trash", "Factory reset Eva", text="Reset Eva", kind="danger", role="error"
+        )
+        self.factory_reset_button.setAccessibleName("Factory reset Eva")
+        self.factory_reset_button.clicked.connect(self._factory_reset)
         deletion.add_row(
             SettingRow(
                 "Reminder history",
@@ -214,10 +253,18 @@ class PrivacyPage(QWidget):
         )
         deletion.add_row(
             SettingRow(
-                "All local data",
-                "Every reminder, request and activity entry, the copies kept from before upgrades, "
-                "plus your preferences and name.",
-                self.delete_all_button,
+                "Personal data",
+                "Reminders, requests, your name, the activity history and the copies kept from "
+                "before upgrades. Your settings stay.",
+                self.clear_button,
+            )
+        )
+        deletion.add_row(
+            SettingRow(
+                "Factory reset",
+                "Everything Eva keeps, including its settings and encryption key. Eva closes "
+                "and starts like a new install next time.",
+                self.factory_reset_button,
             )
         )
         page.add(deletion)
@@ -322,11 +369,16 @@ class PrivacyPage(QWidget):
         removed = self._controller.delete_reminder_history()
         self.result_label.setText(f"Deleted {removed} {'item' if removed == 1 else 'items'}.")
 
-    def _delete_all(self) -> None:
-        if not self.ask(DELETE_ALL):
+    def _clear_personal(self) -> None:
+        if not self.ask(CLEAR_PERSONAL):
             return
-        if self._controller.delete_all_data():
-            self.result_label.setText("All local data was deleted.")
+        report = self._controller.clear_personal_data()
+        if report is not None:
+            self.result_label.setText(clear_result_text(report))
+
+    def _factory_reset(self) -> None:
+        if self.ask(FACTORY_RESET):
+            self._controller.request_factory_reset()
 
 
 def _status_row(

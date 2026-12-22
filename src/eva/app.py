@@ -7,6 +7,7 @@ import platform
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import TracebackType
 
 from PySide6.QtCore import (
@@ -40,6 +41,7 @@ from eva.infra.security.keyring import (
     KeyUnavailableError,
 )
 from eva.infra.storage.migrator import MigrationError
+from eva.infra.storage.reset import ResetReport, factory_reset
 from eva.infra.storage.store import SqliteStore, open_store
 
 HOTKEY_ID = 0xE7A1
@@ -65,6 +67,30 @@ MIGRATION_ERROR_TEXT = (
     "Eva's database was changed or comes from a newer version, so Eva won't open it. "
     "Nothing was changed. A backup is kept in the backups folder."
 )
+
+
+def factory_reset_notice(report: ResetReport, root: Path) -> str:
+    """What Eva says after removing its files: done, or exactly what stayed and where."""
+    if report.complete:
+        return (
+            f"Eva was reset. Its data, settings and encryption key were removed from {root}. "
+            "Start Eva again to set it up as new."
+        )
+    lines = ["Eva closed, but the factory reset did not finish."]
+    if report.failed:
+        lines.append("These files could not be removed: " + ", ".join(report.failed) + ".")
+    if report.kept:
+        lines.append(
+            "Kept on purpose: " + ", ".join(report.kept) + " (the encryption key stays while "
+            "the database is still there, so the database is not left unreadable)."
+        )
+    lines.append(
+        "Close any program that may be using these files, then start Eva and reset it "
+        f"again, or delete them yourself. Folder: {root}"
+    )
+    return " ".join(lines)
+
+
 _QT_LEVELS = {
     QtMsgType.QtDebugMsg: logging.DEBUG,
     QtMsgType.QtInfoMsg: logging.INFO,
@@ -88,6 +114,13 @@ class Composition:
     tray: EvaTray | None = None
     hotkey: object | None = None
     shutdown_hooks: list[Callable[[], None]] = field(default_factory=list)
+    quit: Callable[[], None] = lambda: None
+    reset_requested: bool = False
+
+    def begin_factory_reset(self) -> None:
+        """The files go only after shutdown, once the database and log are closed."""
+        self.reset_requested = True
+        self.quit()
 
     def shutdown(self) -> None:
         self.controller.shutdown()
@@ -129,7 +162,8 @@ def compose(
     motion_off = bool(preference) if preference is not None else bool(reduce_motion)
     controller = DesktopController(core, reduce_motion=motion_off)
     window = MainWindow(controller, fonts, data_folder=str(layout.root))
-    composition = Composition(store, core, controller, window)
+    composition = Composition(store, core, controller, window, quit=app.quit)
+    controller.factory_reset_requested.connect(composition.begin_factory_reset)
 
     if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
         tray = EvaTray(controller, window.bring_to_front, window.overlay.toggle, app.quit)
@@ -226,16 +260,30 @@ def run_app(argv: list[str]) -> int:
         close_logging(handler)
         return 1
     notifier = install_error_notifier()
+    state = RunState()
     try:
-        return _run_locked(app, layout, argv, notifier)
+        code = _run_locked(app, layout, argv, notifier, state)
     finally:
         notifier.uninstall()
         lock.unlock()
         close_logging(handler)
+    if state.factory_reset:
+        # Everything that held a file is closed now: the database, the log and the lock.
+        _notice(factory_reset_notice(factory_reset(layout), layout.root))
+    return code
+
+
+@dataclass
+class RunState:
+    factory_reset: bool = False
 
 
 def _run_locked(
-    app: QApplication, layout: DataLayout, argv: list[str], notifier: ErrorNotifier
+    app: QApplication,
+    layout: DataLayout,
+    argv: list[str],
+    notifier: ErrorNotifier,
+    state: RunState,
 ) -> int:
     from eva.infra.security.dpapi import DpapiKeyProtector
     from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
@@ -286,4 +334,5 @@ def _run_locked(
         return app.exec()
     finally:
         composition.shutdown()
-        log_event("app.stopped")
+        state.factory_reset = composition.reset_requested
+        log_event("app.factory_reset" if state.factory_reset else "app.stopped")

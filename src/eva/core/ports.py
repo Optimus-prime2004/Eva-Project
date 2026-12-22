@@ -77,6 +77,15 @@ class Tx(Protocol):
         """Delete a request and its approval. Refused while a reminder still references it."""
         ...
 
+    def delete_personal_records(self) -> None:
+        """Delete every reminder, occurrence, request, approval and encrypted personal setting."""
+        ...
+
+    def personal_data_counts(self) -> dict[str, int]:
+        """Rows left in each table that holds personal data: reminders, requests,
+        private_settings and activity."""
+        ...
+
     # Settings (non-secret flags), personal settings (encrypted) and devices
     def get_setting(self, key: str) -> JsonValue: ...
     def set_setting(self, key: str, value: JsonValue) -> None: ...
@@ -94,5 +103,14 @@ class Store(Protocol):
     def transaction(self) -> AbstractContextManager[Tx]: ...
     def delete_backups(self, older_than: datetime | None = None) -> int:
         """Remove the copies taken before upgrades (all, or those taken before older_than);
-        returns how many went."""
+        returns how many went. A file that stays locked is left for next time."""
+        ...
+
+    def backup_count(self) -> int:
+        """How many copies taken before upgrades are still on disk."""
+        ...
+
+    def compact(self) -> bool:
+        """Write recent changes into the database and empty the write-ahead log, so deleted
+        rows' old page images leave the disk file; False if it could not finish."""
         ...
