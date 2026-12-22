@@ -2,9 +2,9 @@
 
 ## Current state
 
-**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass, built on branch `Vallidev` (pushed to GitHub, not merged into `main`). Waiting for the owner's decision on merging and the manual checklist, first of all a real Win+Alt+E press.
+**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1 is planned, not started.
 **Automated checks:** see the correction pass run in `TEST_REPORT.md` (978 tests offscreen; the 389 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
-**Next step:** owner review of the correction pass. Merging into `main`, a pull request and E1 (Windows Hello, voice activation) each wait for the owner's approval.
+**Next step:** the owner's authorization of E1a (Windows Hello, recovery code, Windows session lock). Until then: no E1 code, installs, Hello enrolment or microphone.
 
 ## Milestones
 
@@ -14,8 +14,8 @@
 | E0 Tray app, policy, approvals, reminders | Built; owner chose to keep the branch and asked for E0.1 first (2026-12-22) | `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0/` |
 | E0.1 Redesign, security hardening, retention, performance | Built; conditional approval by the owner's outside review (2026-12-22), which led to E0.2 | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
 | E0.2 Conversation reset, reliable deletion, privacy of unsent text, small screens, visual polish | Built; conditionally accepted by the owner's outside review (2026-12-22), which led to the correction pass | `IMPLEMENTATION_PLAN.md` §12, `TEST_REPORT.md`, `screenshots/e0.2/` |
-| Final correction pass: reset ownership, global shortcut, minor issues | **Built and independently reviewed; awaiting the owner's decision on merging** | `IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md` |
-| E1 Windows Hello, voice activation | Not started | — |
+| Final correction pass: reset ownership, global shortcut, minor issues | Accepted by the owner and merged into `main` (2026-12-22) | `IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md` |
+| E1a Identity, E1b Voice | Planned; decisions recorded; not authorized | `superpowers/plans/2026-12-22-e1-proposal.md` |
 | E2 Chat, translation, screen and code | Not started | — |
 | E3 Android app and pairing | Not started | — |
 | E4 Messaging, calls, calendar, OS controls | Not started | — |
@@ -89,3 +89,9 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - Found that the global shortcut had never worked: the old test used a plain number where Qt passes a pointer object. Fixed, and tested with real Windows messages. The E0, E0.1 and E0.2 reports listed it as working, which was wrong.
 - A fresh reviewer undid the earlier fixes one by one to see whether their tests notice. One earlier finding (I5, silent start-up failures) was only partly fixed although reported as fixed; it is complete now. The reviewer's 7 findings on this pass are fixed and re-checked.
 - Nothing was installed for E1.
+
+### 2026-12-22 — E0 merged into `main`
+
+- The owner ran the essential manual checks (Win+Alt+E included), had `63356af` reviewed outside, and approved the merge.
+- The checks on the merged code found one unreliable test: it looked at a layout after a fixed 20 ms, while a real desktop needs up to about 75 ms. Eva's layout was right. `main` was not pushed until the owner approved a test-only fix (`7ae2810`), and every check passed again.
+- Merged `main` back into `Vallidev`, and recorded the owner's decisions on E1-Q1 to E1-Q7 in the E1 proposal. Nothing was installed.

@@ -25,6 +25,20 @@ This report records only tests that were actually run, with the exact command, e
 
 ## Runs
 
+### 2026-12-22 — E0 merge — complete check on `main`
+
+First run, on the merged code at `63356af`: everything passed except **1 of 389 GUI tests on the real desktop**, `test_command_notes_stay_on_one_line_when_there_is_room`. It failed in 5 of 8 repeats. The test read positions 20 ms after a resize; 14 timed runs showed the layout right within 75 ms every time. It had passed in earlier full runs by luck.
+
+The test now waits, for at most 2 seconds, until the same assertions hold. No application code changed. It passed 25 of 25 times on the real desktop, and still fails for two layouts broken on purpose (notes always beside, notes always below).
+
+Second run, on `main` at `7ae2810`, the commit that was pushed:
+
+    ruff check / ruff format --check                  All checks passed! / 126 files already formatted
+    python -m mypy                                    Success: no issues found in 87 source files
+    python -m pytest (7 processes, offscreen)         978 passed (27 + 589 + 37 + 41 + 10 + 82 + 192)
+    EVA_GUI_REAL=1 python -m pytest tests/gui         389 passed in 227.00s, real desktop
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found
+
 ### 2026-12-22 — Correction pass — final check
 
 On `Vallidev` at `3d3b7e3` (all code of this pass; later commits change documents only). The parts of `scripts\check.ps1 -RealGui` were run separately with the same commands and settings.

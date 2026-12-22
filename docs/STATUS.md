@@ -1,6 +1,6 @@
 # EVA — Status
 
-Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main`). Milestone **E0 with the E0.1 and E0.2 refinements and the final correction pass built; waiting for the owner's decision on merging**. E1 has not started; a proposed plan for it awaits the owner's review.
+Snapshot: 2026-12-22. **E0, with the E0.1 and E0.2 refinements and the final correction pass, is accepted by the owner and merged into `main`** (`7ae2810`, on GitHub). New work is done on `Vallidev`. E1 has not started: its plan and the owner's decisions are in `superpowers/plans/2026-12-22-e1-proposal.md`, and implementation is not authorized.
 
 ## Works now (tested)
 
@@ -38,11 +38,11 @@ Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main
 
 Voice, wake word, microphone, camera, screen capture, file access, cloud AI, company context, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing. The Privacy page shows each as "Not available in this build" or Off. The orb has looks for listening, speaking and voice checking, but nothing in this build can reach them.
 
-## Pending before merging into `main`
+## Pending
 
-1. Owner reviews the correction pass (`IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md`).
-2. Owner runs `docs/manual-test-checklist-windows.md`, **first of all item 15, a real Win+Alt+E press**, which no automated test may send (then tray, Tamil shaping by eye, keyboard order, wall-clock reminder, restart with lock on, high contrast, themes, clean-up).
-3. Owner decides whether to merge `Vallidev` (already on GitHub) into `main`. All open questions in `IMPLEMENTATION_PLAN.md` §10 are answered.
+1. Owner authorizes E1a, or asks for changes to its plan.
+2. The rest of `docs/manual-test-checklist-windows.md`. The owner reported the essential checks, a real Win+Alt+E press included, as passed on 2026-12-22; which other items were run was not recorded.
+3. Nothing else is open for E0. All questions in `IMPLEMENTATION_PLAN.md` §10 are answered.
 
 ## Known limitations
 
