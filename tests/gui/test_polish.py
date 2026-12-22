@@ -230,13 +230,16 @@ def test_command_notes_stay_on_one_line_when_there_is_room(ui: Ui, qtbot: QtBot)
     note = "cancels pending requests and blocks new ones"
     for width, one_line in ((1280, True), (480, False)):
         ui.window.resize(width, 820)
-        qtbot.wait(20)
         (shown,) = [w for w in home.transcript.findChildren(QLabel) if w.text() == note]
         (command,) = [r for r in _commands(home.transcript) if r.text() == "pause everything"]
-        if one_line:
-            assert shown.sizeHint().height() < 2 * shown.fontMetrics().lineSpacing()
-        assert (_top(shown, home) < _top(command, home) + command.height()) is one_line
-        assert _cut_labels(home.transcript) == []
+
+        def settled(note: QLabel = shown, row: QWidget = command, beside: bool = one_line) -> None:
+            if beside:
+                assert note.sizeHint().height() < 2 * note.fontMetrics().lineSpacing()
+            assert (_top(note, home) < _top(row, home) + row.height()) is beside
+            assert _cut_labels(home.transcript) == []
+
+        qtbot.waitUntil(settled, timeout=2000)  # a real desktop lays out over several frames
 
 
 def test_approval_window_is_as_tall_as_its_details_need(ui: Ui, qtbot: QtBot) -> None:
