@@ -3,10 +3,20 @@ and a visible focus ring; custom-painted ones repaint when the theme changes."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import ClassVar
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QPoint,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -17,6 +27,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
+    QLayoutItem,
     QMenu,
     QPushButton,
     QStyle,
@@ -32,10 +43,23 @@ from eva.desktop.ui.theme import FIGURES, TARGET
 from eva.desktop.ui.tokens import Tokens
 
 
-def _on_theme_change(slot: object) -> None:
-    manager = theme.ThemeManager.instance()
-    if manager is not None:
-        manager.changed.connect(slot)
+class _ThemeHook(QObject):
+    """Runs ``slot`` when the theme changes, for as long as ``owner`` exists. The theme manager
+    outlives every window; a hook owned by the widget is disconnected when Qt deletes it."""
+
+    def __init__(self, owner: QObject, slot: Callable[[], None]) -> None:
+        super().__init__(owner)
+        self._slot = slot
+        manager = theme.ThemeManager.instance()
+        if manager is not None:
+            manager.changed.connect(self._fire)
+
+    def _fire(self) -> None:
+        self._slot()
+
+
+def _on_theme_change(owner: QObject, slot: Callable[[], None]) -> None:
+    _ThemeHook(owner, slot)
 
 
 def tone_colour(tokens: Tokens, role: str) -> str:
@@ -83,7 +107,7 @@ class IconButton(QPushButton):
         if not text:
             self.setFixedSize(TARGET, TARGET)
         self._retint()
-        _on_theme_change(self._retint)
+        _on_theme_change(self, self._retint)
 
     def set_icon_name(self, name: str, role: str | None = None) -> None:
         self._icon_name = name
@@ -92,7 +116,9 @@ class IconButton(QPushButton):
 
     def _retint(self) -> None:
         tokens = theme.active_tokens()
-        shape = icon(self._icon_name, tone_colour(tokens, self._role))
+        # Disabled, every button's icon takes the theme's faint text colour: a white icon on a
+        # primary button would vanish on the light theme's white disabled background.
+        shape = icon(self._icon_name, tone_colour(tokens, self._role), disabled=tokens.text_faint)
         if self._checked_role:
             from PySide6.QtGui import QIcon
 
@@ -108,10 +134,11 @@ class IconLabel(QLabel):
     def __init__(self, name: str, *, role: str = "text_muted", size: int = 20) -> None:
         super().__init__()
         self._icon_name, self._role, self._px = name, role, size
+        self.setTextFormat(Qt.TextFormat.PlainText)
         self.setFixedSize(size, size)
         self.setAccessibleName("")
         self._retint()
-        _on_theme_change(self._retint)
+        _on_theme_change(self, self._retint)
 
     def set_icon(self, name: str, role: str | None = None) -> None:
         self._icon_name = name
@@ -245,7 +272,7 @@ def shadow(widget: QWidget, *, blur: int = 36, offset: int = 10) -> None:
         effect.setColor(QColor(theme.active_tokens().shadow))
 
     tint()
-    _on_theme_change(tint)
+    _on_theme_change(effect, tint)
     widget.setGraphicsEffect(effect)
 
 
@@ -268,7 +295,7 @@ class Toggle(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedSize(52, TARGET)
-        _on_theme_change(self.update)
+        _on_theme_change(self, self.update)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(52, TARGET)
@@ -436,6 +463,74 @@ class EmptyState(QWidget):
     def add_action(self, widget: QPushButton) -> QPushButton:
         self.action_row.addWidget(widget)
         return widget
+
+
+class FlowLayout(QLayout):
+    """Lays items left to right and wraps them, so suggestion chips fit any width."""
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 8) -> None:
+        super().__init__(parent)
+        self._items: list[QLayoutItem] = []
+        self._gap = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item: QLayoutItem) -> None:  # noqa: N802 - Qt override
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:  # noqa: N802 - Qt override
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:  # noqa: N802 - Qt override
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self) -> Qt.Orientation:  # noqa: N802 - Qt override
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt override
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt override
+        return self._arrange(QRect(0, 0, width, 0), move=False)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802 - Qt override
+        super().setGeometry(rect)
+        self._arrange(rect, move=True)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # noqa: N802 - Qt override
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _arrange(self, rect: QRect, *, move: bool) -> int:
+        lines: list[list[QLayoutItem]] = [[]]
+        used = 0
+        for item in self._items:
+            width = item.sizeHint().width()
+            if lines[-1] and used + self._gap + width > rect.width():
+                lines.append([])
+                used = 0
+            used += (self._gap if lines[-1] else 0) + width
+            lines[-1].append(item)
+        y = rect.y()
+        for line in lines:
+            if not line:
+                continue
+            total = sum(i.sizeHint().width() for i in line) + self._gap * (len(line) - 1)
+            x = rect.x() + max(0, (rect.width() - total) // 2)  # centred rows
+            height = max(i.sizeHint().height() for i in line)
+            for item in line:
+                if move:
+                    item.setGeometry(QRect(QPoint(x, y), item.sizeHint()))
+                x += item.sizeHint().width() + self._gap
+            y += height + self._gap
+        return max(0, y - rect.y() - self._gap)
 
 
 class PlainTextDelegate(QStyledItemDelegate):

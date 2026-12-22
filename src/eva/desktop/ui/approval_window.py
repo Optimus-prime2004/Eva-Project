@@ -1,8 +1,10 @@
-"""Approval window: a separate top-level paper surface (ARCHITECTURE.md §9.6).
+"""Approval window: Eva's trusted surface (ARCHITECTURE.md §9.6, E0.1 §6).
 
-Every line comes from the request's typed preview fields. Deny has the initial focus, and
-Approve once arms only after one second, so a double-click or a key press already in flight
-cannot approve. When the request expires or is canceled the window greys out and says so.
+A separate top-level window that only Eva opens; chat text is plain and can never draw its
+trust band. Every line comes from the request's digest-bound preview. Deny has the initial
+focus, and Approve once arms only after one second, so a double-click or a key press already
+in flight cannot approve. Closing the window, or pressing Esc, cancels the request, and the
+window says so. When the request expires or is canceled the window greys out and says why.
 """
 
 from __future__ import annotations
@@ -10,15 +12,16 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QFont, QShowEvent
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtGui import QCloseEvent, QFont, QKeyEvent, QShowEvent
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from eva.core.application import RequestView
 from eva.core.domain.states import RequestState
-from eva.desktop.ui.widgets import button, clock_text, label, restyle, rule, wrapped
+from eva.desktop.ui.brand import app_icon
+from eva.desktop.ui.widgets import IconLabel, button, clock_text, label, restyle, rule, wrapped
 
 ARM_DELAY_MS = 1000
-
+CLOSE_NOTE = "Closing this window cancels the request."
 CLOSED_TEXT = {
     RequestState.EXPIRED: "This request expired. Nothing was changed.",
     RequestState.CANCELED: "This request was canceled. Nothing was changed.",
@@ -26,6 +29,18 @@ CLOSED_TEXT = {
     RequestState.AUTHORIZED: "Approved once.",
     RequestState.COMPLETED: "Approved once. Done.",
     RequestState.FAILED: "This request could not be completed. Nothing was changed.",
+}
+EXACT_ROWS = frozenset({"Reminder"})  # shown verbatim, in a mono box
+ROW_ICONS = {
+    "Reminder": "bell",
+    "When": "clock",
+    "Target": "chip",
+    "Repeats": "refresh",
+    "Where it shows": "monitor",
+    "Effect": "alert",
+    "Data shared": "shield",
+    "Cost": "info",
+    "Requested from": "keyboard",
 }
 
 
@@ -36,41 +51,73 @@ class ApprovalWindow(QWidget):
         mono_family: str,
         on_approve: Callable[[str, bytes], None],
         on_deny: Callable[[str], None],
+        on_close: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
         self._view = view
         self._on_approve = on_approve
         self._on_deny = on_deny
+        self._on_close = on_close
         self._decided = False
+        self._mono = mono_family
         self.setObjectName("ApprovalWindow")
-        self.setProperty("paper", True)
+        self.setProperty("trusted", True)
         self.setProperty("closed", False)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWindowTitle("Eva approval")
+        self.setWindowIcon(app_icon())
         self.setAccessibleName("Eva approval")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(560)
+
+        # Trust band: says whose window this is. Chat surfaces never use this vocabulary.
+        self.trust_band = QWidget()
+        self.trust_band.setObjectName("TrustBand")
+        self.trust_band.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        band = QHBoxLayout(self.trust_band)
+        band.setContentsMargins(24, 12, 20, 12)
+        band.setSpacing(10)
+        band.addWidget(IconLabel("shield_check", role="trust", size=20))
+        band.addWidget(label("Eva security check", role="trust"))
+        band.addStretch(1)
+        band.addWidget(IconLabel("clock", role="text_muted", size=16))
+        self.countdown_label = label("", role="small")
+        self.countdown_label.setAccessibleName("Time left")
+        band.addWidget(self.countdown_label)
 
         self.title_label = label(view.title, role="title")
         self.title_label.setAccessibleName("Request")
+        lead = wrapped(
+            "Eva will do this only if you approve it here. Nothing typed in the chat can "
+            "approve a request.",
+            role="muted",
+        )
+
         self._grid = QGridLayout()
-        self._grid.setHorizontalSpacing(24)
-        self._grid.setVerticalSpacing(8)
+        self._grid.setHorizontalSpacing(14)
+        self._grid.setVerticalSpacing(10)
+        self._grid.setColumnStretch(2, 1)
         self._row_values: list[tuple[str, str]] = []
         for index, (name, value) in enumerate(view.rows):
             self._add_row(index, name, value)
+        row = len(view.rows)
+        self._grid.addWidget(IconLabel("key", size=18), row, 0, Qt.AlignmentFlag.AlignTop)
+        self._grid.addWidget(label("Verification", role="field"), row, 1, Qt.AlignmentFlag.AlignTop)
+        self.verification_label = wrapped(view.approval_label, tone="warning")
+        self.verification_label.setAccessibleName("Verification")
+        self._grid.addWidget(self.verification_label, row, 2)
         mono = QFont(mono_family)
         mono.setPixelSize(13)
         self.request_label = label(view.display_id, role="mono")
         self.request_label.setFont(mono)
         self.request_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        row = len(view.rows)
-        self._grid.addWidget(label("Request", role="field"), row, 0, Qt.AlignmentFlag.AlignTop)
-        self._grid.addWidget(self.request_label, row, 1)
+        self.request_label.setAccessibleName("Request number")
+        self._grid.addWidget(IconLabel("info", size=18), row + 1, 0, Qt.AlignmentFlag.AlignTop)
+        self._grid.addWidget(label("Request", role="field"), row + 1, 1, Qt.AlignmentFlag.AlignTop)
+        self._grid.addWidget(self.request_label, row + 1, 2)
 
-        self.countdown_label = label("", role="small")
-        self.status_label = label("", status=True)
+        self.status_label = wrapped("", status=True)
         self.status_label.setVisible(False)
-        demo = wrapped(view.approval_label, role="small")
+        self.close_note = label(CLOSE_NOTE, role="small")
 
         self.deny_button = button("Deny", name="Deny this request")
         self.approve_button = button(
@@ -79,25 +126,31 @@ class ApprovalWindow(QWidget):
         self.approve_button.setEnabled(False)
         self.deny_button.setAutoDefault(True)
         self.approve_button.setAutoDefault(True)
+        self.deny_button.setMinimumWidth(110)
+        self.approve_button.setMinimumWidth(140)
         self.deny_button.clicked.connect(self._deny)
         self.approve_button.clicked.connect(self._approve)
-
         buttons = QHBoxLayout()
-        buttons.addStretch(1)
+        buttons.setSpacing(10)
+        buttons.addWidget(self.close_note, 1)
         buttons.addWidget(self.deny_button)
         buttons.addWidget(self.approve_button)
 
+        body = QVBoxLayout()
+        body.setContentsMargins(24, 20, 24, 20)
+        body.setSpacing(12)
+        body.addWidget(self.title_label)
+        body.addWidget(lead)
+        body.addSpacing(4)
+        body.addLayout(self._grid)
+        body.addWidget(self.status_label)
+        body.addWidget(rule())
+        body.addLayout(buttons)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(12)
-        layout.addWidget(self.title_label)
-        layout.addWidget(rule())
-        layout.addLayout(self._grid)
-        layout.addWidget(rule())
-        layout.addWidget(self.countdown_label)
-        layout.addWidget(self.status_label)
-        layout.addWidget(demo)
-        layout.addLayout(buttons)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.trust_band)
+        layout.addLayout(body)
 
         self.setTabOrder(self.deny_button, self.approve_button)
         self._arm_timer = QTimer(self)
@@ -113,11 +166,26 @@ class ApprovalWindow(QWidget):
         return list(self._row_values)
 
     def _add_row(self, index: int, name: str, value: str) -> None:
-        name_label = label(name, role="field")
-        value_label = wrapped(value)
-        value_label.setAccessibleName(name)
-        self._grid.addWidget(name_label, index, 0, Qt.AlignmentFlag.AlignTop)
-        self._grid.addWidget(value_label, index, 1)
+        icon_name = ROW_ICONS.get(name, "info")
+        self._grid.addWidget(IconLabel(icon_name, size=18), index, 0, Qt.AlignmentFlag.AlignTop)
+        self._grid.addWidget(label(name, role="field"), index, 1, Qt.AlignmentFlag.AlignTop)
+        if name in EXACT_ROWS:
+            box = QFrame()
+            box.setProperty("exact", True)
+            inner = QVBoxLayout(box)
+            inner.setContentsMargins(12, 8, 12, 8)
+            value_label = wrapped(value)
+            font = QFont(self._mono)
+            font.setPixelSize(14)
+            value_label.setFont(font)
+            value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            value_label.setAccessibleName(f"{name}, exact text")
+            inner.addWidget(value_label)
+            self._grid.addWidget(box, index, 2)
+        else:
+            value_label = wrapped(value)
+            value_label.setAccessibleName(name)
+            self._grid.addWidget(value_label, index, 2)
         self._row_values.append((name, value))
 
     def present(self) -> None:
@@ -140,6 +208,9 @@ class ApprovalWindow(QWidget):
             return
         self._show_closed(view.state)
 
+    def _is_closed(self) -> bool:
+        return self.property("closed") is True
+
     def _show_closed(self, state: RequestState) -> None:
         self._arm_timer.stop()
         self.approve_button.setEnabled(False)
@@ -149,9 +220,10 @@ class ApprovalWindow(QWidget):
             text = CLOSED_TEXT[RequestState.EXPIRED]
         self.status_label.setText(text)
         self.status_label.setVisible(True)
+        self.close_note.setVisible(False)
         self.deny_button.setText("Close")
         self.deny_button.setAccessibleName("Close this window")
-        if self.property("closed") is not True:
+        if not self._is_closed():
             self.setProperty("closed", True)
             restyle(self)
 
@@ -165,7 +237,7 @@ class ApprovalWindow(QWidget):
         self.hide()
 
     def _deny(self) -> None:
-        if self.property("closed") is True:
+        if self._is_closed():
             self.hide()
             return
         if self._decided:
@@ -175,14 +247,23 @@ class ApprovalWindow(QWidget):
         self._on_deny(self._view.id)
         self.hide()
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()
+            return
+        super().keyPressEvent(event)
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
-        # Closing without deciding leaves the request waiting until it expires.
+        # Closing without deciding cancels: an approval window never lingers half-decided.
         self._arm_timer.stop()
         self.approve_button.setEnabled(False)
+        if not self._decided and not self._is_closed() and self._on_close is not None:
+            self._decided = True
+            self._on_close(self._view.id)
         super().closeEvent(event)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
-        if self.property("closed") is not True and not self._decided:
+        if not self._is_closed() and not self._decided:
             self.approve_button.setEnabled(False)
             self._arm_timer.start(ARM_DELAY_MS)

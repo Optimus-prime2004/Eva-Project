@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 from eva import __version__
 from eva.core.application import EvaCore
 from eva.core.clock import Clock, SystemClock
+from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.instance import acquire_instance_lock
@@ -213,6 +214,7 @@ def run_app(argv: list[str]) -> int:
     app = QApplication(argv)
     app.setApplicationName("Eva")
     app.setApplicationDisplayName("Eva")
+    app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     layout = ensure_layout(data_dir())
     handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
@@ -272,12 +274,14 @@ def _run_locked(
         python_version=platform.python_version(),
         qt_version=qVersion(),
     )
+    notifier.raised.connect(composition.controller.report_error)
     composition.controller.startup()
     composition.controller.start_timer()
     if "--minimized" in argv and composition.tray is not None:
         composition.window.hide()
     else:
         composition.window.show()
+        QTimer.singleShot(0, composition.window.maybe_onboard)
     try:
         return app.exec()
     finally:

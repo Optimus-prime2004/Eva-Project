@@ -15,18 +15,25 @@ from eva.core.application import (
     ApproveOutcome,
     Capability,
     ChainResult,
+    Delivered,
     EvaCore,
     LockedError,
     ReminderView,
     RequestView,
+    RetentionPreview,
+    RetentionResult,
+    RetentionStatus,
+    SettingError,
     Turn,
 )
+from eva.core.domain.models import JsonValue
 from eva.desktop.ui.orb import OrbState
 
 FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
 IDLE_TICK_MS = 30_000  # otherwise; a precise wake-up covers the next reminder
 SUCCESS_SETTLE_MS = 1500  # how long Done shows before Eva returns to Ready
 ERROR_SETTLE_MS = 4000
+IDLE_AFTER_MS = 120_000  # Ready dims to Idle after two quiet minutes
 
 _FAILURE_TEXT = {
     "expired": "That request expired before it was approved. Nothing was changed.",
@@ -63,6 +70,9 @@ class DesktopController(QObject):
     reminder_delivered = Signal(list)
     approval_requested = Signal(str)
     error_reported = Signal()
+    settings_changed = Signal(str)  # the key that changed
+    data_deleted = Signal()
+    retention_changed = Signal()
     ticked = Signal()
 
     def __init__(self, core: EvaCore, *, reduce_motion: bool) -> None:
@@ -75,12 +85,18 @@ class DesktopController(QObject):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.tick)
         self._running = False
+        self._held = False
         for signal in (self.approvals_changed, self.reminders_changed, self.controls_changed):
             signal.connect(self._reschedule)
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
         self._settle.setInterval(SUCCESS_SETTLE_MS)
         self._settle.timeout.connect(self._refresh_presence)
+        self.idle_timer = QTimer(self)
+        self.idle_timer.setSingleShot(True)
+        self.idle_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
+        self.idle_timer.setInterval(IDLE_AFTER_MS)
+        self.idle_timer.timeout.connect(self._go_idle)
 
     # -- lifecycle ------------------------------------------------------------------------
 
@@ -138,6 +154,10 @@ class DesktopController(QObject):
             self.reminders_changed.emit()
             self.activity_changed.emit()
             self.reminder_delivered.emit(list(report.delivered))
+        held = self._core.retention_status().held
+        if held != self._held:
+            self._held = held
+            self.retention_changed.emit()
         self.ticked.emit()
         self._reschedule()
 
@@ -160,9 +180,24 @@ class DesktopController(QObject):
         return self._core
 
     def _set_presence(self, state: OrbState) -> None:
+        if state is OrbState.READY:
+            self.idle_timer.start()
+        else:
+            self.idle_timer.stop()
         if state is not self._presence:
             self._presence = state
             self.presence_changed.emit(state)
+
+    def _go_idle(self) -> None:
+        if self._presence is OrbState.READY:
+            self._set_presence(OrbState.IDLE)
+
+    def touch(self) -> None:
+        """The owner is back (typing, clicking): an idle orb returns to Ready."""
+        if self._presence is OrbState.IDLE:
+            self._set_presence(OrbState.READY)
+        elif self._presence is OrbState.READY:
+            self.idle_timer.start()
 
     def report_error(self) -> None:
         """An unexpected error was logged: show the error state for a moment."""
@@ -202,6 +237,13 @@ class DesktopController(QObject):
         self._refresh_presence()
         return turn
 
+    def new_conversation(self) -> None:
+        """Start again. The conversation was never saved, so this only clears the screen;
+        requests already waiting for approval stay in their windows."""
+        self.messages.clear()
+        self.conversation_changed.emit()
+        self.touch()
+
     def _say(self, text: str) -> None:
         self.messages.append(ChatMessage("eva", text))
         self.conversation_changed.emit()
@@ -238,6 +280,18 @@ class DesktopController(QObject):
         self.activity_changed.emit()
         return outcome
 
+    def cancel_request(self, request_id: str) -> bool:
+        """The approval window was closed without a decision: cancel the request."""
+        if not self._core.cancel_request(request_id, "closed"):
+            return False
+        self._say(
+            "You closed the approval window, so the request was canceled. Nothing was changed."
+        )
+        self.approvals_changed.emit()
+        self.activity_changed.emit()
+        self._refresh_presence()
+        return True
+
     def deny(self, request_id: str) -> bool:
         result = self._core.deny(request_id)
         if result.ok:
@@ -267,7 +321,13 @@ class DesktopController(QObject):
         self._refresh_presence()
 
     def dismiss(self, occurrence_id: str) -> None:
-        self._core.dismiss(occurrence_id)
+        try:
+            self._core.dismiss(occurrence_id)
+        except LockedError:
+            return
+
+    def undismissed_cards(self) -> list[Delivered]:
+        return self._core.undismissed_cards()
 
     # -- activity, privacy, settings -------------------------------------------------------
 
@@ -287,6 +347,80 @@ class DesktopController(QObject):
 
     def capabilities(self) -> tuple[Capability, ...]:
         return self._core.capabilities()
+
+    def setting(self, key: str) -> JsonValue:
+        return self._core.settings.get(key)
+
+    def set_setting(self, key: str, value: JsonValue) -> bool:
+        """Save a preference. False while locked or for a value Eva does not accept."""
+        try:
+            self._core.settings.set(key, value)
+        except LockedError, SettingError:
+            return False
+        self.settings_changed.emit(key)
+        if key.startswith("retention."):
+            self.retention_changed.emit()
+        return True
+
+    def display_name(self) -> str | None:
+        try:
+            return self._core.display_name()
+        except LockedError:
+            return None
+
+    def set_display_name(self, name: str | None) -> bool:
+        try:
+            self._core.set_display_name(name)
+        except LockedError, SettingError:
+            return False
+        self.settings_changed.emit("profile.display_name")
+        return True
+
+    # -- retention and deletion ------------------------------------------------------------
+
+    def retention_status(self) -> RetentionStatus:
+        return self._core.retention_status()
+
+    def retention_preview(self) -> RetentionPreview | None:
+        try:
+            return self._core.retention_preview()
+        except LockedError:
+            return None
+
+    def run_retention(self, *, confirm_clock: bool = False) -> RetentionResult | None:
+        try:
+            result = self._core.run_retention(confirm_clock=confirm_clock)
+        except LockedError:
+            return None
+        self._after_data_change()
+        return result
+
+    def delete_reminder_history(self) -> int:
+        try:
+            removed = self._core.delete_reminder_history()
+        except LockedError:
+            return 0
+        self._after_data_change()
+        return removed
+
+    def delete_all_data(self) -> bool:
+        try:
+            self._core.delete_all_data()
+        except LockedError:
+            return False
+        self.messages.clear()
+        self.conversation_changed.emit()
+        self._after_data_change()
+        self.data_deleted.emit()
+        self.settings_changed.emit("*")
+        return True
+
+    def _after_data_change(self) -> None:
+        self.reminders_changed.emit()
+        self.approvals_changed.emit()
+        self.activity_changed.emit()
+        self.retention_changed.emit()
+        self._refresh_presence()
 
     # -- controls -------------------------------------------------------------------------
 

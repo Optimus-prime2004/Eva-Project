@@ -56,6 +56,7 @@ def test_valid_reminder_is_offered_with_exact_preview() -> None:
     assert result.preview.rows == (
         ("Reminder", "Call the bank"),
         ("When", "Today, 21 Dec 2026, 5:00 PM (Asia/Kolkata)"),
+        ("Target", "Eva's reminder list on this PC"),
         ("Repeats", "No"),
         ("Where it shows", "In Eva on this PC, while Eva is running"),
         ("Data shared", "Nothing leaves this PC"),
@@ -273,6 +274,7 @@ def test_reminder_cancel_offered_with_preview() -> None:
     assert isinstance(result, Offer)
     assert result.preview.title == "Cancel a reminder?"
     assert dict(result.preview.rows)["Reminder"] == "Call the bank"
+    assert dict(result.preview.rows)["Target"] == "This reminder in Eva on this PC"
 
 
 def test_reminder_cancel_bad_id_denied() -> None:

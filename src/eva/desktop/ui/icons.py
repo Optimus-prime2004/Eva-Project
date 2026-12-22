@@ -400,12 +400,15 @@ def paint_icon(painter: QPainter, rect: QRectF, name: str, colour: QColor) -> No
 
 
 class _Engine(QIconEngine):
-    def __init__(self, name: str, colour: QColor) -> None:
+    def __init__(self, name: str, colour: QColor, disabled: QColor | None = None) -> None:
         super().__init__()
         self._name = name
         self._colour = QColor(colour)
+        self._disabled = None if disabled is None else QColor(disabled)
 
     def _colour_for(self, mode: QIcon.Mode) -> QColor:
+        if mode is QIcon.Mode.Disabled and self._disabled is not None:
+            return QColor(self._disabled)
         colour = QColor(self._colour)
         if mode is QIcon.Mode.Disabled:
             colour.setAlphaF(colour.alphaF() * 0.38)
@@ -434,15 +437,18 @@ class _Engine(QIconEngine):
         return pixmap
 
     def clone(self) -> QIconEngine:
-        return _Engine(self._name, self._colour)
+        return _Engine(self._name, self._colour, self._disabled)
 
     def key(self) -> str:
         return "eva-icon"
 
 
-def icon(name: str, colour: str | QColor, size: int = 20) -> QIcon:
-    """A vector icon. ``size`` is a hint for callers that ask the icon for its sizes."""
+def icon(
+    name: str, colour: str | QColor, size: int = 20, *, disabled: str | QColor | None = None
+) -> QIcon:
+    """A vector icon. ``size`` is a hint for callers that ask the icon for its sizes. Disabled,
+    it is drawn in ``disabled`` if given, else in ``colour`` at reduced opacity."""
     if name not in _ICONS:
         raise KeyError(name)
     del size  # vector: every size is available
-    return QIcon(_Engine(name, QColor(colour)))
+    return QIcon(_Engine(name, QColor(colour), None if disabled is None else QColor(disabled)))

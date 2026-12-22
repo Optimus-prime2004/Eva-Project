@@ -1,77 +1,89 @@
-"""Main window (ARCHITECTURE.md §9.4): header, rail, page, and the always-visible right panel."""
+"""Main window (E0.1 §4): sidebar, top bar, notices, the current page, and the lock screen."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QResizeEvent
 from PySide6.QtWidgets import (
-    QButtonGroup,
-    QGridLayout,
     QHBoxLayout,
     QMainWindow,
-    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from eva.core.application import RequestView
+from eva.core.application import DEFAULT_HOTKEY
 from eva.desktop.ui.approval_window import ApprovalWindow
+from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import FontFamilies
+from eva.desktop.ui.onboarding import OnboardingDialog
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.overlay import Overlay
 from eva.desktop.ui.pages.activity import ActivityPage
-from eva.desktop.ui.pages.approvals import ApprovalsPage
 from eva.desktop.ui.pages.home import ConversationPage
 from eva.desktop.ui.pages.privacy import PrivacyPage
 from eva.desktop.ui.pages.reminders import RemindersPage
 from eva.desktop.ui.pages.settings import SettingsPage
 from eva.desktop.ui.reminder_popup import ReminderPopup
-from eva.desktop.ui.widgets import button, clear_layout, clock_text, label, wrapped
+from eva.desktop.ui.sidebar import NAV, Sidebar
+from eva.desktop.ui.theme import ThemeManager
+from eva.desktop.ui.topbar import TopBar
+from eva.desktop.ui.widgets import Banner, button, label, wrapped
 
-RIGHT_PANEL_MIN_WIDTH = 960
-# The strip names every input Eva could use and its real state in this build.
-USE_STRIP = (
-    ("Microphone", "Off"),
-    ("Camera", "Off"),
-    ("Screen", "Off"),
-    ("Files", "Off"),
-    ("Cloud AI", "Off"),
-    ("Remote access", "Off"),
-    ("Chat history", "This session only"),
+AUTO_COLLAPSE_WIDTH = 900  # below this the sidebar shows icons only
+CHIPS_COMPACT_WIDTH = 1100
+CONTROLS_COMPACT_WIDTH = 760
+TITLES = tuple(name for _icon, name in NAV)
+LOCK_TEXT = (
+    "Your conversation, reminders and activity are hidden, and Eva refuses private actions "
+    "until you unlock."
+)
+LOCK_DEMO = (
+    "Local demo: anyone at this PC can unlock. Windows Hello unlock arrives in milestone E1."
 )
 
 
 class MainWindow(QMainWindow):
     def __init__(
-        self, controller: DesktopController, fonts: FontFamilies, *, data_folder: str = ""
+        self,
+        controller: DesktopController,
+        fonts: FontFamilies,
+        *,
+        data_folder: str = "",
     ) -> None:
         super().__init__()
         self._controller = controller
         self._fonts = fonts
         self._approvals: dict[str, ApprovalWindow] = {}
         self._hide_on_close = False
+        self._onboarding: OnboardingDialog | None = None
         self.setWindowTitle("Eva")
-        self.setMinimumSize(640, 560)
+        self.setWindowIcon(app_icon())
+        self.setMinimumSize(540, 460)
+        shortcut = controller.setting("ui.hotkey")
+        shortcut = shortcut if isinstance(shortcut, str) else DEFAULT_HOTKEY
 
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
+        outer = QHBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(self._build_header())
-        self._pause_bar = QWidget()
-        self._pause_bar.setObjectName("PauseBar")
-        self._pause_bar.setFixedHeight(3)
-        outer.addWidget(self._pause_bar)
+        self.sidebar = Sidebar(shortcut)
+        outer.addWidget(self.sidebar)
 
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
+        column = QWidget()
+        column.setObjectName("Canvas")
+        column.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        main = QVBoxLayout(column)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(0)
+        self.topbar = TopBar(reduce_motion=controller.reduce_motion)
+        main.addWidget(self.topbar)
+        main.addWidget(self._build_notices())
+
         self.home = ConversationPage(controller)
-        self.approvals_page = ApprovalsPage(controller, self.review)
         self.reminders_page = RemindersPage(controller)
         self.activity_page = ActivityPage(controller)
         self.privacy_page = PrivacyPage(controller)
@@ -79,144 +91,135 @@ class MainWindow(QMainWindow):
         self._lock_page = self._build_lock_page()
         self._stack = QStackedWidget()
         self._pages: list[QWidget] = [
-            self.home, self.approvals_page, self.reminders_page, self.activity_page,
-            self.privacy_page, self.settings_page,
+            self.home, self.reminders_page, self.activity_page, self.privacy_page,
+            self.settings_page,
         ]  # fmt: skip
         for page in (*self._pages, self._lock_page):
             self._stack.addWidget(page)
-        self._rail = self._build_rail()
-        self.right_panel = self._build_right_panel()
-        body.addWidget(self._rail)
-        body.addWidget(self._stack, 1)
-        body.addWidget(self.right_panel)
-        outer.addLayout(body, 1)
+        main.addWidget(self._stack, 1)
+        outer.addWidget(column, 1)
 
+        # Separate top-level windows (an owned window would hide whenever this one is
+        # minimized), so they are deleted with this window explicitly.
         self.overlay = Overlay(controller, self.bring_to_front)
-        self.reminder_popup = ReminderPopup(controller)
+        self.reminder_popup = ReminderPopup(controller, self.bring_to_front)
+        self.destroyed.connect(self.overlay.deleteLater)
+        self.destroyed.connect(self.reminder_popup.deleteLater)
 
-        controller.presence_changed.connect(self._presence)
-        controller.controls_changed.connect(self._sync_controls)
-        controller.approvals_changed.connect(self._refresh_approvals)
-        controller.reminders_changed.connect(self._refresh_coming_up)
-        controller.ticked.connect(self._refresh_approval_windows)
-        controller.approval_requested.connect(self.review)
-        self.settings_page.motion_changed.connect(self._motion_changed)
+        # Names the E0 tests and the tray use.
+        self.presence_label = self.topbar.status_label
+        self.presence_mark = self.topbar.orb
+        self.pause_button = self.topbar.pause_button
+        self.lock_button = self.topbar.lock_button
+
+        self._wire()
+        collapsed = controller.setting("ui.sidebar_collapsed")
+        self._user_collapsed = collapsed is True
+        theme = controller.setting("ui.theme")
+        self.topbar.set_theme_mode(theme if isinstance(theme, str) else "system")
+        self.topbar.set_state(controller.presence)
         self._sync_controls()
-        self._refresh_approvals()
-        self._refresh_coming_up()
+        self._refresh_retention()
+        self.home.input.setFocus()  # takes effect when the window is shown
 
     # -- construction ---------------------------------------------------------------------
 
-    def _build_header(self) -> QWidget:
-        header = QWidget()
-        header.setObjectName("Header")
-        header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        layout = QHBoxLayout(header)
-        layout.setContentsMargins(20, 10, 16, 10)
-        layout.setSpacing(12)
-        self.presence_mark = Orb(30, reduce_motion=self._controller.reduce_motion)
-        wordmark = label("Eva")
-        wordmark.setObjectName("Wordmark")
-        self.presence_label = label(self._controller.presence.label)
-        self.presence_label.setObjectName("PresenceLabel")
-        self.presence_label.setAccessibleName("Eva status")
-        self.lock_button = button("Lock", name="Lock Eva", kind="ghost")
-        self.pause_button = button("Pause everything", kind="danger")
-        self.lock_button.clicked.connect(self._controller.lock)
-        self.pause_button.clicked.connect(self._controller.toggle_pause)
-        layout.addWidget(self.presence_mark)
-        layout.addWidget(wordmark)
-        layout.addWidget(self.presence_label)
-        layout.addStretch(1)
-        layout.addWidget(self.lock_button)
-        layout.addWidget(self.pause_button)
-        return header
+    def _wire(self) -> None:
+        c = self._controller
+        sidebar, topbar, settings = self.sidebar, self.topbar, self.settings_page
+        sidebar.navigate.connect(lambda i: self.show_page(self._pages[i]))
+        sidebar.new_conversation.connect(self._new_conversation)
+        sidebar.quick_ask.connect(self.overlay.toggle)
+        sidebar.collapse_toggled.connect(self._collapse_toggled)
+        topbar.theme_requested.connect(self._theme_requested)
+        topbar.pause_button.clicked.connect(c.toggle_pause)
+        topbar.lock_button.clicked.connect(c.lock)
+        self.unlock_button.clicked.connect(c.unlock)
+        self.home.review_requested.connect(self.review)
+        self.reminders_page.write_requested.connect(self._write)
+        settings.theme_changed.connect(self._apply_theme)
+        settings.text_scale_changed.connect(self._apply_text_scale)
+        settings.motion_changed.connect(self._motion_changed)
+        settings.on_top_changed.connect(self.overlay.set_on_top)
+        settings.reset_position.connect(self.overlay.reset_position)
+        settings.hotkey_changed.connect(sidebar.set_shortcut)
+        settings.onboarding_requested.connect(self.show_onboarding)
+        c.presence_changed.connect(topbar.set_state)
+        c.controls_changed.connect(self._sync_controls)
+        c.approvals_changed.connect(self._refresh_approval_windows)
+        c.ticked.connect(self._refresh_approval_windows)
+        c.approval_requested.connect(self.review)
+        c.error_reported.connect(self.show_error_notice)
+        c.retention_changed.connect(self._refresh_retention)
+        c.settings_changed.connect(self._setting_changed)
+        c.data_deleted.connect(self._data_deleted)
 
-    def _build_rail(self) -> QWidget:
-        rail = QWidget()
-        rail.setObjectName("Rail")
-        rail.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        rail.setFixedWidth(184)
-        layout = QVBoxLayout(rail)
-        layout.setContentsMargins(0, 16, 0, 16)
-        layout.setSpacing(2)
-        self._rail_group = QButtonGroup(self)
-        self._rail_group.setExclusive(True)
-        self._rail_buttons: list[QPushButton] = []
-        for index, name in enumerate(
-            ("Home", "Approvals", "Reminders", "Activity", "Privacy", "Settings")
-        ):
-            item = button(name, name=name)
-            item.setProperty("rail", True)
-            item.setCheckable(True)
-            item.clicked.connect(lambda _=False, i=index: self._stack.setCurrentIndex(i))
-            self._rail_group.addButton(item, index)
-            self._rail_buttons.append(item)
-            layout.addWidget(item)
-        self._rail_buttons[0].setChecked(True)
-        layout.addStretch(1)
-        return rail
-
-    def _build_right_panel(self) -> QWidget:
-        panel = QWidget()
-        panel.setObjectName("RightPanel")
-        panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        panel.setFixedWidth(300)
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(10)
-        layout.addWidget(label("Waiting for you", role="section"))
-        self._waiting = QVBoxLayout()
-        self._waiting.setSpacing(6)
-        layout.addLayout(self._waiting)
-        layout.addSpacing(12)
-        layout.addWidget(label("Coming up", role="section"))
-        self._coming = QVBoxLayout()
-        self._coming.setSpacing(6)
-        layout.addLayout(self._coming)
-        layout.addSpacing(12)
-        layout.addWidget(label("What Eva can use", role="section"))
-        grid = QGridLayout()
-        grid.setVerticalSpacing(6)
-        for row, (name, state) in enumerate(USE_STRIP):
-            grid.addWidget(label(name, role="small"), row, 0)
-            value = label(state, state="off")
-            value.setAlignment(Qt.AlignmentFlag.AlignRight)
-            grid.addWidget(value, row, 1)
-        layout.addLayout(grid)
-        layout.addStretch(1)
-        return panel
+    def _build_notices(self) -> QWidget:
+        holder = QWidget()
+        box = QVBoxLayout(holder)
+        box.setContentsMargins(24, 0, 24, 0)
+        box.setSpacing(8)
+        self.paused_banner = Banner(
+            "warning",
+            "New requests are blocked and reminder text is hidden until you resume.",
+            title="Eva is paused",
+        )
+        resume = self.paused_banner.add_action(button("Resume", name="Resume Eva", kind="primary"))
+        resume.clicked.connect(self._controller.toggle_pause)
+        self.retention_banner = Banner(
+            "warning",
+            "Your PC's clock moved ahead since Eva last cleaned up. Check it, then confirm in "
+            "Privacy and security.",
+            title="Automatic clean-up is on hold",
+        )
+        review = self.retention_banner.add_action(button("Review", name="Review clean-up"))
+        review.clicked.connect(lambda: self.show_page(self.privacy_page))
+        self.error_banner = Banner(
+            "error",
+            "Eva wrote it to its log without any of your text. If it keeps happening, restart Eva.",
+            title="Something went wrong inside Eva",
+        )
+        dismiss = self.error_banner.add_action(button("Dismiss", name="Dismiss the error notice"))
+        dismiss.clicked.connect(self._dismiss_error)
+        for banner in (self.paused_banner, self.retention_banner, self.error_banner):
+            banner.hide()
+            box.addWidget(banner)
+        holder.setContentsMargins(0, 0, 0, 0)
+        self._notices = holder
+        return holder
 
     def _build_lock_page(self) -> QWidget:
         page = QWidget()
-        page.setProperty("paper", True)
-        page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        page.setObjectName("LockPage")
         # A fixed-width column between stretches: a word-wrapped label given an alignment gets
         # its one-line size hint and is clipped, so the column carries the width instead.
         column = QWidget()
-        column.setFixedWidth(460)
+        column.setFixedWidth(440)
         inner = QVBoxLayout(column)
         inner.setContentsMargins(0, 0, 0, 0)
-        inner.setSpacing(14)
+        inner.setSpacing(12)
+        self.lock_orb = Orb(104, reduce_motion=True)
+        self.lock_orb.set_state(OrbState.LOCKED)
+        inner.addWidget(self.lock_orb, 0, Qt.AlignmentFlag.AlignHCenter)
         headline = label("Eva is locked", role="title")
         headline.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        note = wrapped(
-            "Conversation and private panels are hidden. In this build anyone at this PC can "
-            "unlock; Windows Hello unlock comes in milestone E1.",
-            role="small",
-        )
-        note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        self.unlock_button = button("Unlock", name="Unlock Eva", kind="primary")
-        self.unlock_button.clicked.connect(self._controller.unlock)
         inner.addWidget(headline)
+        note = wrapped(LOCK_TEXT, role="muted")
+        note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         inner.addWidget(note)
+        demo = wrapped(LOCK_DEMO, tone="warning")
+        demo.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        inner.addWidget(demo)
+        inner.addSpacing(6)
+        self.unlock_button = button("Unlock (local demo)", name="Unlock Eva", kind="primary")
+        self.unlock_button.setMinimumWidth(200)
         inner.addWidget(self.unlock_button, 0, Qt.AlignmentFlag.AlignHCenter)
         row = QHBoxLayout()
         row.addStretch(1)
         row.addWidget(column)
         row.addStretch(1)
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(48, 48, 48, 48)
+        layout.setContentsMargins(24, 24, 24, 24)
         layout.addStretch(1)
         layout.addLayout(row)
         layout.addStretch(2)
@@ -228,9 +231,13 @@ class MainWindow(QMainWindow):
         return list(self._pages)
 
     def show_page(self, page: QWidget) -> None:
+        if self._controller.locked:
+            return
         index = self._pages.index(page)
         self._stack.setCurrentIndex(index)
-        self._rail_buttons[index].setChecked(True)
+        self.sidebar.set_current(index)
+        self.topbar.title_label.setText(TITLES[index])
+        self._controller.touch()
 
     def approval_windows(self) -> list[ApprovalWindow]:
         return [w for w in self._approvals.values() if w.isVisible()]
@@ -243,7 +250,7 @@ class MainWindow(QMainWindow):
             return
         window = self._approvals.get(request_id)
         if window is None:
-            window = ApprovalWindow(view, self._fonts.mono, self._approve, self._deny)
+            window = ApprovalWindow(view, self._fonts.mono, self._approve, self._deny, self._closed)
             self._approvals[request_id] = window
         window.refresh(view)
         window.present()
@@ -254,7 +261,7 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def is_content_hidden(self) -> bool:
-        return self._stack.currentWidget() is self._lock_page and not self.right_panel.isVisible()
+        return self._stack.currentWidget() is self._lock_page and not self.sidebar.isVisible()
 
     def set_hide_on_close(self, hide: bool) -> None:
         self._hide_on_close = hide
@@ -262,10 +269,43 @@ class MainWindow(QMainWindow):
     def close_all_popups(self) -> None:
         self.overlay.hide()
         self.reminder_popup.hide()
+        if self._onboarding is not None:
+            self._onboarding.done(0)
+            self._onboarding = None
         for window in self._approvals.values():
             window.hide()
             window.deleteLater()
         self._approvals.clear()
+
+    def show_error_notice(self) -> None:
+        self.error_banner.show()
+        self._space_notices()
+
+    def _dismiss_error(self) -> None:
+        self.error_banner.hide()
+        self._space_notices()
+
+    def maybe_onboard(self) -> OnboardingDialog | None:
+        """The welcome tour, the first time Eva runs (and after all data is deleted)."""
+        if self._controller.locked or self._controller.setting("ui.onboarded") is True:
+            return None
+        return self.show_onboarding()
+
+    def show_onboarding(self) -> OnboardingDialog | None:
+        if self._controller.locked:
+            return None
+        if self._onboarding is not None and self._onboarding.isVisible():
+            return self._onboarding
+        shortcut = self._controller.setting("ui.hotkey")
+        dialog = OnboardingDialog(
+            self._controller, shortcut if isinstance(shortcut, str) else DEFAULT_HOTKEY, self
+        )
+        dialog.theme_chosen.connect(self._apply_theme)
+        dialog.finished_tour.connect(self._after_onboarding)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.show()
+        self._onboarding = dialog
+        return dialog
 
     # -- reactions --------------------------------------------------------------------------
 
@@ -275,70 +315,102 @@ class MainWindow(QMainWindow):
     def _deny(self, request_id: str) -> None:
         self._controller.deny(request_id)
 
-    def _presence(self, state: OrbState) -> None:
-        self.presence_mark.set_state(state)
-        self.presence_label.setText(state.label)
+    def _closed(self, request_id: str) -> None:
+        self._controller.cancel_request(request_id)
+
+    def _data_deleted(self) -> None:
+        QTimer.singleShot(0, self, self.maybe_onboard)  # once the delete has settled
+
+    def _new_conversation(self) -> None:
+        self._controller.new_conversation()
+        self.show_page(self.home)
+        self.home.input.setFocus()
+
+    def _write(self, text: str) -> None:
+        self.show_page(self.home)
+        self.home.suggest(text)
+
+    def _after_onboarding(self) -> None:
+        self._motion_changed()
+        self.home.refresh_greeting()
+        self.settings_page.load()
+
+    def _theme_requested(self, mode: str) -> None:
+        if self._controller.set_setting("ui.theme", mode):
+            self._apply_theme(mode)
+
+    def _apply_theme(self, mode: str) -> None:
+        manager = ThemeManager.instance()
+        if manager is not None:
+            manager.apply(mode)
+        self.topbar.set_theme_mode(mode)
+        self.settings_page.theme_control.set_value(mode)
+
+    def _apply_text_scale(self, scale: int) -> None:
+        manager = ThemeManager.instance()
+        if manager is not None:
+            manager.apply(text_scale=scale)
 
     def _motion_changed(self) -> None:
-        value = self._controller.core.settings.get("ui.reduce_motion")
+        value = self._controller.setting("ui.reduce_motion")
         reduce = self._controller.reduce_motion if value is None else bool(value)
         self._controller.reduce_motion = reduce
-        self.presence_mark.set_reduce_motion(reduce)
-        self.overlay.mark.set_reduce_motion(reduce)
+        for orb in (self.topbar.orb, self.home.hero_orb, self.overlay.mark):
+            orb.set_reduce_motion(reduce)
+
+    def _collapse_toggled(self, collapsed: bool) -> None:
+        self._user_collapsed = collapsed
+        self._controller.set_setting("ui.sidebar_collapsed", collapsed)
+
+    def _setting_changed(self, key: str) -> None:
+        if key != "*":
+            return
+        # Everything was reset (delete all data): follow the defaults again.
+        theme = self._controller.setting("ui.theme")
+        scale = self._controller.setting("ui.text_scale")
+        mode = theme if isinstance(theme, str) else "system"
+        manager = ThemeManager.instance()
+        if manager is not None:
+            manager.apply(mode, text_scale=scale if isinstance(scale, int) else 100)
+        self.topbar.set_theme_mode(mode)
+        self._user_collapsed = self._controller.setting("ui.sidebar_collapsed") is True
+        self._apply_responsive(self.width())
+        self.overlay.set_on_top(self._controller.setting("ui.quick_ask_on_top") is not False)
+        self._motion_changed()
+        hotkey = self._controller.setting("ui.hotkey")
+        if isinstance(hotkey, str):
+            self.settings_page.hotkey_changed.emit(hotkey)
 
     def _sync_controls(self) -> None:
         paused, locked = self._controller.paused, self._controller.locked
-        self.pause_button.setText("Resume" if paused else "Pause everything")
-        self.pause_button.setAccessibleName("Resume Eva" if paused else "Pause everything")
-        self._pause_bar.setVisible(paused)
-        self.lock_button.setVisible(not locked)
-        self._rail.setVisible(not locked)
+        self.topbar.set_paused(paused)
+        self.topbar.set_locked(locked)
+        self.paused_banner.setVisible(paused and not locked)
+        self._space_notices()
+        self.sidebar.setVisible(not locked)
         if locked:
             self._stack.setCurrentWidget(self._lock_page)
+            self.topbar.title_label.setText("Locked")
             for window in self._approvals.values():
                 window.hide()
             self.overlay.hide()
+            if self._onboarding is not None:
+                self._onboarding.hide()
         elif self._stack.currentWidget() is self._lock_page:
-            self._stack.setCurrentIndex(max(self._rail_group.checkedId(), 0))
+            index = max(0, [b.isChecked() for b in self.sidebar.nav_buttons()].index(True))
+            self._stack.setCurrentIndex(index)
+            self.topbar.title_label.setText(TITLES[index])
+            self.home.refresh_greeting()
+            self.settings_page.load()
+            self.privacy_page.refresh()
+        self._refresh_retention()
         self._apply_responsive(self.width())
         self._refresh_approval_windows()
 
-    def _refresh_approvals(self) -> None:
-        views = [] if self._controller.locked else self._controller.pending()
-        count = len(views)
-        approvals = self._rail_buttons[1]
-        approvals.setText(f"Approvals  {count}" if count else "Approvals")
-        approvals.setAccessibleName(f"Approvals, {count} waiting" if count else "Approvals")
-        clear_layout(self._waiting)
-        if not views:
-            self._waiting.addWidget(label("Nothing right now", role="small"))
-        for view in views[:3]:
-            self._waiting.addWidget(self._waiting_row(view))
-        self._refresh_approval_windows()
-
-    def _waiting_row(self, view: RequestView) -> QWidget:
-        row = QWidget()
-        layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 0, 0, 0)
-        rows = dict(view.rows)
-        text = rows.get("Reminder", view.title)
-        details = QVBoxLayout()
-        details.addWidget(wrapped(text))
-        details.addWidget(label(f"Expires in {clock_text(view.seconds_left)}", role="small"))
-        review = button("Review", name=f"Review request {view.display_id}", kind="ghost")
-        review.clicked.connect(lambda _=False, rid=view.id: self.review(rid))
-        layout.addLayout(details, 1)
-        layout.addWidget(review)
-        return row
-
-    def _refresh_coming_up(self) -> None:
-        clear_layout(self._coming)
-        upcoming = [r for r in self._controller.reminders() if r.state.value == "scheduled"][:3]
-        if not upcoming:
-            self._coming.addWidget(label("No reminders", role="small"))
-        for reminder in upcoming:
-            self._coming.addWidget(wrapped(reminder.title))
-            self._coming.addWidget(label(reminder.when_text, role="small"))
+    def _refresh_retention(self) -> None:
+        held = not self._controller.locked and self._controller.retention_status().held
+        self.retention_banner.setVisible(held)
+        self._space_notices()
 
     def _refresh_approval_windows(self) -> None:
         for request_id, window in list(self._approvals.items()):
@@ -347,22 +419,16 @@ class MainWindow(QMainWindow):
             if not window.isVisible() and (view is None or view.seconds_left == 0):
                 window.deleteLater()
                 del self._approvals[request_id]
-        if self._controller.pending() and not self._controller.locked:
-            self._refresh_waiting_countdowns()
-
-    def _refresh_waiting_countdowns(self) -> None:
-        views = self._controller.pending()
-        for index in range(self._waiting.count()):
-            item = self._waiting.itemAt(index)
-            row = item.widget() if item is not None else None
-            if row is None or index >= len(views):
-                continue
-            labels = row.findChildren(type(self.presence_label))
-            if len(labels) >= 2:
-                labels[1].setText(f"Expires in {clock_text(views[index].seconds_left)}")
 
     def _apply_responsive(self, width: int) -> None:
-        self.right_panel.setVisible(width >= RIGHT_PANEL_MIN_WIDTH and not self._controller.locked)
+        self.sidebar.set_collapsed(self._user_collapsed or width < AUTO_COLLAPSE_WIDTH)
+        level = 2 if width < CONTROLS_COMPACT_WIDTH else 1 if width < CHIPS_COMPACT_WIDTH else 0
+        self.topbar.set_compact(level)
+
+    def _space_notices(self) -> None:
+        banners = (self.paused_banner, self.retention_banner, self.error_banner)
+        gap = 12 if any(b.isVisibleTo(self) for b in banners) else 0
+        self._notices.setContentsMargins(0, gap, 0, gap // 2)
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)

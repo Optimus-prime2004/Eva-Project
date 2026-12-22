@@ -8,9 +8,9 @@ import inspect
 from collections.abc import Iterator
 
 import pytest
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPalette
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QWidget
 from pytestqt.qtbot import QtBot
 
 from eva.desktop.ui import controller as controller_module
@@ -20,7 +20,7 @@ from eva.desktop.ui.icons import ICON_NAMES, icon
 from eva.desktop.ui.orb import FUTURE_STATES, Orb, OrbState
 from eva.desktop.ui.theme import ThemeManager, install_theme
 from eva.desktop.ui.tokens import DARK, LIGHT, Tokens, contrast
-from eva.desktop.ui.widgets import SegmentedControl, Toggle
+from eva.desktop.ui.widgets import IconButton, SegmentedControl, Toggle, shadow
 from tests.gui.conftest import Ui
 
 THEMES = [DARK, LIGHT]
@@ -205,6 +205,17 @@ def test_orb_stops_when_minimised(qtbot: QtBot) -> None:
     qtbot.waitUntil(orb.is_animating, timeout=1000)
 
 
+def test_orb_deleted_before_its_queued_check_runs(qtbot: QtBot) -> None:
+    # A window change queues a motion check; the orb may be gone by the time it runs.
+    orb = _shown_orb(qtbot, OrbState.PROCESSING)
+    window = orb.window()
+    window.setWindowState(Qt.WindowState.WindowMinimized)
+    orb.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qtbot.wait(20)
+    window.setWindowState(Qt.WindowState.WindowNoState)
+
+
 def test_orb_respects_reduced_motion(qtbot: QtBot) -> None:
     orb = _shown_orb(qtbot, OrbState.PROCESSING, reduce_motion=True)
     assert not orb.is_animating()
@@ -241,6 +252,32 @@ def test_switching_theme_restyles_the_app(manager: ThemeManager, qtbot: QtBot) -
     assert _app().palette().color(QPalette.ColorRole.Window) == QColor(LIGHT.bg)
     manager.apply("dark")
     assert DARK.bg.lower() in _app().styleSheet().lower()
+
+
+def test_theme_change_after_a_shadowed_widget_is_gone(manager: ThemeManager) -> None:
+    # The theme manager outlives every window: a hook left behind by a deleted widget must
+    # not run (it raised "Internal C++ object already deleted").
+    holder = QWidget()
+    frame = QFrame(holder)
+    shadow(frame)
+    holder.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    manager.apply("light")
+    manager.apply("dark")
+
+
+def test_disabled_icon_button_draws_in_the_faint_colour(manager: ThemeManager) -> None:
+    # A disabled send button drew its white icon on a white button in the light theme.
+    manager.apply("light")
+    button = IconButton("send", "Send", kind="primary", role="on_accent")
+    image = button.icon().pixmap(QSize(24, 24), QIcon.Mode.Disabled).toImage()
+    solid = {
+        image.pixelColor(x, y).name()
+        for x in range(image.width())
+        for y in range(image.height())
+        if image.pixelColor(x, y).alpha() == 255
+    }
+    assert solid == {QColor(LIGHT.text_faint).name()}
 
 
 def test_follow_system_tracks_windows(manager: ThemeManager, qtbot: QtBot) -> None:

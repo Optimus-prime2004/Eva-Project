@@ -224,7 +224,7 @@ class Orb(QWidget):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
         if event.type() in (QEvent.Type.WindowStateChange, QEvent.Type.Show, QEvent.Type.Hide):
-            QTimer.singleShot(0, self._sync)
+            QTimer.singleShot(0, self, self._sync)  # dropped if the orb is deleted first
         return False
 
     # --- drawing ------------------------------------------------------------------------

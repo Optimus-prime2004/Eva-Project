@@ -73,7 +73,7 @@ class EvaTray(QSystemTrayIcon):
 
     def _sync(self) -> None:
         self._pause.setText("Resume" if self._controller.paused else "Pause everything")
-        self._lock.setText("Unlock" if self._controller.locked else "Lock")
+        self._lock.setText("Unlock (local demo)" if self._controller.locked else "Lock")
 
     def notify_reminder(self) -> None:
         self.showMessage("Eva", REMINDER_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)

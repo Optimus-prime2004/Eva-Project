@@ -144,6 +144,7 @@ def validate_create(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offe
         rows=(
             ("Reminder", text),
             ("When", format_when(due, zone, ctx.now)),
+            ("Target", "Eva's reminder list on this PC"),
             ("Repeats", "No"),
             ("Where it shows", "In Eva on this PC, while Eva is running"),
             ("Data shared", "Nothing leaves this PC"),
@@ -179,6 +180,7 @@ def validate_cancel(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offe
         rows=(
             ("Reminder", title),
             ("When", format_when(due, zone, ctx.now)),
+            ("Target", "This reminder in Eva on this PC"),
             ("Effect", "The reminder will not be shown"),
             ("Data shared", "Nothing leaves this PC"),
             ("Cost", "None"),

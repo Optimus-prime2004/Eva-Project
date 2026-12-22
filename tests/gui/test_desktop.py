@@ -164,11 +164,13 @@ def test_targets_are_at_least_40px(ui: Ui, qtbot: QtBot) -> None:
         assert button.minimumHeight() >= 40 or button.sizeHint().height() >= 40
 
 
-def test_right_panel_hidden_below_960px(ui: Ui, qtbot: QtBot) -> None:
-    ui.window.resize(900, 700)
-    qtbot.waitUntil(lambda: not ui.window.right_panel.isVisible(), timeout=1000)
-    ui.window.resize(1280, 800)
-    qtbot.waitUntil(ui.window.right_panel.isVisible, timeout=1000)
+def test_pending_request_stays_reachable_when_narrow(ui: Ui, qtbot: QtBot) -> None:
+    # E0 showed waiting requests in a right-hand panel that hid below 960 px; E0.1 shows them
+    # in a strip above the composer, which stays at every width.
+    open_approval(ui, qtbot)
+    ui.window.resize(600, 600)
+    strip = ui.window.home.pending_strip
+    qtbot.waitUntil(lambda: strip.review_button.isVisibleTo(ui.window), timeout=1000)
 
 
 def test_reminder_popup_on_delivery_and_dismiss(ui: Ui, qtbot: QtBot) -> None:
@@ -258,15 +260,16 @@ def _visible_texts(root: QWidget, top: QWidget) -> list[str]:
 
 def test_replaced_rows_are_not_left_on_screen(ui: Ui, qtbot: QtBot) -> None:
     approval = open_approval(ui, qtbot, "remind me to call the plumber at 5 pm")
-    panel_texts = _visible_texts(ui.window.right_panel, ui.window)
-    assert "Nothing right now" not in panel_texts
     qtbot.waitUntil(approval.approve_button.isEnabled, timeout=2500)
     qtbot.mouseClick(approval.approve_button, Qt.MouseButton.LeftButton)
     page = ui.window.reminders_page
     ui.window.show_page(page)
-    assert _visible_texts(page, ui.window).count("Call the plumber") == 1
     qtbot.wait(20)  # Qt shows widgets newly added to a visible layout via a queued call
-    assert _visible_texts(ui.window.right_panel, ui.window).count("Call the plumber") == 1
+    assert _visible_texts(page, ui.window).count("Call the plumber") == 1
+    ui.window.sidebar.new_conversation.emit()  # the welcome view with "Coming up" returns
+    hero = ui.window.home.hero
+    qtbot.wait(20)
+    assert _visible_texts(hero, hero).count("Call the plumber") == 1
 
 
 def test_transcript_follows_new_messages(ui: Ui, qtbot: QtBot) -> None:

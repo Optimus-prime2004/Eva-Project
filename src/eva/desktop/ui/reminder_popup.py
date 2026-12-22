@@ -1,18 +1,20 @@
-"""Reminder card: shown when a reminder is due, until dismissed. Says plainly if it is late."""
+"""Reminder card: a small floating notice when a reminder is due, shown until dismissed. It says
+plainly if it is late, and shows no reminder text while Eva is locked or paused."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtGui import QGuiApplication, QKeyEvent
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
 from eva.core.application import Delivered
 from eva.core.domain.models import Lateness
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.widgets import button, label, wrapped
+from eva.desktop.ui.widgets import IconLabel, button, label, shadow, wrapped
 
 LATENESS_TEXT = {
     Lateness.ON_TIME: "",
@@ -21,6 +23,8 @@ LATENESS_TEXT = {
 }
 LOCKED_TITLE = "A reminder is due"
 LOCKED_BODY = "Unlock Eva to see it."
+PAUSED_BODY = "Resume Eva to see it."
+MARGIN = 20  # room for the shadow around the card
 
 
 def due_text(due_utc: datetime, zone: str) -> str:
@@ -33,38 +37,63 @@ def due_text(due_utc: datetime, zone: str) -> str:
 
 
 class ReminderPopup(QWidget):
-    def __init__(self, controller: DesktopController) -> None:
-        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
+    def __init__(
+        self, controller: DesktopController, on_open: Callable[[], None] | None = None
+    ) -> None:
+        super().__init__(
+            None,
+            Qt.WindowType.Tool
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint,
+        )
         self._controller = controller
+        self._on_open = on_open
         self._queue: list[Delivered] = []
         self.setWindowTitle("Eva reminder")
         self.setAccessibleName("Eva reminder")
-        self.setProperty("paper", True)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedWidth(380)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFixedWidth(400 + 2 * MARGIN)
 
-        self.heading = label("Reminder", role="small")
-        self.title_label = wrapped("", role="title")
+        self.card = QFrame()
+        self.card.setObjectName("Floating")
+        shadow(self.card, blur=40, offset=10)
+        self.heading = label("Reminder", tone="accent")
+        self.heading.setStyleSheet("font-weight: 600;")
+        self.count_label = label("", role="caption")
+        self.title_label = wrapped("", role="heading")
         self.title_label.setAccessibleName("Reminder")
-        self.when_label = label("", role="small")
-        self.late_label = wrapped("", status=True)
-        self.count_label = label("", role="small")
+        self.when_label = wrapped("", role="small")
+        self.late_label = wrapped("", tone="warning")
         self.dismiss_button = button("Dismiss", name="Dismiss reminder", kind="primary")
         self.dismiss_button.clicked.connect(self._dismiss)
+        self.open_button = button("Open Eva", name="Open Eva window", kind="ghost")
+        self.open_button.clicked.connect(self._open)
 
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        top.addWidget(IconLabel("bell", role="accent_text", size=18))
+        top.addWidget(self.heading, 1)
+        top.addWidget(self.count_label)
         footer = QHBoxLayout()
-        footer.addWidget(self.count_label, 1)
+        footer.addStretch(1)
+        footer.addWidget(self.open_button)
         footer.addWidget(self.dismiss_button)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(8)
-        layout.addWidget(self.heading)
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.when_label)
-        layout.addWidget(self.late_label)
-        layout.addLayout(footer)
+        inner = QVBoxLayout(self.card)
+        inner.setContentsMargins(20, 16, 20, 16)
+        inner.setSpacing(6)
+        inner.addLayout(top)
+        inner.addSpacing(2)
+        inner.addWidget(self.title_label)
+        inner.addWidget(self.when_label)
+        inner.addWidget(self.late_label)
+        inner.addSpacing(6)
+        inner.addLayout(footer)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        outer.addWidget(self.card)
+
         controller.reminder_delivered.connect(self.add)
-        controller.controls_changed.connect(self._render)
+        controller.controls_changed.connect(self._controls_changed)
 
     def add(self, cards: list[Delivered]) -> None:
         known = {c.occurrence_id for c in self._queue}
@@ -75,14 +104,24 @@ class ReminderPopup(QWidget):
             self.show()
             self.raise_()
 
+    def _controls_changed(self) -> None:
+        # Cards delivered while locked or paused carry no text; fetch them again once Eva may
+        # show it. The core decides what may be shown.
+        if self._queue and not self._controller.locked:
+            known = {c.occurrence_id for c in self._queue}
+            fresh = [c for c in self._controller.undismissed_cards() if c.occurrence_id in known]
+            if fresh:
+                self._queue = fresh
+        self._render()
+
     def _render(self) -> None:
         if not self._queue:
             self.hide()
             return
         current = self._queue[0]
-        if self._controller.locked:
+        if self._controller.locked or current.hidden:
             self.title_label.setText(LOCKED_TITLE)
-            self.when_label.setText(LOCKED_BODY)
+            self.when_label.setText(LOCKED_BODY if self._controller.locked else PAUSED_BODY)
             self.late_label.setVisible(False)
         else:
             self.title_label.setText(current.title)
@@ -90,6 +129,7 @@ class ReminderPopup(QWidget):
             text = LATENESS_TEXT[current.lateness]
             self.late_label.setText(text)
             self.late_label.setVisible(bool(text))
+        self.dismiss_button.setEnabled(not self._controller.locked)
         self.count_label.setText(f"1 of {len(self._queue)}" if len(self._queue) > 1 else "")
 
     def _dismiss(self) -> None:
@@ -100,10 +140,20 @@ class ReminderPopup(QWidget):
         self._controller.dismiss(current.occurrence_id)
         self._render()
 
+    def _open(self) -> None:
+        if self._on_open is not None:
+            self._on_open()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
+        if event.key() == Qt.Key.Key_Escape:
+            self.hide()  # out of the way; the reminder stays undismissed
+            return
+        super().keyPressEvent(event)
+
     def _place(self) -> None:
         screen = QGuiApplication.primaryScreen()
         if screen is None:
             return
         area = screen.availableGeometry()
         self.adjustSize()
-        self.move(area.right() - self.width() - 24, area.bottom() - self.height() - 24)
+        self.move(area.right() - self.width() - 8, area.bottom() - self.height() - 8)

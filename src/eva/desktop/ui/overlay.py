@@ -1,87 +1,221 @@
-"""Quick-ask bar (ARCHITECTURE.md §9.5), opened from the tray or the global shortcut."""
+"""Quick ask (ARCHITECTURE.md §9.5, E0.1 §5): a small floating window opened from the tray or
+the global shortcut. It shares the main conversation, can pause everything in one click, and
+remembers where you dragged it."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QKeyEvent
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import Orb, OrbState
-from eva.desktop.ui.widgets import button, label, wrapped
+from eva.desktop.ui.widgets import IconButton, IconLabel, button, label, restyle, shadow, wrapped
+
+WIDTH = 640
+MARGIN = 22  # room for the shadow around the floating card
+FADE_MS = 140
+
+
+class DragHandle(QWidget):
+    """Grip that moves its window; tells ``on_dropped`` where the window ended up."""
+
+    def __init__(self, on_dropped: Callable[[QPoint], None]) -> None:
+        super().__init__()
+        self._on_dropped = on_dropped
+        self._offset: QPoint | None = None
+        self.setCursor(Qt.CursorShape.SizeAllCursor)
+        self.setToolTip("Drag to move quick ask")
+        self.setAccessibleName("Move quick ask")
+        self.setFixedSize(22, 40)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(IconLabel("grip", size=18), 0, Qt.AlignmentFlag.AlignCenter)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._offset = event.globalPosition().toPoint() - self.window().pos()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
+        if self._offset is not None:
+            self.window().move(event.globalPosition().toPoint() - self._offset)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt override
+        if self._offset is not None:
+            self._offset = None
+            self._on_dropped(self.window().pos())
 
 
 class Overlay(QWidget):
     def __init__(self, controller: DesktopController, on_open: Callable[[], None]) -> None:
         super().__init__(
-            None,
-            Qt.WindowType.Tool
-            | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint,
+            None, self._flags(on_top=controller.setting("ui.quick_ask_on_top") is not False)
         )
         self._controller = controller
-        self.setObjectName("Root")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setAccessibleName("Eva quick ask")
-        self.setFixedWidth(640)
-
-        self.mark = Orb(24, reduce_motion=controller.reduce_motion)
-        self.state_label = label(controller.presence.label, role="small")
-        self.stop_button = button("Stop", name="Stop pending requests", kind="ghost")
-        self.lock_button = button("Lock", name="Lock Eva", kind="ghost")
-        self.open_button = button("Open", name="Open Eva window", kind="ghost")
-        self.pause_button = button("Pause everything", kind="danger")
-        self.stop_button.clicked.connect(controller.stop)
-        self.pause_button.clicked.connect(controller.toggle_pause)
-        self.lock_button.clicked.connect(self._lock)
         self._on_open = on_open
-        self.open_button.clicked.connect(self._open)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAccessibleName("Eva quick ask")
+        self.setWindowTitle("Eva quick ask")
+        self.setFixedWidth(WIDTH + 2 * MARGIN)
+        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade.setDuration(FADE_MS)
+        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.finished.connect(self._fade_done)
+        self._closing = False
 
+        self.frame = QFrame()
+        self.frame.setObjectName("Floating")
+        shadow(self.frame, blur=44, offset=12)
+
+        self.drag_handle = DragHandle(self._dropped)
+        self.mark = Orb(30, reduce_motion=controller.reduce_motion)
+        self.mark.set_state(controller.presence)
         self.input = QLineEdit()
         self.input.setPlaceholderText("Ask Eva")
         self.input.setAccessibleName("Quick message to Eva")
         self.input.setMaxLength(1000)
+        self.input.setStyleSheet(
+            "QLineEdit { border: none; background: transparent; padding: 0 4px; }"
+        )
         self.input.returnPressed.connect(self._send)
-        self.send_button = button("Send", name="Send quick message", kind="primary")
+        self.send_button = IconButton("send", "Send", kind="primary", role="on_accent")
+        self.send_button.setAccessibleName("Send quick message")
         self.send_button.clicked.connect(self._send)
-        self.reply_label = wrapped("", role="small")
-        self.reply_label.setAccessibleName("Eva's reply")
-
-        top = QHBoxLayout()
-        top.addWidget(self.mark)
-        top.addWidget(self.state_label, 1)
-        top.addWidget(self.stop_button)
-        top.addWidget(self.lock_button)
-        top.addWidget(self.open_button)
-        top.addWidget(self.pause_button)
         entry = QHBoxLayout()
+        entry.setSpacing(8)
+        entry.addWidget(self.drag_handle)
+        entry.addWidget(self.mark)
         entry.addWidget(self.input, 1)
         entry.addWidget(self.send_button)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 14)
-        layout.setSpacing(10)
-        layout.addLayout(top)
-        layout.addLayout(entry)
-        layout.addWidget(self.reply_label)
+
+        self.reply_label = wrapped("", role="muted")
+        self.reply_label.setAccessibleName("Eva's reply")
+        self.reply_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.reply_label.setVisible(False)
+
+        self.state_label = label(controller.presence.label, role="caption")
+        self.state_label.setAccessibleName("Eva status")
+        self.stop_button = button("Stop", name="Stop pending requests", kind="ghost")
+        self.pause_button = IconButton(
+            "pause", "Pause everything", text="Pause everything", kind="warning", role="warning"
+        )
+        self.lock_button = IconButton("lock", "Lock Eva")
+        self.open_button = IconButton("open", "Open the Eva window")
+        self.stop_button.clicked.connect(controller.stop)
+        self.pause_button.clicked.connect(controller.toggle_pause)
+        self.lock_button.clicked.connect(self._lock)
+        self.open_button.clicked.connect(self._open)
+        footer = QHBoxLayout()
+        footer.setSpacing(6)
+        footer.addWidget(self.state_label, 1)
+        footer.addWidget(self.stop_button)
+        footer.addWidget(self.pause_button)
+        footer.addWidget(self.lock_button)
+        footer.addWidget(self.open_button)
+
+        inner = QVBoxLayout(self.frame)
+        inner.setContentsMargins(10, 10, 12, 10)
+        inner.setSpacing(8)
+        inner.addLayout(entry)
+        inner.addWidget(self.reply_label)
+        inner.addLayout(footer)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        outer.addWidget(self.frame)
+
+        self.setTabOrder(self.input, self.send_button)
+        self.setTabOrder(self.send_button, self.stop_button)
+        self.setTabOrder(self.stop_button, self.pause_button)
+        self.setTabOrder(self.pause_button, self.lock_button)
+        self.setTabOrder(self.lock_button, self.open_button)
         controller.presence_changed.connect(self._presence)
         controller.controls_changed.connect(self._sync_pause)
         self._sync_pause()
 
+    @staticmethod
+    def _flags(*, on_top: bool) -> Qt.WindowType:
+        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+        return flags | Qt.WindowType.WindowStaysOnTopHint if on_top else flags
+
+    # -- showing and hiding ---------------------------------------------------------------
+
     def toggle(self) -> None:
-        if self.isVisible():
-            self.hide()
+        if self.isVisible() and not self._closing:
+            self.dismiss()
             return
-        screen = QGuiApplication.primaryScreen()
-        if screen is not None:
-            area = screen.availableGeometry()
-            self.adjustSize()
-            self.move(area.center().x() - self.width() // 2, area.top() + area.height() // 5)
+        if self._controller.locked:
+            self._on_open()  # the lock screen, not a quick-ask box that can do nothing
+            return
+        self._closing = False
+        self._fade.stop()
+        self.adjustSize()
+        self.move(self._remembered() or self._default_position())
+        if self._controller.reduce_motion:
+            self.setWindowOpacity(1.0)
+        else:
+            self.setWindowOpacity(0.0)
+            self._fade.setStartValue(0.0)
+            self._fade.setEndValue(1.0)
+            self._fade.start()
         self.show()
         self.raise_()
         self.activateWindow()
         self.input.setFocus()
+
+    def dismiss(self) -> None:
+        if not self.isVisible():
+            return
+        if self._controller.reduce_motion:
+            self.hide()
+            return
+        self._closing = True
+        self._fade.stop()
+        self._fade.setStartValue(self.windowOpacity())
+        self._fade.setEndValue(0.0)
+        self._fade.start()
+
+    def _fade_done(self) -> None:
+        if self._closing:
+            self._closing = False
+            self.hide()
+            self.setWindowOpacity(1.0)
+
+    def set_on_top(self, on_top: bool) -> None:
+        visible = self.isVisible()
+        self.setWindowFlags(self._flags(on_top=on_top))
+        if visible:
+            self.show()
+
+    def reset_position(self) -> None:
+        if self.isVisible():
+            self.move(self._default_position())
+
+    def _default_position(self) -> QPoint:
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return QPoint(100, 100)
+        area = screen.availableGeometry()
+        return QPoint(area.center().x() - self.width() // 2, area.top() + area.height() // 5)
+
+    def _remembered(self) -> QPoint | None:
+        saved = self._controller.setting("ui.quick_ask_pos")
+        if not (isinstance(saved, list) and len(saved) == 2):
+            return None
+        x, y = saved
+        if not (isinstance(x, int) and isinstance(y, int)):
+            return None
+        point = QPoint(x, y)
+        # Only while the card's grip is still on a screen: monitors come and go.
+        probe = point + QPoint(MARGIN + 20, MARGIN + 20)
+        screens = QGuiApplication.screens()
+        return point if any(s.availableGeometry().contains(probe) for s in screens) else None
+
+    def _dropped(self, where: QPoint) -> None:
+        self._controller.set_setting("ui.quick_ask_pos", [where.x(), where.y()])
+
+    # -- reactions --------------------------------------------------------------------------
 
     def _presence(self, state: OrbState) -> None:
         self.mark.set_state(state)
@@ -91,6 +225,13 @@ class Overlay(QWidget):
         paused = self._controller.paused
         self.pause_button.setText("Resume" if paused else "Pause everything")
         self.pause_button.setAccessibleName("Resume Eva" if paused else "Pause everything")
+        self.pause_button.setProperty("kind", "primary" if paused else "warning")
+        self.pause_button.set_icon_name(
+            "play" if paused else "pause", "on_accent" if paused else "warning"
+        )
+        restyle(self.pause_button)
+        if self._controller.locked:
+            self.hide()
 
     def _send(self) -> None:
         text = self.input.text()
@@ -100,6 +241,8 @@ class Overlay(QWidget):
         turn = self._controller.send(text)
         if turn is not None:
             self.reply_label.setText(turn.reply_text)
+            self.reply_label.setVisible(True)
+            self.adjustSize()
 
     def _open(self) -> None:
         self.hide()
@@ -111,6 +254,6 @@ class Overlay(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
         if event.key() == Qt.Key.Key_Escape:
-            self.hide()
+            self.dismiss()
             return
         super().keyPressEvent(event)

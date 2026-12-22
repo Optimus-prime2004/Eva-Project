@@ -1,12 +1,28 @@
-"""Privacy: each capability with its real state, plus the controls that reduce Eva's authority."""
+"""Privacy and security: what protects your data, what Eva can use, how long it keeps things,
+and how to delete them. Every deletion asks first."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+from collections.abc import Callable
 
-from eva.core.application import CapabilityState
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
+
+from eva.core.application import RETENTION_CHOICES, CapabilityState, RetentionPreview
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.widgets import button, label, rule, wrapped
+from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
+from eva.desktop.ui.pages.layout import PageColumn
+from eva.desktop.ui.widgets import (
+    Banner,
+    IconButton,
+    IconLabel,
+    Panel,
+    SettingRow,
+    button,
+    full_height_figures,
+    label,
+    wrapped,
+)
 
 STATE_TEXT = {
     CapabilityState.ON: "On",
@@ -14,79 +30,318 @@ STATE_TEXT = {
     CapabilityState.OFF: "Off",
     CapabilityState.UNAVAILABLE: "Not available in this build",
 }
+STATE_TONE = {
+    CapabilityState.ON: "success",
+    CapabilityState.DEMO: "warning",
+    CapabilityState.OFF: None,
+    CapabilityState.UNAVAILABLE: None,
+}
+INTRO = (
+    "Everything Eva keeps stays on this PC. Nothing is sent anywhere: this version has no "
+    "network code at all."
+)
+PROTECTIONS = (
+    ("shield_check", "Approval before action",
+     "Eva asks in its own window before it does anything. Each approval works once, for exactly "
+     "what it showed, and expires after two minutes.", "Required", "success"),
+    ("key", "Encryption on this PC",
+     "Reminders, request details and your name are encrypted with a key that your Windows "
+     "account protects.", "On", "success"),
+    ("no_network", "Network", "Eva has no network code in this version.", "None", "success"),
+    ("lock", "Unlocking",
+     "Local demo. The lock hides Eva's content and refuses private actions, but anyone at this "
+     "PC can unlock it until Windows Hello arrives in milestone E1.", "Demo", "warning"),
+    ("history", "Conversation",
+     "Kept only until you close Eva or start a new conversation. It is never saved.",
+     "This session", None),
+)  # fmt: skip
+RETENTION_LABELS = {
+    "reminders_done": ("Shown reminders", "Reminders that were shown and dismissed"),
+    "reminders_canceled": ("Canceled reminders", "Reminders you canceled"),
+    "requests_closed": ("Closed requests", "Requests that expired, were denied or canceled"),
+    "requests_completed": ("Completed requests", "Requests you approved that finished"),
+    "activity": ("Activity history", "The record of what happened and when"),
+}
+PREVIEW_NAMES = {
+    "reminders_done": ("shown reminder", "shown reminders"),
+    "reminders_canceled": ("canceled reminder", "canceled reminders"),
+    "requests_closed": ("closed request", "closed requests"),
+    "requests_completed": ("completed request", "completed requests"),
+    "activity": ("activity entry", "activity entries"),
+}
+DELETE_REMINDERS = Confirmation(
+    "Delete reminder history?",
+    "Shown and canceled reminders and finished requests are removed. Scheduled reminders "
+    "stay. This cannot be undone.",
+    "Delete reminder history",
+)
+DELETE_ALL = Confirmation(
+    "Delete all local data?",
+    "Eva removes every reminder, request and activity entry, and resets your preferences "
+    "and name. The encryption key stays, so Eva keeps working. This cannot be undone.",
+    "Delete everything",
+    typed_word="delete",
+)
+
+
+def preview_text(preview: RetentionPreview | None) -> str:
+    if preview is None:
+        return ""
+    parts = [
+        f"{count} {PREVIEW_NAMES[key][count != 1]}"
+        for key, count in preview.counts.items()
+        if count
+    ]
+    if not parts:
+        return "Nothing is old enough to remove right now."
+    return "Cleaning up now would remove " + ", ".join(parts) + "."
+
+
+def days_text(days: int) -> str:
+    if days % 365 == 0:
+        return "1 year" if days == 365 else f"{days // 365} years"
+    return f"{days} days"
 
 
 class PrivacyPage(QWidget):
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
         self._controller = controller
-        body = QWidget()
-        column = QVBoxLayout(body)
-        column.setContentsMargins(0, 0, 8, 0)
-        column.setSpacing(14)
+        self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
+        page = PageColumn(self)
+        page.add(wrapped(INTRO, role="muted"))
 
-        column.addWidget(label("What Eva can use", role="section"))
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(24)
-        grid.setVerticalSpacing(10)
-        for index, capability in enumerate(controller.capabilities()):
-            grid.addWidget(label(capability.name), index, 0)
-            grid.addWidget(
-                label(STATE_TEXT[capability.state], state=capability.state.value), index, 1
+        page.section("Protections")
+        protections = Panel()
+        for icon_name, title, detail, state, tone in PROTECTIONS:
+            protections.add_row(_status_row(icon_name, title, detail, state, tone))
+        page.add(protections)
+
+        page.section("What Eva can use")
+        capabilities = Panel()
+        for capability in controller.capabilities():
+            capabilities.add_row(
+                _status_row(
+                    None,
+                    capability.name,
+                    capability.detail,
+                    STATE_TEXT[capability.state],
+                    STATE_TONE[capability.state],
+                )
             )
-            grid.addWidget(wrapped(capability.detail, role="small"), index, 2)
-        grid.setColumnStretch(2, 1)
-        column.addLayout(grid)
+        page.add(capabilities)
 
-        column.addWidget(rule())
-        column.addWidget(label("Devices", role="section"))
-        column.addWidget(label("This PC (the only device; pairing comes in milestone E3)"))
-        column.addWidget(label("Remote access: Off, not available in this build", role="small"))
-
-        column.addWidget(rule())
-        column.addWidget(label("Controls", role="section"))
-        column.addWidget(
-            wrapped(
-                "Pause everything cancels every request waiting for approval and blocks new "
-                "ones until you resume. Lock hides Eva's content. In this build anyone at this "
-                "PC can unlock; Windows Hello unlock comes in milestone E1.",
-                role="small",
-            )
-        )
-        controls = QHBoxLayout()
-        self.pause_button = button("Pause everything", kind="danger")
+        page.section("Controls")
+        controls = Panel()
+        self.pause_button = button("Pause everything", kind="warning")
         self.lock_button = button("Lock Eva", name="Lock Eva")
         self.pause_button.clicked.connect(controller.toggle_pause)
         self.lock_button.clicked.connect(controller.lock)
-        controls.addWidget(self.pause_button)
-        controls.addWidget(self.lock_button)
-        controls.addStretch(1)
-        column.addLayout(controls)
-
-        column.addWidget(rule())
-        column.addWidget(label("Stored on this PC", role="section"))
-        column.addWidget(
-            wrapped(
-                "Reminders and approval details are encrypted in Eva's database with a key "
-                "protected by your Windows account. The conversation is kept only for this "
-                "session and is never saved.",
-                role="small",
+        controls.add_row(
+            SettingRow(
+                "Pause everything",
+                "Cancels every request waiting for approval, blocks new ones and hides reminder "
+                "text until you resume.",
+                self.pause_button,
             )
         )
-        column.addStretch(1)
+        controls.add_row(
+            SettingRow(
+                "Lock",
+                "Hides Eva's content and refuses private actions until you unlock (local demo).",
+                self.lock_button,
+            )
+        )
+        page.add(controls)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 24, 32, 24)
-        layout.setSpacing(12)
-        layout.addWidget(label("Privacy", role="pageTitle"))
-        layout.addWidget(scroll, 1)
+        page.section("Automatic clean-up")
+        self.hold_banner = Banner("warning", title="Automatic clean-up is on hold")
+        self.confirm_clock_button = button("The date is right", kind="primary")
+        self.confirm_clock_button.setAccessibleName("Confirm the date is right and clean up")
+        self.confirm_clock_button.clicked.connect(self._confirm_clock)
+        self.hold_banner.add_action(self.confirm_clock_button)
+        page.add(self.hold_banner)
+        retention = Panel()
+        self.retention_boxes: dict[str, QComboBox] = {}
+        for key, (choices, _default) in RETENTION_CHOICES.items():
+            title, detail = RETENTION_LABELS[key]
+            box = QComboBox()
+            full_height_figures(box)
+            box.setAccessibleName(f"Keep {title.lower()} for")
+            for days in choices:
+                box.addItem(days_text(days), days)
+            box.currentIndexChanged.connect(lambda _i, k=key, b=box: self._retention(k, b))
+            self.retention_boxes[key] = box
+            retention.add_row(SettingRow(title, detail, box))
+        retention.add_row(
+            SettingRow(
+                "Scheduled reminders",
+                "Kept until they are shown or you cancel them. Never removed by clean-up.",
+                label("Kept", role="small"),
+            )
+        )
+        page.add(retention)
+        preview_row = QWidget()
+        preview_box = QHBoxLayout(preview_row)
+        preview_box.setContentsMargins(4, 0, 0, 0)
+        self.preview_label = wrapped("", role="small")
+        self.preview_label.setAccessibleName("Clean-up preview")
+        self.clean_button = button("Clean up now", name="Clean up old data now")
+        self.clean_button.clicked.connect(self._clean_now)
+        preview_box.addWidget(self.preview_label, 1)
+        preview_box.addWidget(self.clean_button)
+        page.add(preview_row)
+
+        page.section("Delete data")
+        deletion = Panel()
+        self.delete_reminders_button = IconButton(
+            "trash", "Delete reminder history", text="Delete", kind="danger", role="error"
+        )
+        self.delete_reminders_button.setAccessibleName("Delete reminder history")
+        self.delete_reminders_button.clicked.connect(self._delete_reminders)
+        self.delete_all_button = IconButton(
+            "trash", "Delete all local data", text="Delete everything", kind="danger", role="error"
+        )
+        self.delete_all_button.setAccessibleName("Delete all local data")
+        self.delete_all_button.clicked.connect(self._delete_all)
+        deletion.add_row(
+            SettingRow(
+                "Reminder history",
+                "Shown and canceled reminders and finished requests. Scheduled reminders stay.",
+                self.delete_reminders_button,
+            )
+        )
+        deletion.add_row(
+            SettingRow(
+                "All local data",
+                "Every reminder, request and activity entry, plus your preferences and name.",
+                self.delete_all_button,
+            )
+        )
+        page.add(deletion)
+        self.result_label = wrapped("", role="small")
+        self.result_label.setAccessibleName("Deletion result")
+        page.add(self.result_label)
+        page.finish()
+
         controller.controls_changed.connect(self._sync)
+        controller.retention_changed.connect(self.refresh)
+        controller.reminders_changed.connect(self.refresh)
+        controller.activity_changed.connect(self.refresh)
+        controller.settings_changed.connect(self._settings_changed)
         self._sync()
+        self.refresh()
+
+    # -- refresh ----------------------------------------------------------------------------
+
+    def refresh(self) -> None:
+        self._load_periods()
+        self.preview_label.setText(preview_text(self._controller.retention_preview()))
+        status = self._controller.retention_status()
+        self.hold_banner.setVisible(status.held)
+        if status.held:
+            if status.reason == "clock_jump":
+                text = (
+                    "The PC's clock jumped forward while Eva was running. Check the date and "
+                    "time in Windows; if they are right, confirm so clean-up can continue."
+                )
+            else:
+                text = (
+                    f"The clock is {status.gap_days} days past Eva's last clean-up. If Eva was "
+                    "closed that long and the date is right, confirm so clean-up can continue. "
+                    "If the date is wrong, correct it in Windows first."
+                )
+            self.hold_banner.set_text(text)
+
+    def _load_periods(self) -> None:
+        for key, box in self.retention_boxes.items():
+            value = self._controller.setting(f"retention.{key}")
+            days = value if isinstance(value, int) else RETENTION_CHOICES[key][1]
+            box.blockSignals(True)
+            box.setCurrentIndex(max(0, box.findData(days)))
+            box.blockSignals(False)
+
+    def _settings_changed(self, key: str) -> None:
+        if key == "*" or key.startswith("retention."):
+            self.refresh()
 
     def _sync(self) -> None:
         paused = self._controller.paused
         self.pause_button.setText("Resume" if paused else "Pause everything")
         self.pause_button.setAccessibleName("Resume Eva" if paused else "Pause everything")
+
+    # -- actions ----------------------------------------------------------------------------
+
+    def _retention(self, key: str, box: QComboBox) -> None:
+        if not self._controller.set_setting(f"retention.{key}", box.currentData()):
+            self._load_periods()
+        self.preview_label.setText(preview_text(self._controller.retention_preview()))
+
+    def _clean_now(self) -> None:
+        preview = self._controller.retention_preview()
+        if preview is None or not preview.total:
+            self.result_label.setText("Nothing to remove.")
+            return
+        confirm = Confirmation(
+            "Clean up old data now?", preview_text(preview) + " This cannot be undone.", "Clean up"
+        )
+        if not self.ask(confirm):
+            return
+        result = self._controller.run_retention()
+        self._report(result.removed if result is not None and not result.held else None)
+
+    def _confirm_clock(self) -> None:
+        confirm = Confirmation(
+            "Is today's date right?",
+            "Eva will accept the current date and remove data older than your clean-up periods. "
+            "If the date is wrong, cancel and correct it in Windows first.",
+            "The date is right",
+        )
+        if not self.ask(confirm):
+            return
+        result = self._controller.run_retention(confirm_clock=True)
+        self._report(result.removed if result is not None else None)
+
+    def _report(self, removed: dict[str, int] | None) -> None:
+        if removed is None:
+            self.result_label.setText("Clean-up did not run.")
+            return
+        total = sum(removed.values())
+        self.result_label.setText(
+            f"Removed {total} old {'item' if total == 1 else 'items'}."
+            if total
+            else "Nothing to remove."
+        )
+        self.refresh()
+
+    def _delete_reminders(self) -> None:
+        if not self.ask(DELETE_REMINDERS):
+            return
+        removed = self._controller.delete_reminder_history()
+        self.result_label.setText(f"Deleted {removed} {'item' if removed == 1 else 'items'}.")
+
+    def _delete_all(self) -> None:
+        if not self.ask(DELETE_ALL):
+            return
+        if self._controller.delete_all_data():
+            self.result_label.setText("All local data was deleted.")
+
+
+def _status_row(
+    icon_name: str | None, title: str, detail: str, state: str, tone: str | None
+) -> QWidget:
+    row = QWidget()
+    box = QHBoxLayout(row)
+    box.setContentsMargins(16, 12, 16, 12)
+    box.setSpacing(12)
+    if icon_name:
+        box.addWidget(IconLabel(icon_name, role="accent_text"), 0, Qt.AlignmentFlag.AlignTop)
+    text = QVBoxLayout()
+    text.setSpacing(2)
+    text.addWidget(wrapped(title))
+    text.addWidget(wrapped(detail, role="small"))
+    box.addLayout(text, 1)
+    value = label(state, role="small") if tone is None else label(state, tone=tone)
+    value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    box.addWidget(value, 0, Qt.AlignmentFlag.AlignVCenter)
+    return row

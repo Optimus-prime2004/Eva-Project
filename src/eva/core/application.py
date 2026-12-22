@@ -33,7 +33,17 @@ from eva.core.services.retention import (
     RetentionStatus,
 )
 from eva.core.services.scheduler import Delivered, ReminderScheduler
-from eva.core.services.settings import DEFAULT_HOTKEY, HOTKEY_CHOICES, SettingError, SettingsService
+from eva.core.services.settings import (
+    DEFAULT_HOTKEY,
+    DISPLAY_NAME_MAX,
+    HOTKEY_CHOICES,
+    RETENTION_CHOICES,
+    TEXT_SCALES,
+    THEMES,
+    SettingError,
+    SettingsService,
+    valid_hotkey,
+)
 from eva.core.timeutil import utc_iso
 
 DEVICE_KEY = "device.id"
@@ -440,7 +450,11 @@ def _requests(count: int) -> str:
 # Re-exported for the desktop UI, which may not import eva.core.services or eva.core.policy.
 __all__ = [
     "DEFAULT_HOTKEY",
+    "DISPLAY_NAME_MAX",
     "HOTKEY_CHOICES",
+    "RETENTION_CHOICES",
+    "TEXT_SCALES",
+    "THEMES",
     "ActivityEntry",
     "AppStartup",
     "ApproveOutcome",
@@ -454,7 +468,11 @@ __all__ = [
     "LockedError",
     "ReminderView",
     "RequestView",
+    "RetentionPreview",
+    "RetentionResult",
+    "RetentionStatus",
     "SettingError",
     "TickReport",
     "Turn",
+    "valid_hotkey",
 ]

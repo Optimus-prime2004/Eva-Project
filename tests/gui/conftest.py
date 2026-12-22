@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
@@ -51,3 +52,8 @@ def ui(qtbot: QtBot, tmp_path: Path) -> Iterator[Ui]:
     yield Ui(env, clock, core, controller, window, fonts)
     controller.shutdown()
     window.close_all_popups()
+    # Delete the window now. Left to pytest-qt it outlived the test (about 470 widgets each),
+    # and every later stylesheet change re-polished all of them.
+    window.close()
+    window.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
