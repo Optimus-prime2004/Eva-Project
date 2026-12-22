@@ -1,6 +1,6 @@
 # EVA — Status
 
-Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main`). Milestone **E0 with the E0.1 and E0.2 refinements built; waiting for the owner's review of E0.2**. E1 has not started.
+Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main`). Milestone **E0 with the E0.1 and E0.2 refinements and the final correction pass built; waiting for the owner's decision on merging**. E1 has not started; a proposed plan for it awaits the owner's review.
 
 ## Works now (tested)
 
@@ -10,19 +10,20 @@ Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main
 | Welcome | First launch only: what Eva is, theme, an optional display name, the shortcut and the safety controls. Skippable; nothing is collected unless you type it | `gui/test_redesign.py` |
 | Themes and text | Premium Dark, Premium Light and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
 | Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
-| Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
+| Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
 | Reminders | Create and cancel through approval; exactly one delivery per reminder; late and missed reminders labelled; survive restart | `test_scheduler.py`, `test_application.py`, walkthrough |
 | Approval window | Separate window; action, exact details, target, where the request came from, countdown and approval method; Deny focused; Approve once armed after 1 s; 2-minute expiry; single use; tied to the exact details shown. Closing it or pressing Esc cancels the request, and it says so. Details scroll on short screens; the buttons stay in view | `test_approvals.py`, `gui/test_desktop.py`, `gui/test_redesign.py`, walkthrough |
 | Policy | Deny by default; company data, work-data sync, cloud AI and every unbuilt capability refused with a reason; everything refused while locked | `test_policy.py` |
 | Emergency pause | One click (top bar, tray, quick ask or typed); cancels waiting requests; hides reminder text and unsent text until Resume; survives restart | `test_application.py`, `test_lock_and_privacy.py`, `gui/test_desktop.py` |
 | Lock | Enforced by Eva's core, not only the screen: reading reminders, requests or activity, verifying or deleting history, changing settings, dismissing cards and resuming are refused; new requests are refused. Survives restart. Pause and Stop stay available | `test_lock_and_privacy.py`, `gui/test_desktop.py` |
-| Quick ask | Win+Alt+E (or the shortcut you choose); floating window with the orb; fades in and out; drag to move, position remembered; Esc dismisses; always on top unless you turn it off | `test_windows_infra.py`, `gui/test_redesign.py` |
+| Quick ask | Win+Alt+E (or the shortcut you choose); floating window with the orb; fades in and out; drag to move, position remembered; Esc dismisses; always on top unless you turn it off. **The shortcut did nothing in E0, E0.1 and E0.2** (Windows accepted it, Eva ignored the press); fixed in the correction pass and tested with a real Windows message | `gui/test_app.py`, `test_windows_infra.py`, `gui/test_redesign.py` |
+| Unsent text | Hidden by a pause or lock and back in the box afterwards. Text typed while paused is never joined to it: the earlier text is offered beside the box, to use or discard, and nothing is sent by itself | `gui/test_drafts.py` |
 | Activity history | Allow-listed events, HMAC chain, Verify, Delete history | `test_audit.py`, `test_application.py` |
 | Retention | Per kind of record: finished reminders 30 days, canceled reminders 7, closed requests 7, completed requests 30, activity 90 (each adjustable). Preview before running; active reminders and cards still on screen are never removed; history stays verifiable. A clock 7 days or more ahead holds clean-up until you confirm | `test_retention.py`, `gui/test_redesign.py` |
-| Delete data | Delete reminder history; **Clear personal data** (you type "clear"): retried, verified, and any part that could not be removed is named; **Factory reset** (you type "reset"): Eva closes and removes its own files, key and settings included. Every delete asks first; success is shown only after it is verified | `test_deletion.py`, `gui/test_app.py`, `gui/test_redesign.py` |
+| Delete data | Delete reminder history; **Clear personal data** (you type "clear"): retried, verified, and any part that could not be removed is named; **Factory reset** (you type "reset"): Eva closes and removes its own files, key and settings included. No other Eva can start until that is finished, and a reset that failed or was interrupted never continues later by itself. Every delete asks first; success is shown only after it is verified | `test_deletion.py`, `gui/test_reset_ownership.py`, `gui/test_app.py`, `gui/test_redesign.py` |
 | Encryption at rest | Reminder text, previews and your display name AES-256-GCM; key wrapped by Windows DPAPI; typed text absent from raw database, WAL, log and key files | `test_storage.py`, `test_crash_and_sweep.py` |
 | Key problems | A missing key or a key from another database stops Eva with a recovery message; no new key is made and nothing is changed or deleted. A database from before E0.1 must decrypt one of its own rows with the key before the key is recorded | `test_security_infra.py`, `gui/test_app.py` |
-| Errors | An unexpected error shows a short notice and is logged as type and code location only. If Eva cannot start, it says so and that nothing was deleted. A damaged reminder is still announced, without its text, and does not hold back the others; a damaged history entry is reported by Verify | `gui/test_app.py`, `gui/test_surfaces.py`, `test_damaged_data.py` |
+| Errors | An unexpected error shows a short notice and is logged as type and code location only. If Eva cannot start, it says so and that nothing was deleted, also when its log or data folder can't be opened. A leftover lock file is explained instead of being called a running Eva. A damaged reminder is still announced, without its text, and does not hold back the others; a damaged history entry is reported by Verify | `gui/test_app.py`, `gui/test_surfaces.py`, `test_damaged_data.py` |
 | Crash safety | A crash during execution leaves a consistent state; startup reconciliation marks it failed | `test_crash_and_sweep.py` |
 | No network | No network modules in the code; sockets disabled in tests; the running app owned no TCP/UDP endpoints (E0 check) | `test_boundaries.py` |
 | Layout and accessibility | Accessible names, 40 px targets, visible focus, keyboard operation, reduced motion (Windows or Eva's setting), sidebar collapses below 900 px; checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 | `gui/test_desktop.py`, `gui/test_redesign.py`, `screenshots/e0.2/scaling/results.json` |
@@ -37,10 +38,10 @@ Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main
 
 Voice, wake word, microphone, camera, screen capture, file access, cloud AI, company context, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing. The Privacy page shows each as "Not available in this build" or Off. The orb has looks for listening, speaking and voice checking, but nothing in this build can reach them.
 
-## Pending before E0.2 can be accepted
+## Pending before merging into `main`
 
-1. Owner reviews E0.2, including the screenshots in `docs/screenshots/e0.2/` (dark, light, scaling) against `docs/screenshots/e0.1/`.
-2. Owner runs `docs/manual-test-checklist-windows.md` (real Win+Alt+E press, tray, Tamil shaping by eye, keyboard order, wall-clock reminder, restart with lock on, high contrast, themes, clean-up).
+1. Owner reviews the correction pass (`IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md`).
+2. Owner runs `docs/manual-test-checklist-windows.md`, **first of all item 15, a real Win+Alt+E press**, which no automated test may send (then tray, Tamil shaping by eye, keyboard order, wall-clock reminder, restart with lock on, high contrast, themes, clean-up).
 3. Owner decides whether to merge `Vallidev` (already on GitHub) into `main`. All open questions in `IMPLEMENTATION_PLAN.md` §10 are answered.
 
 ## Known limitations
@@ -53,7 +54,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L4 | Withdrawn: the E0 report said Enter does nothing in the approval window. In fact Enter presses the focused button (Deny when the window opens), and a test proves it | — |
 | L5 | Tested on a Windows 11 Insider build only | Retest on a stable release before packaging (E7) |
 | L6 | Runs from source; no installer, no code signing, no auto-update | E7 |
-| L7 | Resolved in E0.1; in E0.2 idle CPU with the window open is 0.10 % of one core (0.009 % of the whole machine) | — |
+| L7 | Resolved in E0.1; idle CPU with the window open is 0.26 % of one core (0.022 % of the whole machine) in the latest run | — |
 | L8 | Decided (Q8): reminders still come due while paused; the card hides the text until Resume | — |
 | L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Revisit with E1 |
 | L10 | Resolved in E0.1: a missing or mismatched key stops Eva with a recovery message and no new key | — |
@@ -65,12 +66,14 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L16 | Deleted files are unlinked, not overwritten, so forensic tools may recover their encrypted contents | By design on SSDs, where overwriting is unreliable |
 | L17 | Factory reset removes only files with Eva's own names, and never follows a folder that is a link. Anything else you put in the data folder stays | By design |
 | L18 | Verify history cannot tell when the newest entries were cut off the end of the history outside Eva | E1 (`SECURITY.md` §15.1, E0.2-1) |
+| L19 | A leftover `eva.lock` that is marked read-only (a data folder restored from a backup, say) is still reported as a running Eva | Rare and safe: Eva does not start and nothing changes. Delete the file if Eva is not in the tray |
+| L20 | Checked only by the owner: a real Win+Alt+E press, a screen reader, real sleep, and a question coming forward when Eva's main window is minimised | `manual-test-checklist-windows.md` |
 
 ### Minor issues found by the E0.1 review, not yet fixed
 
 | # | Issue | Effect |
 |---|---|---|
-| M1 | The "clean-up on hold" notice waits for the next slow tick | It can appear up to 30 s after the hold starts |
+| M1 | Fixed in the correction pass: the "clean-up on hold" notice shows at start-up and right after the PC's clock is changed | — |
 | M2 | Fixed in E0.2: the status words stay at every width and the orb has a tooltip | — |
 | M3 | Reopening the welcome tour before an earlier one closed | Two welcome dialogs can stack |
 | M4 | The display-name rule's wording about full stops | The message is less precise than the rule |
@@ -80,16 +83,16 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | M8 | Fixed in E0.2: the two replies now name controls that exist | — |
 | M9 | A few database bookkeeping timestamps use the system clock directly | Bookkeeping only; reminder and retention times use Eva's clock |
 
-### Minor issues found by the E0.2 review, not yet fixed
+### Minor issues found by the E0.2 review, all fixed in the correction pass
 
-| # | Issue | Effect |
+| # | Issue | Now |
 |---|---|---|
-| M10 | Choosing Follow Windows after Reduce motion | Motion stays reduced until Eva restarts |
-| M11 | "Eva is waiting for your answer." after lock and unlock | The hint can stay although the question was dropped |
-| M12 | "Deleted 0 items." when a delete was refused because Eva is locked | Misleading words; nothing was deleted |
-| M13 | On the smallest screens (683x305) with a notice showing, the message box gets very short; at 125 % text, Unlock needs scrolling | Usable, but cramped |
-| M14 | Text over 1,000 characters is cut without a message | The end of a very long paste is lost |
-| M15 | Clear personal data can name "requests" as not removed even though its next step removed them | Too cautious; running it again clears the message |
-| M16 | `EvaTray.notify_approval` is never called | Unused code |
+| M10 | Choosing Follow Windows after Reduce motion needed a restart | Applies at once, and Eva follows a change in Windows while it runs |
+| M11 | "Eva is waiting for your answer." stayed after lock and unlock | It goes when the question is dropped |
+| M12 | "Deleted 0 items." when a delete was refused because Eva is locked | Says that Eva is locked and nothing was deleted |
+| M13 | On the smallest screens the message box got very short, and Unlock needed scrolling at 125 % text | Notices shrink to one short line, and Unlock is in view |
+| M14 | Text over 1,000 characters was cut without a message | Kept whole, not sent, with a message |
+| M15 | Clear personal data could name "requests" as not removed when they were | Names only what is still there |
+| M16 | `EvaTray.notify_approval` was never called | Removed |
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

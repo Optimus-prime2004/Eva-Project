@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner for **E0 only** on 2026-12-21. E0 and the E0.1 refinement are implemented on branch `Vallidev` (named `feature/e0-foundation` until 2026-12-22), pushed to GitHub and not merged into `main`; they stop for owner review. E1 does not start without the owner's approval. |
+| Status | Approved by the owner for **E0 only** on 2026-12-21. E0, the E0.1 and E0.2 refinements (§11, §12) and the final correction pass (§13) are implemented on branch `Vallidev` (named `feature/e0-foundation` until 2026-12-22), pushed to GitHub and not merged into `main`; they stop for owner review. E1 does not start without the owner's approval. |
 | Date | 2026-12-21, updated 2026-12-22 |
 | Inputs | `Eva-Standalone-Plan.md` v1.1, `ARCHITECTURE.md`, `SECURITY.md`, a read-only inventory of this PC's runtimes and hardware |
 
@@ -378,3 +378,14 @@ Plan: `docs/superpowers/plans/2026-12-22-e0.2-refinement.md`. Each finding was c
 | 6 Visual polish | Accepted as a request | n/a | Kolam identity, deeper orb, dated greeting, starter suggestions, command list in the help reply, approval window that leads with what and when, expiry bar, empty states | `gui/test_polish.py`, `screenshots/e0.2/` |
 | 7 Decisions | Recorded | n/a | Q2, Q3, Q5, Q6, Q7 and Q8 in §10 | This document |
 | 8 Independent review | A fresh reviewer agent read all of `src/eva`, E0 code included | n/a | 1 critical, 8 important and 8 of 17 minor findings fixed; the rest are in `STATUS.md` | `TEST_REPORT.md` |
+
+## 13. Final correction pass (owner brief of 2026-12-22, after an outside review of `b7b3802`)
+
+Scope: corrections only, no new milestone. Each finding was checked against the code first, and each fix has a test that failed before it.
+
+| Finding | Verdict | Root cause | Correction | Evidence |
+|---|---|---|---|---|
+| 1 Factory reset ownership | Verified and reproduced: a second Eva started during and right after the removal | The lock was released before the files were removed, the log opened before the lock was taken, the request was a stored flag, and a failing shutdown step skipped the reset without a word | Lock first, release last; the request is the event loop's exit code; every shutdown step runs; `reset.py` never touches the lock file | `gui/test_reset_ownership.py`: concurrent start, killed reset at three stages, locked file, partial failure, lost exit, restart |
+| 2 Minor issues (M1, M10 to M16) | Verified | See `STATUS.md` | All fixed | `gui/test_drafts.py`, `gui/test_small_windows.py`, `gui/test_surfaces.py`, `test_deletion.py` |
+| Found on the way: the global shortcut never worked | Eva's own finding | Qt hands the message over as a pointer object that is always false in a truth test; the old test used a plain number | Compared as a number; tested with real Windows messages sent to Eva's own window | `gui/test_app.py::test_eva_acts_on_real_windows_messages` |
+| 3 Independent review | A fresh reviewer checked all critical and important findings of both earlier reviews by undoing each fix, then this pass | n/a | 2 important and 5 minor findings, all fixed and re-checked by the same reviewer, who then called the branch ready to merge. The re-check found 3 more minor points: 2 fixed, 1 listed (L19) | `TEST_REPORT.md` |

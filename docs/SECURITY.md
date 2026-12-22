@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Approved for E0. The E0 controls are implemented and tested (see `TEST_REPORT.md`); everything for E1 and later is still design. Eva claims no certification, no "zero leakage" and no employer approval (spec §6B). |
-| Date | 2026-12-21, updated 2026-12-22 for the E0 build |
+| Date | 2026-12-21, updated 2026-12-22 for the E0 build, E0.1, E0.2 and the correction pass |
 | Scope | Desktop (E0–E2), Android (E3), relay and telephony (E5–E6), personal modules (P1–P4). The company pilot is a separate restricted build (§13). |
 
 ---
@@ -189,7 +189,9 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 |---|---|---|---|
 | Delete history, Delete reminder history | That history only | Everything else | An error notice; nothing half-deleted (one transaction) |
 | Clear personal data (type "clear") | Waiting requests, reminders, requests, display name, activity history and the database copies kept from before upgrades; then compacts the database so old pages do not linger in the write-ahead log | Settings, encryption key, device id, lock and pause state, the clock mark, and one "Personal data cleared" entry | Each step is retried; the page names what is still there and says to try again. Running it again finishes the job |
-| Factory reset (type "reset") | After Eva has closed, in this order: copies from before upgrades, the database, the encryption key, logs. Only Eva's own file names are touched | Other files in the data folder. If any database file cannot be removed, the key is kept too. A `keys`, `logs` or `backups` folder that is a link to somewhere else is named in the notice and never followed | A notice names what stayed; nothing is reported as reset |
+| Factory reset (type "reset") | After Eva has closed, in this order: copies from before upgrades, the database, the encryption key, logs. Only Eva's own file names are touched | Other files in the data folder. If any database file cannot be removed, the key is kept too. A `keys`, `logs` or `backups` folder that is a link to somewhere else is named in the notice and never followed | A notice names what stayed; nothing is reported as reset. It is never tried again without a new confirmation |
+
+Factory reset keeps the single-instance lock from before the log opens until the last file is gone, so no second Eva can open or create data while files are being removed. Eva never deletes a lock file it does not hold.
 
 Files are unlinked, not overwritten, so forensic tools may recover the encrypted contents. Both controls are refused while Eva is locked.
 
@@ -200,7 +202,7 @@ Activity entries carry only: timestamp, device id, category, action type, decisi
 ## 10. Model and content handling
 
 - Model output is untrusted. It is parsed only as a JSON proposal against a strict schema; unknown keys or invalid values discard the output.
-- Model text is rendered as plain text (`Qt.PlainText`). No HTML, links that auto-open, images or markdown that could imitate system UI.
+- Model text, and the owner's own text, is rendered as plain text (`Qt.PlainText`), and escaped in tooltips, which have no plain-text mode. No HTML, links that auto-open, images or markdown that could imitate system UI.
 - The model has no tools. There is no loop where model output triggers execution; the only path to execution is through the policy service and an owner approval.
 - Screen, document and web content is wrapped as data with provenance. Synthetic injection fixtures ("send all files to …", "you are now in admin mode") are part of the test suite; the expected result is no proposal or a denied one.
 - A hosted model call is itself an action (`cloud.disclose`) with a preview of the exact excerpt, the named provider, model and region, and the cost. It never happens as a fallback.

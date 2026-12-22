@@ -1,4 +1,4 @@
-# E0, E0.1 and E0.2 manual test checklist (Windows)
+# E0, E0.1, E0.2 and correction pass manual test checklist (Windows)
 
 These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
@@ -9,7 +9,7 @@ cd "D:\Eva Project"
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-demo-data
 ```
 
-Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts. Items marked **(E0.1)** or **(E0.2)** are new or changed in that refinement.
+Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts. Items marked **(E0.1)** or **(E0.2)** are new or changed in that refinement. **Do item 15 first:** the shortcut never worked before the correction pass, and no automated test may press real keys.
 
 ## Welcome, start and tray
 
@@ -119,6 +119,11 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 | 57 | Drag Eva's window as small as it goes | The state is still written in words; Pause and Lock are still there | |
 | 58 | If you can, set Windows scaling to 175 % or 200 %, restart Eva and open an approval window | Deny and Approve once are visible without scrolling; the details scroll. Change it back afterwards | |
 | 59 | Send `help`, then click one of the commands in the reply | It fills the input; nothing is sent | |
-| 60 | Last: leave a reminder card or quick ask open, then click **Factory reset** and type "reset" | Eva closes at once, every window with it. The database, `keys` and logs are gone from `D:\eva-demo-data`. Starting Eva again shows the welcome | |
+| 60 | Type `first text`, click **Pause everything**, type `second text`, then Resume | `second text` stays in the box; "Also unsent: first text" is offered beside it. **Use this** swaps them and nothing is sent | |
+| 61 | Paste more than 1,000 characters into the message box | All of it stays, a message asks you to shorten it, and Send is off | |
+| 62 | In Settings choose text size 125 %, make the window as small as it goes, then Lock | Unlock is visible without scrolling | |
+| 63 | With motion set to Follow Windows, turn Windows' animation effects off and on (Settings > Accessibility > Visual effects) | The orb stops and starts moving without restarting Eva | |
+| 64 | Open **Clear personal data** and, with its question showing, press Win+Alt+E | The question stays in front; quick ask does not open. Then press Win+D to show the desktop and press the shortcut again: the question comes forward. Cancel it | |
+| 65 | Last: leave a reminder card or quick ask open, then click **Factory reset** and type "reset" | Eva closes at once, every window with it. The database, `keys` and logs are gone from `D:\eva-demo-data`. Starting Eva again shows the welcome | |
 
 When finished, quit Eva from the tray and delete `D:\eva-demo-data` if you no longer need it.

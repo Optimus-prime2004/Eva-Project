@@ -6,6 +6,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-22 (correction pass): text set aside by a pause or lock is offered back beside the message box (Use this, or discard); a message over 1,000 characters is kept whole and explained instead of cut. 978 automated tests (347 unit, 242 integration, 389 GUI); the 389 GUI tests also pass on the real Windows desktop.
 - 2026-12-22 (E0.2 refinement, on the same unreleased build):
   - Clear personal data and Factory reset, in place of Delete all local data. Each step is retried and verified; a partial failure names what is left.
   - A dated greeting with the number of reminders left today, starter suggestions with icons, the help reply's commands as buttons that fill the input, and a tick on completed actions.
@@ -54,6 +55,17 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Fixed
 
+- 2026-12-22 (correction pass, each with a test that failed first):
+  - **The global shortcut (Win+Alt+E) did nothing in every earlier build.** Windows accepted it, but Eva ignored the press.
+  - A second Eva could start while a factory reset was removing files. Eva now holds its lock from before the log opens until the last file is gone.
+  - A factory reset could be skipped without a word when a shutdown step failed, and its request could outlive the exit it belonged to.
+  - Text hidden by a pause was joined to text typed meanwhile.
+  - Choosing Follow Windows needed a restart; the waiting hint outlived its question; a delete refused by the lock said "Deleted 0 items."; Clear personal data could name requests that were gone; the clean-up hold notice came late; the smallest windows were cramped at 125 % text.
+- 2026-12-22 (review of the correction pass, each with a test that failed first):
+  - Eva said nothing when its log or data folder could not be opened at start, and called a leftover lock file a running Eva.
+  - Stop, pressed while paused, moved half-typed text out of the box.
+  - The shortcut could open quick ask over a question that had the keyboard.
+  - Screen readers were given a tooltip's markup, and a data folder Eva may not write to was explained as a leftover lock (both found by the re-check).
 - 2026-12-22 (E0.2, each with a test that failed first):
   - An answer typed after New conversation could complete the request from the conversation before it.
   - A deletion that failed part-way left data behind without saying so.
@@ -88,6 +100,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Security
 
+- 2026-12-22 (correction pass): tooltips show the owner's text as text. At commit `2b3f915`, the first of this pass, a tooltip read it as HTML and loaded images it named; earlier builds had no such tooltips. Eva never deletes a lock file it does not hold.
 - 2026-12-22 (E0.2 independent review): Factory reset removes old copies first, touches only Eva's own file names and never follows a linked folder. Approving always sends the digest of the details on screen, and an approval that fails can still be canceled. A new encryption key is forced to disk before it is used.
 - 2026-12-22 (E0.1 independent review): a database from before E0.1 records its key check value only after the key decrypts one of its rows, so a wrong key is never trusted. Delete all local data also removes the database copies taken before upgrades, and clean-up removes those copies after 7 days.
 - 2026-12-22 (E0.1): Lock, pause and private-data rules moved from the widgets into `EvaCore` and the policy engine, so no screen can bypass them. The display name is stored encrypted (`private_settings`, migration 0002). A key check value detects a key that does not match the database; no replacement key is ever generated when data exists. The approval preview now includes the target, bound into the approval digest.

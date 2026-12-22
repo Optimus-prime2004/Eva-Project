@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| Correction pass | **978 passed** (offscreen) + **389 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (65 items) | n/a | Measured (below) |
 | E0.2 | **911 passed** (offscreen) + **325 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (60 items) | n/a | Measured (below) |
 | E0.1 | **821 passed** (offscreen) + **266 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: real launches, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (13 supported combinations ok, 2 below Eva's minimum window) | **Pending**: `docs/manual-test-checklist-windows.md` (53 items) | n/a | Measured (below) |
 | E0 | **526 passed** (offscreen) + **45 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: launch, shortcut registration, second instance, kill and relaunch, network check, resource use, scripted walkthrough (13 checks) | **Pending**: `docs/manual-test-checklist-windows.md` | n/a | Resource use measured (below) |
@@ -23,6 +24,69 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-22 — Correction pass — final check
+
+On `Vallidev` at `3d3b7e3` (all code of this pass; later commits change documents only). The parts of `scripts\check.ps1 -RealGui` were run separately with the same commands and settings.
+
+    ruff check src tests scripts                      All checks passed!
+    ruff format --check src tests scripts             126 files already formatted
+    python -m mypy                                    Success: no issues found in 87 source files
+    python -m pytest (7 processes, offscreen)         978 passed (27 + 589 + 37 + 41 + 10 + 82 + 192)
+    EVA_GUI_REAL=1 python -m pytest tests/gui         389 passed in 225.02s, real desktop
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found
+    capture_screenshots.py                            44 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+978 tests: 347 unit, 242 integration, 389 GUI. Two E0 and E0.1 tests were removed because the brief changed what they proved: one expected text to be cut at 1,000 characters, one expected hidden and new text to be joined.
+
+| Asked for in the brief | Test |
+|---|---|
+| Concurrent start during a reset | `test_no_other_eva_can_start_while_a_reset_runs`, `test_a_second_eva_touches_nothing_in_the_data_folder` |
+| Interrupted reset | `test_eva_starts_after_a_reset_that_was_killed` (3 stages), `test_a_reset_whose_exit_was_lost_is_not_kept_for_a_later_quit` |
+| Locked files, partial failure | `test_a_locked_file_is_reported_and_the_reset_never_resumes_by_itself`, `test_a_reset_that_breaks_says_so_and_releases_the_folder`, `test_a_shutdown_problem_does_not_keep_the_database_open` |
+| Restart after a reset | `test_eva_starts_as_new_after_a_successful_reset` |
+| Drafts kept apart, never sent | `gui/test_drafts.py` |
+| Small windows, large text | `gui/test_small_windows.py` |
+| Global shortcut, Windows settings, clock | `test_eva_acts_on_real_windows_messages` |
+
+The reset tests run Eva in separate processes on temporary folders. The locked file, killed reset and restart cases also pass on the code before this pass: they show that those cases hold, not that something changed.
+
+**Real tray icon:** Factory reset and Quit, each with a reminder card, an approval window and quick ask open: 6 of 6 closed Eva at once; the database was gone after each reset and intact after each quit.
+
+**Not run:** a real key press of Win+Alt+E (tests send the Windows message to Eva's own window instead), a real 2560x1440 screen, a real change of Windows scaling, a screen reader, real sleep, power loss, battery drain, and the owner's manual checklist.
+
+### 2026-12-22 — Correction pass — start-up, memory and idle CPU
+
+`measure.ps1 -Seconds 60`, same method and PC as before, code at `3d3b7e3`:
+
+    start-up: app.started after 1.04 s, window shown after 1.04 s
+    tray start-up: app.started after 0.99 s
+
+    State                 CPU ms Over s % of one core % of all 12 Working set MB Private MB
+    Window visible           156     60          0.26      0.0217          106.9       62.4
+    Window minimised          31     60         0.052      0.0043            107       62.4
+    Tray only (no window)      0     60             0           0           99.4         58
+
+All targets are met (idle CPU under 1 %, memory under 250 MB, start under 3 s). Idle CPU with the window open is above E0.2's 0.10 % and below E0.1's 0.31 %. Each figure is one run, so this may be variation or a small real cost; one run cannot tell.
+
+### 2026-12-22 — Correction pass — independent review
+
+A fresh reviewer agent (Claude Opus, no earlier context) worked in copies with synthetic data. **Earlier findings:** it checked every critical and important finding of the E0.1 and E0.2 reviews, mostly by undoing the fix and running its test (parts of E0.1 findings 1 and 2 were only read). Of 30 fixes undone, this pass's included, 28 made a test fail. All earlier findings were fixed except I5, which was only partly fixed. **This pass:** no critical, 2 important, 5 minor.
+
+| # | Finding | Fix | Test (failed first) |
+|---|---|---|---|
+| N1 (important) | A tooltip read the owner's text as HTML and loaded images it named; new in this pass | Escaped | `test_a_tooltip_shows_markup_as_text`, `test_no_tooltip_loads_an_image_named_in_the_owners_text` |
+| N2 (important, rest of I5) | Nothing was shown when the log or data folder could not be opened | A notice | `test_a_start_that_fails_before_the_database_says_so` |
+| N3 | A leftover lock was called a running Eva | Its own message | `test_a_leftover_lock_is_not_called_a_running_eva` |
+| N4 | Stop, while paused, moved half-typed text out of the box | Only pause and lock hide text | `test_stop_while_paused_leaves_the_text_being_typed` |
+| N5 | The shortcut opened quick ask over a question | The question comes forward | `test_the_shortcut_does_not_open_quick_ask_over_a_question` |
+| N6 | A late motion refresh used a closed database | Ignored after shutdown | `test_a_windows_setting_change_after_shutdown_is_ignored` |
+| N7 | Quick ask cut text at 32,767 characters | No cut | `test_quick_ask_keeps_a_very_long_paste_whole` |
+
+It also found the test for I2 (long text in the approval window) too weak; `test_the_last_character_of_a_long_word_is_painted` now compares pictures and fails when the painting is undone.
+
+**Re-check at `1c06a46` by the same reviewer: all seven and I5 fixed; "ready to merge into main: Yes".** Three processes competing for the lock never got in together (2,769 times taken). 218 random and systematic orders of pause, lock, stop and clear showed no hidden text. It found three new minor points: a tooltip's markup reached screen readers and a write-protected folder got the wrong advice (both fixed at `3d3b7e3`, each with a test that failed first, not seen by the reviewer), and a read-only leftover lock is still called a running Eva (`STATUS.md` L19).
 
 ### 2026-12-22 — E0.2 — final check after the review fixes
 
@@ -88,7 +152,7 @@ A fresh reviewer agent (Claude Opus, no earlier context) read all of `src/eva` a
 | I2 | Long unbroken text was cut off in the approval window | Such text wraps; nothing is added to it | `test_the_approval_window_shows_all_of_a_long_link` |
 | I3 | A card hidden during a pause was too small after Resume | The card follows its text | `test_a_card_masked_during_pause_fits_its_text_after_resume` |
 | I4 | A failing tick repeated at full speed; one unreadable reminder blocked the rest | Growing wait up to 30 s; the damaged one is announced without its text | `test_a_tick_that_keeps_failing_slows_down`, `test_an_unreadable_reminder_does_not_hold_back_the_others` |
-| I5 | Some start-up failures showed nothing | A notice and a log entry | `test_a_failed_start_says_so_and_deletes_nothing` |
+| I5 | Some start-up failures showed nothing | A notice and a log entry (only partly fixed here; completed in the correction pass) | `test_a_failed_start_says_so_and_deletes_nothing` |
 | I6 | Verify failed with an error on some damaged entries | They are reported as a broken history | `test_verify_reports_an_entry_that_cannot_be_read` |
 | I7 | A folder in use could end a reset without its report | The report always comes | `test_factory_reset_reports_even_when_an_empty_folder_is_in_use` |
 | I8 | A reset followed a linked `keys` folder and deleted files elsewhere | Links are reported, not followed; only Eva's file names are removed | `test_factory_reset_never_follows_a_linked_folder` |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner for E0 on 2026-12-21. **E0 and the E0.1 refinement are implemented** on branch `Vallidev` and await owner review; sections describing E1+ are still design. |
+| Status | Approved by the owner for E0 on 2026-12-21. **E0, the E0.1 and E0.2 refinements and the final correction pass are implemented** on branch `Vallidev` and await owner review; sections describing E1+ are still design. |
 | Date | 2026-12-21, updated 2026-12-22 for the E0 build and for E0.1 (§5.1, §6.4, §6.7, §8, §9, §13, §14) |
 | Source of truth | `Eva-Standalone-Plan.md` v1.1 (the "spec"). Where this document and the spec disagree, the spec wins until the owner approves the change. Every deviation is listed in §14. |
 | Companion documents | `SECURITY.md` (threat model, permissions, crypto), `IMPLEMENTATION_PLAN.md` (requirements, milestones, checklists), `PROGRESS.md`, `TEST_REPORT.md`, `../CHANGELOG.md` |
@@ -114,7 +114,8 @@ The Windows app is fully usable with no relay, no phone and no network (spec §7
 
 Rules:
 
-- **Single instance.** A `QLockFile` in the data directory prevents two Eva processes racing on reminders or approvals. A second launch shows "Eva is already running. Look for it in the system tray." for 5 s and exits with code 1 without opening the data. A lock left by a crashed or killed Eva is taken over (Qt checks the owning process id), which a test and a real kill-and-relaunch both confirmed. No local IPC server is opened for this (it would be an extra attack surface), so the second launch cannot raise the first window.
+- **Single instance.** A `QLockFile` in the data directory prevents two Eva processes racing on reminders or approvals. A second launch shows "Eva is already running. Look for it in the system tray." for 5 s and exits with code 1 without opening the data. A lock left by a crashed or killed Eva is taken over (Qt checks the owning process id), which a test and a real kill-and-relaunch both confirmed. No local IPC server is opened for this (it would be an extra attack surface), so the second launch cannot raise the first window. When nothing shows that an Eva on this PC holds the lock (an empty file, a lock from another PC name), Eva does not start, explains which file to delete, and never deletes it itself.
+- **The lock comes first and goes last.** `run_app` takes it before it opens the log or the database, and a refused second Eva touches nothing in the folder. A factory reset is requested by the event loop's exit code (`RESET_EXIT`), so it is not stored anywhere and can't run at a later quit. The files are removed after the database and log are closed and before the lock is released; the notice shows after the release, because it tells the owner to start Eva again. `reset.py` never touches `eva.lock`; its holder removes it by unlocking.
 - **No listening sockets, ever, on the desktop.** Remote features (E5) use an outbound connection to the relay.
 - **Workers are stateless and disposable.** One request per process lifetime where practical; killed on timeout, cancel, lock or emergency pause.
 - **Windows session lock** (`WTSRegisterSessionNotification`, E1): hides private content, stops capture and audio output, cancels pending local approvals. The E5 file broker may keep serving strictly approved remote requests while the owner remains signed in and the PC is locked (spec §3).
@@ -544,14 +545,16 @@ The orb animates only while it is visible, its window is not minimised, and moti
 - **Sidebar:** brand, New conversation, Home, Reminders, Activity, Privacy and security, Settings, and quick ask with its shortcut. Collapses to icons by the toggle or automatically below 900 px. Hidden while locked.
 - **Top bar:** page title, orb and its words, "On this PC" and "No network" chips, a theme menu, Pause everything (Resume when paused) and Lock. As it narrows it gives up, in order: chip words, long button labels, the page title, the privacy chips and the theme button. The status words, Pause and Lock never go.
 - **Home:** the orb, a greeting (with the display name only if the owner gave one), a line with the date and how many reminders are left today (no count while paused or locked), and suggestions for real features only (a suggestion fills the composer and never sends). Then the conversation: the owner's messages as bubbles, Eva's as plain text grouped under one header, with a tick on completed actions. Only Eva's built-in help reply shows its commands as buttons, and they too only fill the composer. **New conversation** starts a new session in the core and forgets an unfinished request; a request already waiting for approval stays open. A strip shows a waiting request with its countdown and Review. The floating composer is multiline (Enter sends, Shift+Enter adds a line), has a clear button, and shows its keyboard hint below.
-- **Unsent text** (Home and quick ask) is taken off screen on pause and lock, comes back afterwards, and is dropped by a clear (`drafts.py`).
+- **Unsent text** (Home and quick ask) is taken off screen on pause and lock, comes back afterwards, and is dropped by a clear or a new conversation (`drafts.py`). Texts from different moments are never joined: the latest returns to the box and an earlier one is offered in a bar with **Use this** (swaps the two) and a discard button. Neither sends anything. Text over 1,000 characters stays whole, with a message, and can't be sent.
+- **Windows messages:** one native event filter handles the global shortcut, a changed Windows setting (motion) and a changed clock (reminders, expiries and the clean-up hold). Tests must send it real messages: Qt's pointer object is always false in a truth test, which kept the shortcut from working until the correction pass.
+- **Tooltips** that hold the owner's text are escaped, because Qt reads a tooltip that looks like HTML as HTML.
 - **Notices:** paused, clean-up on hold, and "Something went wrong inside Eva" (with Dismiss) sit above the page.
 - **Locked:** only the lock page shows: what is hidden, the local-demo note and Unlock (local demo).
 - No working-looking control exists for an unbuilt feature; the Privacy page lists them as "Not available in this build".
 
 ### 9.5 Quick ask (tray or the global shortcut)
 
-The default shortcut is **Win+Alt+E**. Settings offers Win+Alt+E, Ctrl+Alt+Space, Ctrl+Shift+Space or a custom one (at least two of Ctrl, Alt, Shift, Win plus A to Z, 0 to 9, F1 to F12 or Space). Registration uses `RegisterHotKey` with `MOD_NOREPEAT` on the main window; if Windows refuses it, Settings says so.
+The default shortcut is **Win+Alt+E**. Settings offers Win+Alt+E, Ctrl+Alt+Space, Ctrl+Shift+Space or a custom one (at least two of Ctrl, Alt, Shift, Win plus A to Z, 0 to 9, F1 to F12 or Space). Registration uses `RegisterHotKey` with `MOD_NOREPEAT` on the main window; if Windows refuses it, Settings says so. While a question is open (a delete confirmation, the welcome), the shortcut brings that forward instead of opening quick ask behind its back; while locked it brings the lock screen.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
