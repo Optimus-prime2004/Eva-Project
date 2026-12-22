@@ -231,7 +231,8 @@ class SettingRow(QWidget):
         self.title_label = wrapped(title)
         text.addWidget(self.title_label)
         self.detail_label = wrapped(detail, role="small")
-        self.detail_label.setVisible(bool(detail))
+        if not detail:  # hide() only: showing a widget before it has a parent makes it a
+            self.detail_label.hide()  # window of its own, which flashes on the desktop
         text.addWidget(self.detail_label)
         row.addLayout(text, 1)
         if control is not None:
@@ -519,7 +520,8 @@ class Banner(QFrame):
         text_box.setSpacing(2)
         self.title_label = wrapped(title, tone=tone if tone != "info" else "accent")
         self.title_label.setStyleSheet("font-weight: 600;")
-        self.title_label.setVisible(bool(title))
+        if not title:  # hide() only, as in SettingRow
+            self.title_label.hide()
         text_box.addWidget(self.title_label)
         self.text_label = wrapped(text)
         text_box.addWidget(self.text_label)

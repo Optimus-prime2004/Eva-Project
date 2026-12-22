@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
-from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -573,3 +573,43 @@ def test_floating_surfaces_have_no_graphics_effect(ui: Ui) -> None:
         ui.window.reminder_popup.card,
     ):
         assert surface.graphicsEffect() is None
+
+
+class _WindowShowSpy(QObject):
+    """Records every top-level widget that is shown while installed on the application."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shown: list[str] = []
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Show and isinstance(watched, QWidget) and watched.isWindow():
+            self.shown.append(type(watched).__name__)
+        return False
+
+
+def test_building_eva_shows_no_stray_windows(ui: Ui, qtbot: QtBot) -> None:
+    # A label made visible before it had a parent became a window of its own: 23 of them
+    # flashed on the desktop while Eva started.
+    from eva.desktop.ui.onboarding import OnboardingDialog
+
+    app = QApplication.instance()
+    assert app is not None
+    spy = _WindowShowSpy()
+    app.installEventFilter(spy)
+    try:
+        window = MainWindow(ui.controller, ui.fonts)
+        OnboardingDialog(ui.controller, "Win+Alt+E", window)
+        ConfirmDialog(window, Confirmation("Delete everything?", "Gone.", "Delete", "delete"))
+        built = list(spy.shown)
+        for page in ui.window.pages():
+            ui.window.show_page(page)
+        open_approval(ui, qtbot)
+        qtbot.wait(20)
+    finally:
+        app.removeEventFilter(spy)
+        window.close_all_popups()
+        window.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert built == []
+    assert [name for name in spy.shown if name != "ApprovalWindow"] == []
