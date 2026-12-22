@@ -141,7 +141,8 @@ class Overlay(QWidget):
     def forget(self) -> None:
         """Drop unsent text and the last reply (a new conversation, or personal data cleared)."""
         self.draft.drop()
-        self.input.clear()
+        self.input.setText("")  # not clear(): that can be undone with Ctrl+Z
+        self.input.setPlaceholderText("Ask Eva")
         self.reply_label.clear()
         self.reply_label.setVisible(False)
         if self.isVisible():
@@ -258,7 +259,7 @@ class Overlay(QWidget):
         text = self.input.text()
         if not text.strip():
             return
-        self.input.clear()
+        self.input.setText("")
         turn = self._controller.send(text)
         if turn is not None:
             self.reply_label.setText(turn.reply_text)

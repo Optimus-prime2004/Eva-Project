@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PySide6.QtCore import QTimer
@@ -20,7 +21,7 @@ from eva.desktop.ui.instance import acquire_instance_lock
 from eva.infra.logging_setup import LOG_FILE, close_logging, configure_logging
 from eva.infra.paths import ensure_layout
 from eva.infra.storage.reset import ResetReport
-from tests.helpers import MARKER, T0, ZONE, FakeProtector
+from tests.helpers import MARKER, T0, ZONE, FakeProtector, make_env
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -264,3 +265,114 @@ def test_factory_reset_notice_names_what_stayed(tmp_path: Path) -> None:
     assert "Eva was reset" not in partial
     assert "eva.db" in partial and "logs/eva.log" in partial and "keys" in partial
     assert str(root) in partial
+
+
+RUN_WITH_TRAY = """
+import json, os, sys
+from datetime import timedelta
+from PySide6.QtCore import QTimer
+import eva.app as appmod
+import eva.infra.security.dpapi as dpapi
+from eva.core.clock import SystemClock
+from tests.helpers import FakeProtector
+opened, how = sys.argv[1], sys.argv[2]
+class Shifted(SystemClock):
+    off = timedelta()
+    def now(self):
+        return super().now() + self.off
+dpapi.DpapiKeyProtector = FakeProtector
+appmod.SystemClock = Shifted
+notices, seen = [], {}
+appmod._notice = lambda text, **_k: notices.append(text)
+appmod._wire_hotkey = lambda *_a: None
+real_compose = appmod.compose
+def compose(*a, **k):
+    c = real_compose(*a, **k)
+    c.window.maybe_onboard = lambda: None
+    c.window.set_hide_on_close(True)  # what a real tray icon turns on
+    def go():
+        c.controller.send("remind me to stretch in 10 minutes")
+        approval = c.window.approval_windows()[0]
+        if opened == "card":
+            c.controller.approve(approval.request_id, approval._view.digest)
+            approval.hide()
+            Shifted.off = timedelta(minutes=10, seconds=5)
+            c.controller.tick()
+        elif opened == "quick ask":
+            c.window.overlay.toggle()
+        QTimer.singleShot(200, leave)
+    def leave():
+        seen["windows"] = sum(w.isVisible() for w in appmod.QApplication.topLevelWidgets())
+        c.controller.request_factory_reset() if how == "reset" else c.quit()
+    QTimer.singleShot(200, go)
+    QTimer.singleShot(6000, lambda: appmod.QApplication.exit(7))  # still running: the bug
+    return c
+appmod.compose = compose
+code = appmod.run_app(["eva"])
+left = sum(w.isVisible() for w in appmod.QApplication.topLevelWidgets())
+print(json.dumps({"code": code, "notices": notices, "left": left, **seen}))
+"""
+
+
+def _run_child(child: str, root: Path, *args: str) -> dict[str, Any]:
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "EVA_DATA_DIR": str(root),
+           "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)])}  # fmt: skip
+    result = subprocess.run(
+        [sys.executable, "-c", child, *args], env=env, capture_output=True, timeout=90,
+        check=False,
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr[-2000:]
+    outcome: dict[str, Any] = json.loads(result.stdout.decode().strip().splitlines()[-1])
+    return outcome
+
+
+@pytest.mark.parametrize("how", ["reset", "quit"])
+@pytest.mark.parametrize("opened", ["card", "approval", "quick ask"])
+def test_leaving_always_works_while_other_windows_are_open(
+    tmp_path: Path, opened: str, how: str
+) -> None:
+    # With a tray the main window hides instead of closing, which can veto a polite quit. A
+    # reset that never ran would then erase whatever was added before some later quit.
+    root = tmp_path / "Eva"
+    outcome = _run_child(RUN_WITH_TRAY, root, opened, how)
+    assert outcome["windows"] >= 2
+    assert outcome["code"] == 0
+    assert outcome["left"] == 0
+    assert (root / "eva.db").exists() is (how == "quit")
+    assert len(outcome["notices"]) == (1 if how == "reset" else 0)
+
+
+BAD_START = """
+import json, sys
+import eva.app as appmod
+import eva.infra.security.dpapi as dpapi
+from tests.helpers import FakeProtector
+dpapi.DpapiKeyProtector = FakeProtector
+notices = []
+appmod._notice = lambda text, **_k: notices.append(text)
+appmod._wire_hotkey = lambda *_a: None
+if sys.argv[1] == "startup":
+    def fail(self):
+        raise ValueError("ZX-MARKER-7731")
+    appmod.DesktopController.startup = fail
+code = appmod.run_app(["eva"])
+print(json.dumps({"code": code, "notices": notices}))
+"""
+
+
+@pytest.mark.parametrize("problem", ["database", "startup"])
+def test_a_failed_start_says_so_and_deletes_nothing(tmp_path: Path, problem: str) -> None:
+    root = tmp_path / "Eva"
+    env = make_env(ensure_layout(root).root)
+    env.store.close()
+    if problem == "database":
+        (root / "eva.db").write_bytes(b"garbage" * 2000)
+    before = (root / "eva.db").read_bytes()
+    outcome = _run_child(BAD_START, root, problem)
+    assert outcome["code"] == 4
+    assert len(outcome["notices"]) == 1
+    assert "Nothing was deleted" in outcome["notices"][0] and str(root) in outcome["notices"][0]
+    log = (root / "logs" / LOG_FILE).read_text(encoding="utf-8")
+    assert "app.start_failed" in log and MARKER not in log
+    if problem == "database":
+        assert (root / "eva.db").read_bytes() == before

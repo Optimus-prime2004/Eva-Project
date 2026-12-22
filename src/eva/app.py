@@ -11,6 +11,7 @@ from pathlib import Path
 from types import TracebackType
 
 from PySide6.QtCore import (
+    QCoreApplication,
     QLockFile,
     QObject,
     QTimer,
@@ -69,6 +70,14 @@ MIGRATION_ERROR_TEXT = (
 )
 
 
+def start_error_text(root: Path) -> str:
+    return (
+        "Eva could not start because of a problem with its data or with Windows. Nothing was "
+        "deleted. Restart your PC and start Eva again. If this keeps happening, make a copy of "
+        f"Eva's data folder before you change anything in it. Folder: {root}"
+    )
+
+
 def factory_reset_notice(report: ResetReport, root: Path) -> str:
     """What Eva says after removing its files: done, or exactly what stayed and where."""
     if report.complete:
@@ -105,6 +114,13 @@ def _qt_message(mode: QtMsgType, _context: object, _message: str) -> None:
     logging.getLogger("eva.qt").log(_QT_LEVELS.get(mode, logging.WARNING), "qt.message")
 
 
+def leave() -> None:
+    """Stop Eva for certain. app.quit() asks every window to close first, and with a tray the
+    main window hides instead, which can veto it: Eva would stay up after the owner chose Quit
+    or a factory reset."""
+    QCoreApplication.exit(0)
+
+
 @dataclass
 class Composition:
     store: SqliteStore
@@ -114,7 +130,7 @@ class Composition:
     tray: EvaTray | None = None
     hotkey: object | None = None
     shutdown_hooks: list[Callable[[], None]] = field(default_factory=list)
-    quit: Callable[[], None] = lambda: None
+    quit: Callable[[], None] = leave
     reset_requested: bool = False
 
     def begin_factory_reset(self) -> None:
@@ -127,6 +143,7 @@ class Composition:
         for hook in reversed(self.shutdown_hooks):
             hook()
         self.window.close_all_popups()
+        self.window.hide()
         if self.tray is not None:
             self.tray.hide()
         self.store.close()
@@ -162,11 +179,11 @@ def compose(
     motion_off = bool(preference) if preference is not None else bool(reduce_motion)
     controller = DesktopController(core, reduce_motion=motion_off)
     window = MainWindow(controller, data_folder=str(layout.root))
-    composition = Composition(store, core, controller, window, quit=app.quit)
+    composition = Composition(store, core, controller, window)
     controller.factory_reset_requested.connect(composition.begin_factory_reset)
 
     if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
-        tray = EvaTray(controller, window.bring_to_front, window.overlay.toggle, app.quit)
+        tray = EvaTray(controller, window.bring_to_front, window.overlay.toggle, leave)
         tray.show()
         window.set_hide_on_close(True)
         controller.reminder_delivered.connect(
@@ -278,6 +295,14 @@ class RunState:
     factory_reset: bool = False
 
 
+def _start_failed(layout: DataLayout) -> int:
+    """Under pythonw there is no console: without this Eva would just not appear. Only the
+    error's type and code location are logged."""
+    logging.getLogger("eva.app").exception("app.start_failed")
+    _notice(start_error_text(layout.root))
+    return 4
+
+
 def _run_locked(
     app: QApplication,
     layout: DataLayout,
@@ -314,6 +339,8 @@ def _run_locked(
         log_event("app.migration_refused")
         _notice(MIGRATION_ERROR_TEXT)
         return 3
+    except Exception:
+        return _start_failed(layout)
 
     log_event(
         "app.started",
@@ -323,7 +350,12 @@ def _run_locked(
         qt_version=qVersion(),
     )
     notifier.raised.connect(composition.controller.report_error)
-    composition.controller.startup()
+    try:
+        composition.controller.startup()
+    except Exception:
+        code = _start_failed(layout)
+        composition.shutdown()
+        return code
     composition.controller.start_timer()
     if "--minimized" in argv and composition.tray is not None:
         composition.window.hide()

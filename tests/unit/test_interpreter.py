@@ -287,3 +287,27 @@ def test_arbitrary_text_never_raises_or_proposes_without_remind(text: str) -> No
     result = run(text)
     if isinstance(result, Propose):
         assert text.strip().casefold().startswith("remind")
+
+
+@pytest.mark.parametrize(
+    ("text", "due"),
+    [
+        ("remind me tomorrow to call mom at 5 pm", "2026-12-22T11:30:00.000000Z"),
+        ("remind me on 2026-12-25 to call mom at 5 pm", "2026-12-25T11:30:00.000000Z"),
+        ("remind me today to call mom at 5 pm", "2026-12-21T11:30:00.000000Z"),
+    ],
+)
+def test_a_day_said_first_is_the_day_used(text: str, due: str) -> None:
+    result = run(text)
+    assert due_of(result) == due
+    assert isinstance(result, Propose) and result.proposal.params["text"] == "Call mom"
+
+
+def test_a_day_said_first_survives_an_unclear_time() -> None:
+    asked = ask("remind me tomorrow to call mom at 5")
+    assert due_of(run("pm", asked.draft)) == "2026-12-22T11:30:00.000000Z"
+
+
+def test_two_different_days_ask_instead_of_guessing() -> None:
+    ask("remind me tomorrow to send the report due on 2026-12-25 at 5 pm")
+    ask("remind me tomorrow to send the report in 5 minutes")

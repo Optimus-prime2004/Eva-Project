@@ -1,11 +1,14 @@
 """Factory reset: remove every file Eva keeps in its data folder, and nothing else.
 
-Runs after Eva has closed its database, log file and instance lock. The database goes first;
-if any part of it stays, the key is kept, because a database without its key could never be
-opened again and would still hold the data."""
+Runs after Eva has closed its database, log file and instance lock. Copies from before upgrades
+go first, so a reset cut short never leaves one behind an Eva that looks new. The key goes only
+once the database is gone, because a database without its key could never be opened again and
+would still hold the data. Only Eva's own file names are touched, and a folder that is a link to
+somewhere else is reported, never followed."""
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,19 +43,22 @@ def factory_reset(layout: DataLayout, *, wait: float = WAIT) -> ResetReport:
         failed.append(name)
         return False
 
-    database_gone = all([remove(layout.root / name) for name in DATABASE_FILES])
-    for path in sorted(layout.backups.glob("eva.db.bak-*")):
-        remove(path)
-    kept: list[str] = []
-    if database_gone:
-        for path in sorted(p for p in layout.keys.glob("*") if p.is_file()):
+    def remove_all(folder: Path, pattern: str) -> None:
+        if folder.is_symlink() or folder.is_junction():
+            failed.append(f"{folder.name} (a link to another folder)")
+            return
+        for path in sorted(folder.glob(pattern)):
             remove(path)
+
+    remove_all(layout.backups, "eva.db.bak-*")
+    kept: list[str] = []
+    if all([remove(layout.root / name) for name in DATABASE_FILES]):
+        remove_all(layout.keys, "dek.v*")
     else:
         kept.append("keys")
-    for path in sorted(layout.logs.glob("eva.log*")):
-        remove(path)
+    remove_all(layout.logs, "eva.log*")
     remove(layout.instance_lock)
     for folder in (layout.keys, layout.backups, layout.logs):
-        if folder.is_dir() and not any(folder.iterdir()):
+        with contextlib.suppress(OSError):  # not empty, or in use: an empty folder is harmless
             folder.rmdir()
     return ResetReport(tuple(removed), tuple(failed), tuple(kept))

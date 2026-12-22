@@ -30,6 +30,7 @@ from eva.desktop.ui.widgets import (
     FlowLayout,
     IconButton,
     IconLabel,
+    WrappedLabel,
     button,
     clear_layout,
     clock_text,
@@ -139,7 +140,7 @@ def today_line(now: datetime, left: int | None) -> str:
     return f"{day}. {count} left today."
 
 
-class BubbleText(QLabel):
+class BubbleText(WrappedLabel):
     """Word-wrapped text that asks for its natural one-line width, up to its maximum, so a
     short message stays on one line and a long one wraps. It can still shrink when the window
     is narrow."""
@@ -395,7 +396,7 @@ class ConversationPage(QWidget):
         text = self.input.text()
         if not text.strip():
             return
-        self.input.clear()
+        self.input.setText("")
         self._controller.send(text)
 
     def _clear(self) -> None:
@@ -417,7 +418,8 @@ class ConversationPage(QWidget):
 
     def _forget_draft(self) -> None:
         self.draft.drop()
-        self.input.clear()
+        self.input.setText("")
+        self._sync_controls()
 
     def _sync_controls(self) -> None:
         paused = self._controller.paused

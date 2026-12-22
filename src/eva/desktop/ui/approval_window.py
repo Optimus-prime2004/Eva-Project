@@ -118,6 +118,7 @@ class ApprovalWindow(QWidget):
         self._on_approve = on_approve
         self._on_deny = on_deny
         self._on_close = on_close
+        self._digest = view.digest  # of the details shown; approving always sends this one
         self._decided = False
         self.setObjectName("ApprovalWindow")
         self.setProperty("trusted", True)
@@ -329,6 +330,8 @@ class ApprovalWindow(QWidget):
 
     def present(self) -> None:
         """Show, raise and focus Deny. Approve once arms ARM_DELAY_MS after every show."""
+        if self.isMinimized():
+            self.showNormal()
         self._fit_screen()
         self.show()
         self.raise_()
@@ -376,7 +379,13 @@ class ApprovalWindow(QWidget):
         self._decided = True
         self.approve_button.setEnabled(False)
         self.deny_button.setEnabled(False)
-        self._on_approve(self._view.id, self._view.digest)
+        try:
+            self._on_approve(self._view.id, self._digest)
+        except Exception:
+            # Nothing was approved: closing or denying must still cancel the request.
+            self._decided = False
+            self.deny_button.setEnabled(True)
+            raise
         self.hide()
 
     def _deny(self) -> None:

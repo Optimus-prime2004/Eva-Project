@@ -89,6 +89,7 @@ class DesktopController(QObject):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.tick)
         self._running = False
+        self._failures = 0  # ticks failed in a row
         self._held = False
         for signal in (self.approvals_changed, self.reminders_changed, self.controls_changed):
             signal.connect(self._reschedule)
@@ -151,6 +152,11 @@ class DesktopController(QObject):
             self._timer.setTimerType(Qt.TimerType.CoarseTimer)
             self._timer.start(FAST_TICK_MS)
             raise
+        if self._failures:
+            # Whatever failed (a full disk, a damaged row) is still due: without a wait that
+            # grows, the next tick would follow at once and fail again, at full speed.
+            wait = min(FAST_TICK_MS * 2 ** min(self._failures - 1, 10), IDLE_TICK_MS)
+            interval, kind = max(interval, wait), Qt.TimerType.CoarseTimer
         self._timer.setTimerType(kind)
         self._timer.start(interval)
 
@@ -159,6 +165,11 @@ class DesktopController(QObject):
         # expiries would stop until something else changed.
         try:
             self._tick()
+        except Exception:
+            self._failures += 1
+            raise
+        else:
+            self._failures = 0
         finally:
             self._reschedule()
 

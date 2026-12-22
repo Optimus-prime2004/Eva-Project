@@ -3,6 +3,9 @@ steps, a read-back check and a report that names what failed. Temporary folders 
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -293,3 +296,58 @@ def test_factory_reset_retries_a_file_windows_holds_briefly(
     report = factory_reset(ensure_layout(root), wait=0)
     assert report.complete
     assert calls[0] == 2
+
+
+def _link(link: Path, target: Path) -> None:
+    link.rmdir()
+    result = subprocess.run(
+        [os.environ["COMSPEC"], "/c", "mklink", "/J", str(link), str(target)],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows feature")
+def test_factory_reset_never_follows_a_linked_folder(tmp_path: Path) -> None:
+    layout, elsewhere = ensure_layout(tmp_path / "Eva"), tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    for name in ("dek.v1.bin", "photo.jpg", "eva.log", "eva.db.bak-v1-20261201T000000"):
+        (elsewhere / name).write_bytes(b"mine")
+    for folder in (layout.keys, layout.logs, layout.backups):
+        _link(folder, elsewhere)
+    report = factory_reset(layout, wait=0)
+    assert len(list(elsewhere.iterdir())) == 4
+    assert not report.complete
+    assert {name.split(" ")[0] for name in report.failed} == {"keys", "logs", "backups"}
+
+
+def test_factory_reset_leaves_other_files_in_the_keys_folder(tmp_path: Path) -> None:
+    layout = ensure_layout(tmp_path / "Eva")
+    (layout.keys / "dek.v1.bin").write_bytes(b"key")
+    (layout.keys / "mine.txt").write_bytes(b"mine")
+    assert factory_reset(layout, wait=0).complete
+    assert [p.name for p in layout.keys.iterdir()] == ["mine.txt"]
+
+
+def test_factory_reset_reports_even_when_an_empty_folder_is_in_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = ensure_layout(tmp_path / "Eva")
+    (layout.logs / "eva.log").write_bytes(b"{}")
+
+    def in_use(_self: Path) -> None:
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "rmdir", in_use)
+    report = factory_reset(layout, wait=0)
+    assert report.complete and "logs/eva.log" in report.removed
+
+
+def test_factory_reset_removes_old_copies_before_the_database(tmp_path: Path) -> None:
+    # Killed part-way, a reset must not leave a copy behind an Eva that looks new.
+    layout = ensure_layout(tmp_path / "Eva")
+    layout.database.write_bytes(b"db")
+    (layout.backups / "eva.db.bak-v1-20261201T000000").write_bytes(b"copy")
+    removed = factory_reset(layout, wait=0).removed
+    assert removed.index("backups/eva.db.bak-v1-20261201T000000") < removed.index("eva.db")

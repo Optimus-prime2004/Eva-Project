@@ -11,9 +11,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from eva.core.audit.events import ActivityEvent, ChainedEvent
+from eva.core.audit.events import GENESIS, UNREADABLE_EVENT, ActivityEvent, ChainedEvent
 from eva.core.canonical import canonical_json
 from eva.core.domain.models import (
+    UNREADABLE_TITLE,
     ActionRequest,
     Approval,
     ApprovalMethod,
@@ -131,6 +132,10 @@ def _dt(text: str | None) -> datetime | None:
 
 def _req_dt(text: str) -> datetime:
     return parse_utc_iso(text)
+
+
+def _mac_bytes(value: object) -> bytes:
+    return value if isinstance(value, bytes) else GENESIS  # not a MAC: changed outside Eva
 
 
 # The migrator names each backup eva.db.bak-v<old version>-<UTC time>.
@@ -349,7 +354,11 @@ class SqliteTx:
 
     def _row_to_reminder(self, row: tuple[Any, ...]) -> Reminder:
         rid, source, title_enc, due, zone, state, created, canceled = row
-        return Reminder(rid, source, self._dec("reminders", "title_enc", rid, title_enc),
+        try:
+            title = self._dec("reminders", "title_enc", rid, title_enc)
+        except DecryptionError, ValueError:
+            title = UNREADABLE_TITLE
+        return Reminder(rid, source, title,
                         _req_dt(due), zone, ReminderState(state), _req_dt(created),
                         _dt(canceled))  # fmt: skip
 
@@ -436,7 +445,7 @@ class SqliteTx:
         row = self._c.execute(
             "SELECT row_mac FROM activity_log ORDER BY seq DESC LIMIT 1"
         ).fetchone()
-        return None if row is None else bytes(row[0])
+        return None if row is None else _mac_bytes(row[0])
 
     def activity_rows(self) -> list[ChainedEvent]:
         rows = self._c.execute(
@@ -445,8 +454,11 @@ class SqliteTx:
         ).fetchall()
         out: list[ChainedEvent] = []
         for seq, ts, dev, cat, atype, dec, outc, rec, err, prev, mac in rows:
-            event = ActivityEvent(_req_dt(ts), dev, cat, atype, dec, outc, rec, err)
-            out.append(ChainedEvent(event, bytes(prev), bytes(mac), seq))
+            try:
+                event = ActivityEvent(_req_dt(ts), dev, cat, atype, dec, outc, rec, err)
+            except ValueError, TypeError, AttributeError:
+                event = UNREADABLE_EVENT  # its MAC cannot match, so Verify reports this entry
+            out.append(ChainedEvent(event, _mac_bytes(prev), _mac_bytes(mac), seq))
         return out
 
     def purge_activity_through(self, seq: int) -> int:

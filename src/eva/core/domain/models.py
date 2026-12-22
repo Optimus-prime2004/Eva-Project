@@ -143,6 +143,10 @@ class Lateness(StrEnum):
     MISSED = "missed"
 
 
+# Stands in for a title whose stored bytes are damaged, so one bad row never blocks the rest.
+UNREADABLE_TITLE = "A reminder whose text can't be read"
+
+
 @dataclass(frozen=True)
 class Reminder:
     id: str

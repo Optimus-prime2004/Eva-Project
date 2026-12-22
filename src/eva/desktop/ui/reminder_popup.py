@@ -49,6 +49,8 @@ class ReminderPopup(QWidget):
         self._controller = controller
         self._on_open = on_open
         self._queue: list[Delivered] = []
+        self._masked = False
+        self._put_away = False  # closed with Esc before its text could be read
         self.setWindowTitle("Eva reminder")
         self.setAccessibleName("Eva reminder")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -105,6 +107,7 @@ class ReminderPopup(QWidget):
         self._queue.extend(c for c in cards if c.occurrence_id not in known)
         if self._queue:
             self._render()
+            self._put_away = False
             self._place()
             self.show()
             self.raise_()
@@ -115,14 +118,19 @@ class ReminderPopup(QWidget):
         if self._queue:
             fresh = {c.occurrence_id: c for c in self._controller.undismissed_cards()}
             self._queue = [fresh[c.occurrence_id] for c in self._queue if c.occurrence_id in fresh]
+        was_masked = self._masked
         self._render()
+        if self._queue and was_masked and not self._masked and self._put_away:
+            self.show()
+            self._place()
 
     def _render(self) -> None:
         if not self._queue:
             self.hide()
             return
         current = self._queue[0]
-        if self._controller.locked or current.hidden:
+        self._masked = self._controller.locked or current.hidden
+        if self._masked:
             self.title_label.setText(LOCKED_TITLE)
             self.when_label.setText(LOCKED_BODY if self._controller.locked else PAUSED_BODY)
             self.late_label.setVisible(False)
@@ -132,8 +140,11 @@ class ReminderPopup(QWidget):
             text = LATENESS_TEXT[current.lateness]
             self.late_label.setText(text)
             self.late_label.setVisible(bool(text))
-        self.dismiss_button.setEnabled(not self._controller.locked)
+        # A reminder nobody could read yet must not be dismissed.
+        self.dismiss_button.setEnabled(not self._masked)
         self.count_label.setText(f"1 of {len(self._queue)}" if len(self._queue) > 1 else "")
+        if self.isVisible():
+            self._place()  # its size follows its text
 
     def _dismiss(self) -> None:
         if not self._queue:
@@ -149,6 +160,7 @@ class ReminderPopup(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
         if event.key() == Qt.Key.Key_Escape:
+            self._put_away = self._masked
             self.hide()  # out of the way; the reminder stays undismissed
             return
         super().keyPressEvent(event)
@@ -158,5 +170,11 @@ class ReminderPopup(QWidget):
         if screen is None:
             return
         area = screen.availableGeometry()
-        self.adjustSize()
+        inner, outer = self.card.layout(), self.layout()
+        if inner is not None and outer is not None:
+            # Inside out, so the new text counts now rather than after the next event. Not
+            # adjustSize(): it measures the text at a wider width than the card has.
+            inner.activate()
+            outer.activate()
+            self.resize(self.width(), outer.totalHeightForWidth(self.width()))
         self.move(area.right() - self.width() - 8, area.bottom() - self.height() - 8)

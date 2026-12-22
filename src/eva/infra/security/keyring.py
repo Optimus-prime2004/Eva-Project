@@ -75,6 +75,9 @@ class KeyRing:
         key_dir.mkdir(parents=True, exist_ok=True)
         dek = secrets.token_bytes(32)
         tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(MAGIC + protector.protect(dek))
+        with tmp.open("wb") as file:
+            file.write(MAGIC + protector.protect(dek))
+            file.flush()
+            os.fsync(file.fileno())  # the only copy: a power cut must not lose it
         os.replace(tmp, path)
         return cls(dek)

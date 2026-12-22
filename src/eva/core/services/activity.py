@@ -11,7 +11,15 @@ import hmac
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from eva.core.audit.events import GENESIS, ActivityEvent, ChainResult, MacFn, chain, verify_chain
+from eva.core.audit.events import (
+    GENESIS,
+    UNREADABLE_EVENT,
+    ActivityEvent,
+    ChainResult,
+    MacFn,
+    chain,
+    verify_chain,
+)
 from eva.core.clock import Clock
 from eva.core.domain.models import JsonValue
 from eva.core.ports import Store, Tx
@@ -184,6 +192,8 @@ _SECURITY = {
 
 def describe(event: ActivityEvent) -> str:
     """Plain-language summary built only from allow-listed fields."""
+    if event is UNREADABLE_EVENT:
+        return "Entry can't be read"
     if event.category == "reminder":
         return _REMINDER_OUTCOMES.get(event.outcome or "", "Reminder event")
     if event.category == "security":

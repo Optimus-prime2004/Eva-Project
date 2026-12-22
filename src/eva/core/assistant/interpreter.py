@@ -93,7 +93,7 @@ APPROVAL_REPLY = (
 )
 UNRECOGNIZED_REPLY = 'I didn\'t understand that. Type "help" to see what I can do.'
 RESUME_REPLY = (
-    "Use the Resume button in the side panel. Typed messages can pause Eva but not resume it."
+    "Use the Resume button at the top of Eva. Typed messages can pause Eva but not resume it."
 )
 NEEDS_WHAT_REPLY = "Tell me what to remind you about, like: remind me to call the bank at 5 pm."
 TRANSLATE_HINT = 'Try: translate "good morning" to tamil.'
@@ -218,6 +218,10 @@ class RuleInterpreter:
         low = [w.casefold() for w in words]
         if not words or parse_when(" ".join(low)) is not None:
             return Answer(NEEDS_WHAT_REPLY)
+        # "tomorrow to call mom at 5 pm": the day comes first, the time (if any) last.
+        for k in range(1, min(len(words) - 2, 3) + 1):
+            if low[k] == "to" and isinstance(first := parse_when(" ".join(low[:k])), DayOnly):
+                return self._remind_on(first, words[k + 1 :], now, zone)
         # "... at 5 pm" (time last), longest time phrase first.
         for k in range(min(len(words) - 1, 6), 0, -1):
             when = parse_when(" ".join(low[-k:]))
@@ -228,6 +232,20 @@ class RuleInterpreter:
             if low[k] == "to" and (when := parse_when(" ".join(low[:k]))) is not None:
                 return self._resolve(_what(words[k + 1 :]), when, None, now, zone)
         return Ask(Q_WHAT_TIME, Draft(_what(words), Need.TIME))
+
+    def _remind_on(
+        self, first: DayOnly, words: list[str], now: datetime, zone: str
+    ) -> Interpretation:
+        day = _date(first.day, now, zone)
+        for k in range(min(len(words) - 1, 6), 0, -1):
+            when = parse_when(" ".join(w.casefold() for w in words[-k:]))
+            if isinstance(when, BadTime) or (
+                isinstance(when, ClockTime | WordTime) and when.day in (None, first.day)
+            ):
+                return self._resolve(_what(words[:-k]), when, day, now, zone)
+            if when is not None:
+                break  # it names another day, or a length of time: ask rather than guess
+        return self._resolve(_what(words), first, day, now, zone)
 
     def _answer(self, norm: str, draft: Draft, now: datetime, zone: str) -> Interpretation | None:
         """Interpret a reply to a clarifying question. None if it isn't an answer to it."""

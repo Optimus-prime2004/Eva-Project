@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from eva.core.canonical import canonical_json
 from eva.core.domain.models import JsonValue
@@ -70,6 +70,13 @@ class ActivityEvent:
             "receipt_id": self.receipt_id,
             "error_code": self.error_code,
         }
+
+
+# Stands in for a stored entry that no longer parses. The far date keeps clean-up from removing
+# the evidence as an old entry.
+UNREADABLE_EVENT = ActivityEvent(
+    datetime(9999, 1, 1, tzinfo=UTC), "A" * 26, "system", error_code="entry.unreadable"
+)
 
 
 @dataclass(frozen=True)

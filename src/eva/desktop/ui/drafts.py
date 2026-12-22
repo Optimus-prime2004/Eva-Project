@@ -8,7 +8,6 @@ from typing import Protocol
 class TextField(Protocol):
     def text(self) -> str: ...
     def setText(self, text: str) -> None: ...  # noqa: N802 - Qt naming
-    def clear(self) -> None: ...
 
 
 class HeldDraft:
@@ -29,7 +28,7 @@ class HeldDraft:
         if not typed:
             return
         self._held = typed if self._held is None else self._held + self._separator + typed
-        self._field.clear()
+        self._field.setText("")  # not clear(): that can be undone with Ctrl+Z
 
     def release(self) -> None:
         if self._held is None:

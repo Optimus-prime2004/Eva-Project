@@ -3,22 +3,34 @@ and a visible focus ring; custom-painted ones repaint when the theme changes."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from typing import ClassVar
 
 from PySide6.QtCore import (
     QEvent,
+    QMargins,
     QModelIndex,
     QObject,
     QPersistentModelIndex,
     QPoint,
+    QPointF,
     QRect,
     QRectF,
     QSize,
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+    QPen,
+    QPixmap,
+    QTextLayout,
+    QTextOption,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractScrollArea,
@@ -213,9 +225,79 @@ def label(text: str = "", **properties: object) -> QLabel:
     return widget
 
 
+BREAK_WIDTH = 240  # px: a word wider than this (a link, say) may be broken to fit
+
+
+class WrappedLabel(QLabel):
+    """Word-wrapped plain text that also breaks a word too long for its line. A plain QLabel
+    lets such a word run past the edge, unseen: in the approval window that would hide part of
+    what is being approved. Nothing is added to the text itself."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+
+    def _longest_word(self) -> int:
+        self.ensurePolished()  # the style sheet sets the font: measure with it, not before it
+        metrics = self.fontMetrics()
+        return max((metrics.horizontalAdvance(w) for w in self.text().split()), default=0)
+
+    def _lay_out(self, width: int) -> tuple[list[QTextLayout], float]:
+        """One layout per line of the text, placed one below another, and their full height."""
+        option = QTextOption(self.alignment())
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layouts, y = [], 0.0
+        for part in self.text().split("\n"):
+            layout = QTextLayout(part, self.font())
+            layout.setTextOption(option)
+            layout.beginLayout()
+            while (line := layout.createLine()).isValid():
+                line.setLineWidth(max(1, width))
+                line.setPosition(QPointF(0, y))
+                y += line.height()
+            layout.endLayout()
+            layouts.append(layout)
+        return layouts, y
+
+    def _side_margins(self) -> tuple[int, int]:
+        edges, inner = self.contentsMargins(), 2 * self.margin()
+        return edges.left() + edges.right() + inner, edges.top() + edges.bottom() + inner
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt override
+        across, down = self._side_margins()
+        if self._longest_word() <= width - across:
+            return super().heightForWidth(width)
+        return math.ceil(self._lay_out(width - across)[1]) + down
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), BREAK_WIDTH), hint.height())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        hint = super().sizeHint()
+        if self._longest_word() <= BREAK_WIDTH:
+            return hint
+        width = min(hint.width(), 2 * BREAK_WIDTH)
+        return QSize(width, self.heightForWidth(width))
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
+        area = self.contentsRect().marginsRemoved(QMargins(*(self.margin(),) * 4))
+        if self._longest_word() <= area.width():
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        self.drawFrame(painter)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        for layout in self._lay_out(area.width())[0]:
+            layout.draw(painter, QPointF(area.topLeft()))
+        painter.end()
+
+
 def wrapped(text: str = "", **properties: object) -> QLabel:
-    widget = label(text, **properties)
-    widget.setWordWrap(True)
+    widget = WrappedLabel(text)
+    for key, value in properties.items():
+        widget.setProperty(key, value)
     return widget
 
 

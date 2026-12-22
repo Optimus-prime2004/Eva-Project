@@ -154,3 +154,16 @@ def test_first_open_of_an_older_database_proves_the_key_before_trusting_it(
     reopened.close()
     with pytest.raises(KeyMismatchError):  # the right key is now on record
         open_store(tmp_path / "eva.db", wrong, backup_dir=tmp_path / "backups")
+
+
+def test_a_new_key_is_forced_to_disk_before_it_is_trusted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A power cut just after first run must not lose the only copy of the key.
+    import os
+
+    synced: list[int] = []
+    real = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(fd), real(fd))[1])
+    KeyRing.load_or_create(tmp_path / "keys", FakeProtector())
+    assert synced

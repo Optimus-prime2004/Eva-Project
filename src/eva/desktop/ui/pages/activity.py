@@ -168,6 +168,8 @@ class ActivityPage(QWidget):
 
 
 def _when(ts: datetime, zone: ZoneInfo) -> str:
+    if ts.year == 9999:  # an entry that can't be read has no time either
+        return "Unknown"
     local = ts.astimezone(zone)
     hour = local.hour % 12 or 12
     return f"{local.day} {local:%b}, {hour}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"

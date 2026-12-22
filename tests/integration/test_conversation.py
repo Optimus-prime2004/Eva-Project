@@ -125,3 +125,11 @@ def test_translation_turn_carries_label(chat: Chat) -> None:
     turn = chat.say('translate "good morning" to tamil')
     assert turn.reply_text == "காலை வணக்கம்"
     assert turn.label == "Sample translation (demo data, not a translator)"
+
+
+def test_fixed_replies_name_controls_that_exist() -> None:
+    from eva.core.application import LOCKED_REPLY
+    from eva.core.assistant.interpreter import RESUME_REPLY
+
+    for reply in (LOCKED_REPLY, RESUME_REPLY):
+        assert "side panel" not in reply  # the E0.1 redesign removed it

@@ -61,7 +61,7 @@ _SETTLED = frozenset(
 DEMO_APPROVAL_LABEL = (
     "Demo confirmation. Device verification with Windows Hello comes in milestone E1."
 )
-LOCKED_REPLY = "Eva is locked. Unlock it from the side panel to continue."
+LOCKED_REPLY = "Eva is locked. Open Eva and choose Unlock to continue."
 
 
 @dataclass(frozen=True)
