@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| E0.2 | **911 passed** (offscreen) + **325 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (60 items) | n/a | Measured (below) |
 | E0.1 | **821 passed** (offscreen) + **266 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: real launches, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (13 supported combinations ok, 2 below Eva's minimum window) | **Pending**: `docs/manual-test-checklist-windows.md` (53 items) | n/a | Measured (below) |
 | E0 | **526 passed** (offscreen) + **45 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: launch, shortcut registration, second instance, kill and relaunch, network check, resource use, scripted walkthrough (13 checks) | **Pending**: `docs/manual-test-checklist-windows.md` | n/a | Resource use measured (below) |
 
@@ -22,6 +23,77 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-22 — E0.2 — final check after the review fixes
+
+On `Vallidev` at `a404374` plus documents. To save time the parts of `scripts\check.ps1 -RealGui` were run side by side instead of through the script; the commands and settings are the same, and the counts were checked against the full collection (911).
+
+    ruff check src tests scripts                      All checks passed!
+    ruff format --check src tests scripts             123 files already formatted
+    python -m mypy                                    Success: no issues found in 87 source files
+    python -m pytest (6 processes, offscreen)         911 passed (18 + 586 + 38 + 42 + 47 + 180)
+    EVA_GUI_REAL=1 python -m pytest tests/gui         325 passed in 182.31s, Qt platform windows (real desktop)
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found
+
+911 tests: 347 unit, 239 integration, 325 GUI. All E0 and E0.1 tests are kept; expectations changed only where the owner's brief changed the behaviour (deletion, the 7-day boundary, the smallest window).
+
+| Asked for in the brief | Where |
+|---|---|
+| Conversation reset | `test_application.py`, `gui/test_redesign.py`, `gui/test_surfaces.py` |
+| Deletion failures (temporary folders only) | `test_deletion.py`, `gui/test_app.py` |
+| Retention boundary (7 days, one second either side) | `test_retention.py` |
+| Privacy and permission checks | `test_policy.py`, `test_approvals.py`, `test_lock_and_privacy.py`, `test_boundaries.py`, `gui/test_surfaces.py` |
+| Damaged data | `test_damaged_data.py`, `gui/test_app.py` |
+
+**Not run:** a real 2560x1440 screen, a real change of Windows scaling, a screen reader, real sleep and clock changes, battery drain, and the owner's manual checklist.
+
+### 2026-12-22 — E0.2 — leaving Eva with a real tray icon
+
+The review's critical finding could only be simulated offscreen, so it was also checked on the real desktop with a real tray icon, a stand-in key protector and temporary data folders. Factory reset and Quit were each tried with a reminder card, an approval window and quick ask open: **6 of 6 closed Eva at once**, with no window left. The database was gone after each reset and intact after each quit.
+
+### 2026-12-22 — E0.2 — start-up, memory and idle CPU
+
+Same command, method and PC as E0.1 (`measure.ps1 -Seconds 60`, on AC power, nothing else running), final code at `a404374`:
+
+    start-up: app.started after 1.00 s, window shown after 1.01 s
+    tray start-up: app.started after 1.03 s
+
+    State                 CPU ms Over s % of one core % of all 12 Working set MB Private MB
+    Window visible            62     60         0.104      0.0087          105.4       60.6
+    Window minimised          16     60         0.026      0.0022          104.3       60.7
+    Tray only (no window)      0     60             0           0             98       57.2
+
+| Measure | E0.1 | E0.2 | Target |
+|---|---|---|---|
+| Idle CPU, window open | 0.31 % of one core, 0.026 % of all 12 | 0.10 % of one core, 0.009 % of all 12 | < 1 %: met both ways |
+| Idle CPU, minimised | 0.10 % of one core | 0.03 % of one core | < 1 % |
+| Idle CPU, tray only | 0.03 % of one core | Below what Windows can measure here (one 16 ms step) | < 1 % |
+| Memory, window open | 103.6 MB working set | 105.4 MB working set | < 250 MB |
+| Launch to `app.started` | 0.92 s | 1.00 s (tray 1.03 s) | < 3 s |
+
+One run each. Windows counts CPU time in steps of about 16 ms, so the CPU differences are a few steps and should be read as "no heavier than E0.1", not as a threefold gain. Start-up is about 0.1 s slower, which may be run-to-run variation or a real cost; one run cannot tell.
+
+### 2026-12-22 — E0.2 — walkthrough, screenshots and scaling matrix
+
+`scripts\capture_screenshots.py <empty folder>`: Qt platform `windows`, **44 checks passed** (22 per theme), 22 images per theme in `docs/screenshots/e0.2/`. With `--scaling`: **all 15 combinations ok**, including 1366x768 at 175 % (781x391 free) and 200 % (683x336 free), which E0.1 did not support. 2560x1440 ran offscreen because this PC's screen is 1920x1080. The matrix checks that the window, dialogs and welcome fit, that Approve, Deny, Pause, Lock, Resume and Unlock can be reached, and that the status is written in words.
+
+### 2026-12-22 — E0.2 — independent review
+
+A fresh reviewer agent (Claude Opus, no earlier context) read all of `src/eva` at `49ce359`, E0 and E0.1 code included, wrote its own probes with synthetic data and ran the suite (873 passed). Verdict: **not ready**: 1 critical, 8 important, 17 minor. All critical and important findings were confirmed and fixed.
+
+| # | Finding | Fix | Test (failed first) |
+|---|---|---|---|
+| C1 | With a tray icon and another window open, Quit and Factory reset could silently not happen; the reset then ran at a later Quit and erased newer data | Leaving no longer asks the windows for permission | `test_leaving_always_works_while_other_windows_are_open` |
+| I1 | Ctrl+Z in quick ask brought hidden or cleared text back | The field is emptied without undo history | `test_undo_never_brings_hidden_text_back` |
+| I2 | Long unbroken text was cut off in the approval window | Such text wraps; nothing is added to it | `test_the_approval_window_shows_all_of_a_long_link` |
+| I3 | A card hidden during a pause was too small after Resume | The card follows its text | `test_a_card_masked_during_pause_fits_its_text_after_resume` |
+| I4 | A failing tick repeated at full speed; one unreadable reminder blocked the rest | Growing wait up to 30 s; the damaged one is announced without its text | `test_a_tick_that_keeps_failing_slows_down`, `test_an_unreadable_reminder_does_not_hold_back_the_others` |
+| I5 | Some start-up failures showed nothing | A notice and a log entry | `test_a_failed_start_says_so_and_deletes_nothing` |
+| I6 | Verify failed with an error on some damaged entries | They are reported as a broken history | `test_verify_reports_an_entry_that_cannot_be_read` |
+| I7 | A folder in use could end a reset without its report | The report always comes | `test_factory_reset_reports_even_when_an_empty_folder_is_in_use` |
+| I8 | A reset followed a linked `keys` folder and deleted files elsewhere | Links are reported, not followed; only Eva's file names are removed | `test_factory_reset_never_follows_a_linked_folder` |
+
+Eight minor findings were fixed too, because they could lose data, skip a reminder, mislead or weaken an approval: an interrupted reset leaving an old copy, a minimised approval window, the digest sent on approval, an approval that fails, a hidden card dismissed unread, a day said first, a false promise that text returns, and the key file not forced to disk. A ninth, that Verify cannot see newest entries cut off the end, is documented as a limit (`SECURITY.md` E0.2-1). The others are in `STATUS.md` (M10 to M16) or were already listed there (M1).
 
 ### 2026-12-22 — E0.1 — final check after the review fixes
 

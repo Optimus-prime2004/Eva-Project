@@ -335,13 +335,13 @@ Status after the E0 build (2026-12-22). Ticked items are implemented and covered
 | # | Decision | Needed before | Recommendation |
 |---|---|---|---|
 | Q1 | Approve this plan and E0 start, including: Python 3.14 per-user install (instead of 3.12), `git init`, a project virtual environment with the §5.1 packages from PyPI, and the two OFL fonts | E0 | **Approved 2026-12-21** (E0 only) |
-| Q2 | Personal use only, or will Eva be shared or sold? (licences, privacy notice, signing) | E1 | Personal use only for now. Keep choosing permissive or LGPL components (PySide6 under LGPL-3.0, fonts under OFL) so sharing stays possible later; a privacy notice and signing become required only if Eva is shared |
-| Q3 | Country/region for telephony and Android distribution | E3 | Tell us the country you live in and the one your phone number is from. It decides the phone-number provider (E6), the Play Console developer-verification rules (E3) and the time zone defaults. Until then: no telephony, sideloaded signed APK only |
+| Q2 | Personal use only, or will Eva be shared or sold? (licences, privacy notice, signing) | E1 | **Decided 2026-12-22**: personal use at first, with an architecture that supports commercial distribution later. Components stay permissive or LGPL (PySide6 under LGPL-3.0, fonts under OFL); a privacy notice and code signing become required before Eva is shared |
+| Q3 | Country/region for telephony and Android distribution | E3 | **Decided 2026-12-22**: India is the initial region, with configurable international support (time zone, date and number formats and phone-number rules must not be hard-coded to India). Telephone integration stays deferred |
 | Q4 | Visual direction | E0 UI work | **Redirected by the owner's E0.1 brief** (premium dark and light themes, violet and cyan accents, animated orb). Built in E0.1; screenshots in `docs/screenshots/e0.1/` for the owner's review |
-| Q7 | Retention for reminder and request rows | E1 | **Decided by the owner's E0.1 brief and built**: finished reminders 30 days, canceled 7, expired and rejected requests 7, completed requests 30, activity 90, chat for the session only; active reminders kept; each adjustable |
-| Q5 | Recovery design (recovery code; data lost if both Hello and code are lost) | E1 | As proposed: a one-time recovery code shown at Windows Hello enrolment and stored offline by you; losing both Hello and the code means the encrypted data cannot be recovered. No cloud escrow |
-| Q6 | Relay hosting and code-signing purchases | E5, E7 | Decide at E5 and E7, nothing to buy now. Expected then: a small self-hosted or low-cost relay for E5 that sees only encrypted traffic, and a code-signing certificate before the E7 pilot release |
-| Q8 | While paused, should a reminder that comes due wait until Resume, or show as now (a card that says "Resume Eva to see it")? | E1 | Keep the current behaviour: you still learn that something is due, and its text stays hidden until you resume |
+| Q7 | Retention for reminder and request rows | E1 | **Decided; defaults accepted 2026-12-22**, subject to the clock-boundary correction made in E0.2: finished reminders 30 days, canceled 7, expired and rejected requests 7, completed requests 30, activity 90, chat for the session only; active reminders kept; each adjustable |
+| Q5 | Recovery design (recovery code; data lost if both Hello and code are lost) | E1 | **Decided 2026-12-22**: an offline recovery code, with secure regeneration and revocation of the old code. No cloud escrow: losing both Windows Hello and the code means the encrypted data cannot be recovered. Built in E1, not before |
+| Q6 | Relay hosting and code-signing purchases | E5, E7 | **Decided 2026-12-22**: no hosting or signing purchases now. Asked again at E5 and E7 |
+| Q8 | While paused, should a reminder that comes due wait until Resume, or show as now? | E1 | **Decided 2026-12-22**: keep tracking due reminders during a pause, hide private content, and hold the detailed notification until Resume. This is how Eva behaves; E0.2 pinned it with `test_reminder_due_while_paused_shows_details_after_resume` |
 
 ## 11. E0.1 refinement (owner brief of 2026-12-22)
 
@@ -363,3 +363,18 @@ The owner kept the E0 branch unmerged and asked for E0.1 before accepting E0. Pl
 | 12 Review and tests | Separate reviewer agent on the whole E0.1 range; a regression test for each fix | `TEST_REPORT.md` |
 
 Decisions taken during E0.1 that the owner should check are listed as rulings in the final E0.1 report and in `STATUS.md` (limitations L8, L11, L13 to L15).
+
+## 12. E0.2 refinement (owner brief of 2026-12-22, after an outside review of `bc79e75`)
+
+Plan: `docs/superpowers/plans/2026-12-22-e0.2-refinement.md`. Each finding was checked against the code before anything changed.
+
+| Finding | Verdict | Root cause | Correction | Evidence |
+|---|---|---|---|---|
+| 1 Conversation reset | Verified | "New conversation" only cleared the messages on screen; the unfinished request and the session id lived on in the core, which had no way to start a conversation | `EvaCore` starts a conversation: new session id, unfinished request forgotten, composer and quick ask emptied. A request already waiting for approval stays open in its own window | `test_application.py`, `gui/test_redesign.py` |
+| 2 Deletion reliability | Verified | Deletion was a chain of independent calls with no report: a failure part-way left some data behind and the page said nothing | **Clear personal data** runs named steps, retries each, then verifies nothing remains, and reports exactly what failed. **Factory reset** is separate: it closes Eva, then removes Eva's own files, and says so if any stay | `test_deletion.py`, `gui/test_app.py` |
+| 3 Clock boundary | Verified | The code held clean-up only after *more* than 7 days, and the documents disagreed with each other | Exactly 7 days now holds, in code and documents | `test_retention.py` (7 days, one second less, one second more) |
+| 4 Privacy of open surfaces | Partly verified | Masking covered stored data, not text that existed only in a widget. Tray notices, reminder cards and approval windows were already safe | Unsent text is hidden on pause and lock, returns afterwards, and is gone after a clear; every open surface is emptied by a clear | `gui/test_redesign.py` |
+| 5 Status in words, small screens | Verified | The narrowest top bar hid the status words, and fixed minimum sizes were larger than 1366x768 at 175 % and 200 % | Status words, Pause and Lock never leave the bar; the smallest window is 480x296; dialogs, welcome, lock page and approval details scroll | `gui/test_redesign.py`, `screenshots/e0.2/scaling/results.json` |
+| 6 Visual polish | Accepted as a request | n/a | Kolam identity, deeper orb, dated greeting, starter suggestions, command list in the help reply, approval window that leads with what and when, expiry bar, empty states | `gui/test_polish.py`, `screenshots/e0.2/` |
+| 7 Decisions | Recorded | n/a | Q2, Q3, Q5, Q6, Q7 and Q8 in §10 | This document |
+| 8 Independent review | A fresh reviewer agent read all of `src/eva`, E0 code included | n/a | 1 critical, 8 important and 8 of 17 minor findings fixed; the rest are in `STATUS.md` | `TEST_REPORT.md` |

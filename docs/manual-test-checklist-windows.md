@@ -1,4 +1,4 @@
-# E0 + E0.1 manual test checklist (Windows)
+# E0, E0.1 and E0.2 manual test checklist (Windows)
 
 These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
@@ -9,7 +9,7 @@ cd "D:\Eva Project"
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-demo-data
 ```
 
-Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts. Items marked **(E0.1)** are new or changed in E0.1.
+Record each result as Pass, Fail (with a note) or Skipped. Send any failures back before E1 starts. Items marked **(E0.1)** or **(E0.2)** are new or changed in that refinement.
 
 ## Welcome, start and tray
 
@@ -99,7 +99,7 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 | 47 | Click **Delete history** | A dialog asks first with Cancel focused; confirming leaves one "Activity history deleted" entry; Verify still succeeds | |
 | 48 | Open Privacy and security | Every capability shows its real state; voice, camera, screen, files and phone read "Not available in this build"; Cloud AI and Company data read Off | |
 | 49 | Under clean-up, change a period, then look at the preview line | It says what cleaning up now would remove (probably nothing on a fresh folder) **(E0.1)** | |
-| 50 | Click **Delete all local data** | The dialog asks you to type "delete" before the button works; afterwards Eva is empty and the welcome shows again **(E0.1)** | |
+| 50 | Click **Clear personal data** | The dialog asks you to type "clear" before the button works; afterwards reminders, name and history are gone, your theme and shortcut stay, and the page says "Personal data cleared." **(E0.2)** | |
 | 51 | Open `D:\eva-demo-data\logs\eva.log` in Notepad | Only event names and short codes; none of the reminder text or the name you typed | |
 
 ## Key recovery (E0.1)
@@ -108,5 +108,17 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 |---|---|---|---|
 | 52 | Quit Eva. Rename `D:\eva-demo-data\keys` to `keys-away`, then start Eva | A message says Eva can't find its encryption key, has not created a new key and has not changed or deleted anything. Eva does not open. The new `keys` folder it leaves is empty: no key file was made | |
 | 53 | Delete the empty `keys` folder, rename `keys-away` back to `keys`, start Eva | Eva opens normally with your demo reminders | |
+
+## E0.2 checks
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 54 | Type `remind me to call the bank` (no time). When Eva asks when, click **New conversation**, then type `5 pm` | Eva does not create or propose the bank reminder | |
+| 55 | Type some words on Home without sending, then click **Pause everything**; then Resume | The words disappear while paused and come back after Resume | |
+| 56 | Do the same with **Lock** and Unlock, and once more in quick ask | Same result | |
+| 57 | Drag Eva's window as small as it goes | The state is still written in words; Pause and Lock are still there | |
+| 58 | If you can, set Windows scaling to 175 % or 200 %, restart Eva and open an approval window | Deny and Approve once are visible without scrolling; the details scroll. Change it back afterwards | |
+| 59 | Send `help`, then click one of the commands in the reply | It fills the input; nothing is sent | |
+| 60 | Last: leave a reminder card or quick ask open, then click **Factory reset** and type "reset" | Eva closes at once, every window with it. The database, `keys` and logs are gone from `D:\eva-demo-data`. Starting Eva again shows the welcome | |
 
 When finished, quit Eva from the tray and delete `D:\eva-demo-data` if you no longer need it.

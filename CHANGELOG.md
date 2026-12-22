@@ -6,6 +6,13 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-22 (E0.2 refinement, on the same unreleased build):
+  - Clear personal data and Factory reset, in place of Delete all local data. Each step is retried and verified; a partial failure names what is left.
+  - A dated greeting with the number of reminders left today, starter suggestions with icons, the help reply's commands as buttons that fill the input, and a tick on completed actions.
+  - Approval window: what and when lead in their own block; an expiry bar under the header; verification on its own band.
+  - Support for 1366x768 at 175 % and 200 % scaling: the smallest window is now 480x296, and dialogs, the welcome and the lock page scroll.
+  - Screenshots: `docs/screenshots/e0.2/`.
+  - 911 automated tests (347 unit, 239 integration, 325 GUI); the 325 GUI tests also pass on the real Windows desktop.
 - 2026-12-22 (E0.1 refinement, on the same unreleased build):
   - Design system: central tokens for colour, type, spacing and radii; Premium Dark, Premium Light and Match Windows themes (switchable at runtime; Windows high contrast still wins); painter-drawn icons; an animated orb with eight states (idle, ready, working, waiting for approval, done, error, paused, locked) and three future voice states that nothing can reach yet; a new logo and app icon.
   - New shell: collapsible sidebar (New conversation, Home, Reminders, Activity, Privacy and security, Settings), a top bar with page title, orb state, "On this PC" and "No network" chips, theme menu, Pause everything and Lock; conversation bubbles, suggested commands for real features only, a floating multiline composer with a clear button and shortcut hint.
@@ -36,6 +43,9 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Changed
 
+- 2026-12-22 (E0.2): New conversation starts a new session in the core, forgets an unfinished request and empties the composer; requests waiting for approval stay open.
+- 2026-12-22 (E0.2): Eva's mark is an exact five-dot sikku kolam, in the orb, the logo and the app icon.
+- 2026-12-22 (E0.2): Clearing personal data keeps your settings; only Factory reset returns Eva to a new install.
 - 2026-12-22 (E0.1): Lock persists across restarts and is enforced by the core: reading reminders, requests or activity, verifying or deleting history, changing settings, dismissing cards and resuming are refused while locked; new requests are refused by the policy engine. Pause and lock both hide reminder text in cards and lists until Resume or Unlock. Closing an approval window, or pressing Esc in it, cancels its request (the window says so).
 - 2026-12-22 (E0.1): Activity retention is configurable (30 to 365 days) and joins clean-up for finished reminders and closed or completed requests (defaults 30, 7, 7, 30 and 90 days). Trimming history keeps the chain verifiable.
 - 2026-12-22 (E0.1): The reminder tick runs once a second only while a request waits or a reminder is due within a minute; otherwise every 30 seconds, with a precise timer for the next due reminder. The orb animates only while visible, not minimised and motion is allowed.
@@ -44,6 +54,24 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Fixed
 
+- 2026-12-22 (E0.2, each with a test that failed first):
+  - An answer typed after New conversation could complete the request from the conversation before it.
+  - A deletion that failed part-way left data behind without saying so.
+  - Automatic clean-up now holds at a start-up gap of exactly 7 days, as documented; before, it held only above 7 days.
+  - Unsent text stayed visible while Eva was paused, and stayed in quick ask and Home after a clear.
+  - The narrowest top bar showed Eva's state by colour alone.
+  - The top bar measured old chip widths and did not re-fit when the page title changed.
+  - The approval window kept a scrollbar it did not need, and showed the outcome of a closed request below the visible part.
+- 2026-12-22 (E0.2 independent review, each with a test that failed first):
+  - With the tray icon and another Eva window open, Quit and Factory reset could silently not happen; a reset left waiting that way ran at the next Quit and erased newer data.
+  - Ctrl+Z in quick ask brought back text hidden by a pause, a clear or a new conversation.
+  - A long unbroken text, such as a link, ran out of sight in the approval window; it now wraps and is shown in full.
+  - A reminder card hidden during a pause was too small for its text after Resume, and could be dismissed before anyone had read it.
+  - After an error while showing a reminder, Eva retried without pause and kept a processor core busy; it now waits longer each time. One damaged reminder no longer holds back the others.
+  - Eva said nothing when a damaged database stopped it from starting.
+  - Verify history failed with an error on some damaged entries instead of reporting them.
+  - "remind me tomorrow to call mom at 5 pm" proposed today.
+  - Two replies pointed to a side panel that no longer exists.
 - 2026-12-22 (E0.1): Deleting only the `keys` folder no longer makes Eva create a new key and then fail; Eva explains how to recover and changes nothing (L10). A key that does not belong to the database is refused the same way.
 - 2026-12-22 (E0.1): Unexpected errors now show a short notice as well as being logged (L12).
 - 2026-12-22 (E0.1): A system clock set far ahead no longer removes history early: automatic clean-up holds until you confirm the clock (L11).
@@ -60,6 +88,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Security
 
+- 2026-12-22 (E0.2 independent review): Factory reset removes old copies first, touches only Eva's own file names and never follows a linked folder. Approving always sends the digest of the details on screen, and an approval that fails can still be canceled. A new encryption key is forced to disk before it is used.
 - 2026-12-22 (E0.1 independent review): a database from before E0.1 records its key check value only after the key decrypts one of its rows, so a wrong key is never trusted. Delete all local data also removes the database copies taken before upgrades, and clean-up removes those copies after 7 days.
 - 2026-12-22 (E0.1): Lock, pause and private-data rules moved from the widgets into `EvaCore` and the policy engine, so no screen can bypass them. The display name is stored encrypted (`private_settings`, migration 0002). A key check value detects a key that does not match the database; no replacement key is ever generated when data exists. The approval preview now includes the target, bound into the approval digest.
 - 2026-12-22: No network code in the app (enforced by an import test; sockets disabled in tests; no endpoints at runtime). Reminder text is restricted to an allow-list of Unicode categories, normalised to NFC, and stripped of invisible characters and stacked combining marks.

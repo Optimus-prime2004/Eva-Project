@@ -175,15 +175,23 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 | Activity log | On, metadata only | 90 days by default, adjustable 30 to 365 (E0.1), plus a delete control |
 | Reminders | Encrypted text | Active reminders and cards still on screen: kept. Shown or missed and dismissed: 30 days (7 to 365). Canceled: 7 days (7 to 90) |
 | Action requests | Encrypted preview | Expired, denied, canceled or failed: 7 days (7 to 90). Completed: 30 days (7 to 365). A request a reminder still refers to is kept with it |
-| Database copies before an upgrade | A full copy (`backups\eva.db.bak-v<n>-<UTC time>`, fields still encrypted) taken before each schema migration | 7 days, then removed by clean-up (only on a run the clock guard allows); Delete all local data removes them at once |
-| Display name (E0.1) | Off unless the owner types one | Encrypted (`private_settings`); until the owner clears it or deletes all data |
+| Database copies before an upgrade | A full copy (`backups\eva.db.bak-v<n>-<UTC time>`, fields still encrypted) taken before each schema migration | 7 days, then removed by clean-up (only on a run the clock guard allows); Clear personal data and Factory reset remove them at once |
+| Display name (E0.1) | Off unless the owner types one | Encrypted (`private_settings`); until the owner clears it, clears personal data or resets Eva |
 | Screen captures | Memory only | Until the explanation closes |
 | Voice template | Off until enrolled | Until owner deletes or re-enrols |
 | Memory and knowledge (P1) | Off | Owner-set expiry per item |
 
 **Clean-up (E0.1).** Runs at start-up and once per UTC day, or from the Privacy page after a preview that shows how many records each category would lose. Activity history is trimmed by its oldest entries and a MAC-tagged anchor records where it now starts, so Verify still passes and the clean-up itself is logged. **Clock guard:** forward time that Eva's monotonic clock witnessed while running is trusted. At start-up, a wall clock 7 days or more past the last clean-up mark (exactly 7 days holds; one second less does not), or a jump of more than 1 hour against the monotonic clock while running, holds automatic clean-up until the owner confirms the clock on the Privacy page. Holding only keeps data longer. The shortest period is 7 days, so a wrong clock inside the guard's window cannot remove anything younger than the owner chose.
 
-**Delete controls (E0.1).** Delete history, Delete reminder history and Delete all local data each ask first; delete-all needs the typed word "delete". Delete-all keeps the encryption key, device id, lock and pause state and the clock mark, resets preferences, removes every database copy taken before an upgrade (the files are unlinked, not overwritten), and leaves one "All local data deleted" activity entry. Deleting Eva's data folder removes everything, including the key.
+**Delete controls (E0.2).** Every delete asks first, with Cancel focused. A deletion is reported as done only after it has been verified.
+
+| Control | Removes | Keeps | If something fails |
+|---|---|---|---|
+| Delete history, Delete reminder history | That history only | Everything else | An error notice; nothing half-deleted (one transaction) |
+| Clear personal data (type "clear") | Waiting requests, reminders, requests, display name, activity history and the database copies kept from before upgrades; then compacts the database so old pages do not linger in the write-ahead log | Settings, encryption key, device id, lock and pause state, the clock mark, and one "Personal data cleared" entry | Each step is retried; the page names what is still there and says to try again. Running it again finishes the job |
+| Factory reset (type "reset") | After Eva has closed, in this order: copies from before upgrades, the database, the encryption key, logs. Only Eva's own file names are touched | Other files in the data folder. If any database file cannot be removed, the key is kept too. A `keys`, `logs` or `backups` folder that is a link to somewhere else is named in the notice and never followed | A notice names what stayed; nothing is reported as reset |
+
+Files are unlinked, not overwritten, so forensic tools may recover the encrypted contents. Both controls are refused while Eva is locked.
 
 Activity entries carry only: timestamp, device id, category, action type, decision, outcome, receipt id, error code. Never message text, reminder text, transcripts, tokens, file contents or full sensitive filenames (spec §4).
 
@@ -259,5 +267,6 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 | E0-7 | Qt messages are logged as an event name only, without text | Less detail for debugging Qt warnings | Intentional; widen only with an allow-list |
 | E0.1-1 | Narrowed in the review fixes: a database made by E0 records its key check value only after the key decrypts one of its rows | A database with no encrypted rows accepts any key on its first E0.1 open; it holds nothing a wrong key could hide | None needed |
 | E0.1-2 | The clock guard trusts forward time witnessed while Eva runs, and a gap under 7 days at start-up | A clock moved ahead by less than 7 days while Eva was closed shortens retention by that much | Retention periods start at 7 days; a trusted time source is out of scope (no network) |
+| E0.2-1 | Verify history detects changed, damaged or missing entries, except when the newest entries are cut off the end: what is left is still a valid chain | Someone who can edit `eva.db` could hide the latest activity | An authenticated end mark, with E1's key work |
 | E0.1-3 | The lock flag lives in the database settings | Same-user code that edits `eva.db` can clear it (R1, R10) | Windows Hello unlock (E1) |
-| E0.1-4 | While paused, reminders still come due; their cards hide the text until Resume | You learn that something is due while paused | Owner decision Q8 |
+| E0.1-4 | While paused, reminders still come due; their cards hide the text until Resume | You learn that something is due while paused | Accepted by the owner (Q8, 2026-12-22): keep tracking, hide the content, give the details after Resume |

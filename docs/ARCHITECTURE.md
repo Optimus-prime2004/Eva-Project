@@ -172,10 +172,11 @@ D:\Eva Project\
 │  ├─ contracts/v1.py            strict pydantic models; source of contracts/v1/*.schema.json
 │  ├─ infra/
 │  │  ├─ storage/                SQLite store, migrator, migrations/0001_initial.sql,
-│  │  │                          0002_private_settings.sql (E0.1)
+│  │  │                          0002_private_settings.sql (E0.1), reset (factory reset, E0.2)
 │  │  ├─ security/               DPAPI protector, key ring (DEK + HKDF subkeys), field cipher
 │  │  ├─ windows/                global shortcut (RegisterHotKey), animation/contrast/time zone
 │  │  ├─ paths.py                data folder layout
+│  │  ├─ files.py                file removal with retries (E0.2)
 │  │  └─ logging_setup.py        allow-list JSON log
 │  ├─ desktop/ui/                controller, main window, sidebar, top bar, pages/ (home,
 │  │                             reminders, activity, privacy, settings, layout), approval
@@ -188,7 +189,7 @@ D:\Eva Project\
 ├─ tests/{unit,integration,gui}  plus helpers.py (synthetic data only)
 ├─ scripts/                      setup, run, check, lock, export_contracts, capture_screenshots,
 │                                measure (E0.1)
-└─ docs/                         these documents, screenshots/ (e0, e0.1), manual Windows checklist
+└─ docs/                         these documents, screenshots/ (e0, e0.1, e0.2), manual Windows checklist
 ```
 
 Folders for later milestones (`desktop/audio`, `desktop/capture`, `workers/`, `gateway/`, `android/`) are created by the milestone that needs them, not ahead of time.
@@ -474,7 +475,7 @@ Deletion of activity is only through the owner's "Delete history" control or ret
 
 ## 9. UI and UX design
 
-E0 shipped an "ink and paper" design with a kolam presence mark. The owner's E0.1 brief redirected it to a premium dark and light design with an animated orb. This section describes E0.1; the E0 look is kept in `docs/screenshots/e0/` for comparison.
+E0 shipped an "ink and paper" design with a kolam presence mark. The owner's E0.1 brief redirected it to a premium dark and light design with an animated orb, and E0.2 refined that design without changing its palette. This section describes E0.2; earlier looks are kept in `docs/screenshots/e0/` and `e0.1/` for comparison.
 
 ### 9.1 Design intent
 
@@ -504,7 +505,7 @@ Themes: Premium Dark, Premium Light, Match Windows (follows `QStyleHints.colorSc
 
 ### 9.3 The orb (`desktop/ui/orb.py`)
 
-A painter-drawn sphere: layered radial light, a soft rim and E0's kolam line inside it, so the identity carries over. The same mark, still, is the logo and app icon (`brand.py`). Every state has words beside it, so colour and motion are never the only signal.
+A painter-drawn glass sphere: a deep body, a lit edge and a soft highlight, with a sikku kolam inside it: one closed thread looped around five dots, passing over and under itself. The thread appears from 40 px up; smaller orbs show the light alone. The same mark, still, is the logo and app icon (`brand.py`). Every state has words beside it, so colour and motion are never the only signal.
 
 | State | Words | When |
 |---|---|---|
@@ -541,8 +542,9 @@ The orb animates only while it is visible, its window is not minimised, and moti
 ```
 
 - **Sidebar:** brand, New conversation, Home, Reminders, Activity, Privacy and security, Settings, and quick ask with its shortcut. Collapses to icons by the toggle or automatically below 900 px. Hidden while locked.
-- **Top bar:** page title, orb and its words, "On this PC" and "No network" chips, a theme menu, Pause everything (Resume when paused) and Lock. It shortens its chips and controls step by step to fit the width it has.
-- **Home:** a greeting (with the display name only if the owner gave one), the orb, suggestions for real features only (a suggestion fills the composer and never sends), then the conversation as bubbles. A strip shows a waiting request with its countdown and Review. The floating composer is multiline (Enter sends, Shift+Enter adds a line), has a clear button, and shows its keyboard hint below.
+- **Top bar:** page title, orb and its words, "On this PC" and "No network" chips, a theme menu, Pause everything (Resume when paused) and Lock. As it narrows it gives up, in order: chip words, long button labels, the page title, the privacy chips and the theme button. The status words, Pause and Lock never go.
+- **Home:** the orb, a greeting (with the display name only if the owner gave one), a line with the date and how many reminders are left today (no count while paused or locked), and suggestions for real features only (a suggestion fills the composer and never sends). Then the conversation: the owner's messages as bubbles, Eva's as plain text grouped under one header, with a tick on completed actions. Only Eva's built-in help reply shows its commands as buttons, and they too only fill the composer. **New conversation** starts a new session in the core and forgets an unfinished request; a request already waiting for approval stays open. A strip shows a waiting request with its countdown and Review. The floating composer is multiline (Enter sends, Shift+Enter adds a line), has a clear button, and shows its keyboard hint below.
+- **Unsent text** (Home and quick ask) is taken off screen on pause and lock, comes back afterwards, and is dropped by a clear (`drafts.py`).
 - **Notices:** paused, clean-up on hold, and "Something went wrong inside Eva" (with Dismiss) sit above the page.
 - **Locked:** only the lock page shows: what is hidden, the local-demo note and Unlock (local demo).
 - No working-looking control exists for an unbuilt feature; the Privacy page lists them as "Not available in this build".
@@ -566,21 +568,25 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 ```
 ┌───────────────────────────────────────────────────────────────┐
 │ (shield) Eva security check                  ◷ Expires in 1:54 │
-├───────────────────────────────────────────────────────────────┤
+│━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ (expiry bar)         │
 │ Create a reminder?                                            │
+│ ┌───────────────────────────────────────────────────────────┐ │
+│ │ Reminder                                                  │ │
+│ │ Call the plumber                   (exact text, mono)     │ │
+│ │ When                                                      │ │
+│ │ Today, 21 Dec 2026, 5:00 PM (Asia/Kolkata)                │ │
+│ └───────────────────────────────────────────────────────────┘ │
 │ Eva will do this only if you approve it here. Nothing typed   │
 │ in the chat can approve a request.                            │
-│ 🔔 Reminder        [ Call the plumber ]   (exact text, mono)  │
-│ ◷ When            Today, 21 Dec 2026, 5:00 PM (Asia/Kolkata)  │
 │ ▣ Target          Eva's reminder list on this PC              │
 │ ↻ Repeats         No                                          │
 │ ▭ Where it shows  In Eva on this PC, while Eva is running     │
 │ ⛉ Data shared     Nothing leaves this PC                      │
 │ ⓘ Cost            None                                        │
 │ ⌨ Requested from  Typed on this PC                            │
-│ ⚿ Verification    Demo confirmation. Device verification with │
-│                   Windows Hello comes in milestone E1.        │
 │ ⓘ Request         E4GD-7T5M-CICG                              │
+│ ⚿ Demo confirmation. Device verification with Windows Hello   │
+│   comes in milestone E1.                                      │
 ├───────────────────────────────────────────────────────────────┤
 │ Closing this window cancels the request.  [ Deny ] [Approve once] │
 └───────────────────────────────────────────────────────────────┘
@@ -589,22 +595,22 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 - Opens as its own top-level window, never inside the chat. Initial focus on **Deny**; Enter presses the focused button. **Approve once** arms after 1 s.
 - Each row is a typed field from a fixed template; nothing comes from model prose. The target row is part of the bound preview.
 - On short screens the details scroll while the rule and both buttons stay in view; the window is kept inside the available screen area.
-- Closing the window or Esc cancels the request. On expiry it reads "This request expired. Nothing was changed."
+- Closing the window or Esc cancels the request. On expiry it reads "This request expired. Nothing was changed." directly under the title. The expiry bar shrinks with the time left and changes colour in the last 30 s; the time is always in words too.
 
 ### 9.7 Other screens
 
 - **Reminders:** "Coming up" and "Earlier" (shown, missed, canceled), with an empty state; cancel is itself an approved action. Titles read "Hidden while Eva is paused" during a pause.
 - **Activity:** time, what happened, receipt and detail; Verify history and Delete history (asks first). Never content.
-- **Privacy and security:** Protections; What Eva can use (real states; unbuilt items "Not available in this build"); Controls (lock and pause explained); Automatic clean-up (a period per category, a preview, Clean up now, and the clock-guard notice); Delete data (reminder history, all local data).
+- **Privacy and security:** Protections; What Eva can use (real states; unbuilt items "Not available in this build"); Controls (lock and pause explained); Automatic clean-up (a period per category, a preview, Clean up now, and the clock-guard notice); Delete data (reminder history, Clear personal data, Factory reset).
 - **Settings:** theme, text size, reduced motion, display name, global shortcut, quick ask on top, data folder (shown as `%LOCALAPPDATA%\...` in a read-only field that scrolls rather than cutting a long path off), and the Android panel reading "Android release unavailable".
 - **Reminder card:** a floating card with Open Eva and Dismiss; while locked or paused it says only that a reminder is due.
 - **Welcome:** three steps on first launch (what Eva is; theme and optional name; the shortcut and safety controls); Skip is always available.
-- **Dialogs:** destructive actions ask first with Cancel focused; Delete all local data needs the typed word "delete".
+- **Dialogs:** destructive actions ask first with Cancel focused; Clear personal data needs the typed word "clear" and Factory reset "reset". Dialogs scroll on short screens with their buttons in view.
 
 ### 9.8 Accessibility and copy
 
 - Full keyboard operation, a visible 2 px focus ring, logical tab order, accessible names on every control, tooltips on icon buttons, minimum 40 px targets, Windows high contrast honoured (the style sheet steps aside, custom-painted icons, switches and marks take system colours, shadows are not drawn, and a change while Eva runs is followed through `QAccessibilityHints`), no information by colour alone, reduced motion from Windows or Eva's own switch.
-- Checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 (`scripts/capture_screenshots.py --scaling`); Eva's smallest window is 540 x 460 logical px.
+- Checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 (`scripts/capture_screenshots.py --scaling`); Eva's smallest window is 480 x 296 logical px, so 1366x768 at 200 % (683 x 336 free) is supported.
 - Tamil renders with HarfBuzz shaping in Mukta Malar; a test checks font coverage and round-tripping, and shaping is checked by eye in the manual checklist.
 - Copy: plain verbs, sentence case. Buttons say exactly what happens ("Approve once", "Deny", "Pause everything") and results reuse the verb. Errors say what happened and what to do, without apology; recovery messages say that nothing was changed or deleted. Notifications say only "Review a request in Eva." or "A reminder is due. Open Eva to see it." (spec §2).
 
@@ -649,9 +655,9 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 
 | Attribute | Target (E0) | How it is checked | Result (see `TEST_REPORT.md`) |
 |---|---|---|---|
-| Idle CPU | < 1 % | Process CPU time over 60 s on the running app (`scripts/measure.ps1`), reported per core and per machine | E0: 1.6 % of one core (0.13 % of all 12 logical CPUs). E0.1: window open 0.31 % of one core (0.026 % of all); minimised 0.10 % (0.009 %); tray 0.03 % (0.002 %). Met both ways |
-| Memory | < 250 MB without models | Measured | E0: 97 MB working set, 50 MB private. E0.1: 103 MB working set, 59 MB private |
-| Startup to tray | < 3 s | Measured from launch | E0: 1.0 s to `app.started`. E0.1: 0.92 s to `app.started` with the window (shown at 0.92 s), 0.87 s to the tray |
+| Idle CPU | < 1 % | Process CPU time over 60 s on the running app (`scripts/measure.ps1`), reported per core and per machine | E0: 1.6 % of one core (0.13 % of all 12 logical CPUs). E0.1: window open 0.31 % of one core (0.026 % of all); minimised 0.10 % (0.009 %); tray 0.03 % (0.002 %). Met both ways. E0.2: 0.10 % (0.009 %) with the window open |
+| Memory | < 250 MB without models | Measured | E0: 97 MB working set, 50 MB private. E0.1: 103 MB working set, 59 MB private. E0.2: 105 MB working set, 61 MB private |
+| Startup to tray | < 3 s | Measured from launch | E0: 1.0 s to `app.started`. E0.1: 0.92 s to `app.started` with the window (shown at 0.92 s), 0.87 s to the tray. E0.2: 1.00 s with the window, 1.03 s to the tray |
 | UI response to input | < 100 ms | pytest-qt timing test | Passes (typed request → approval window, best of three, offscreen) |
 | Durability | Approvals and reminders survive process kill | Kill-and-restart integration test | Passes (subprocess `os._exit` inside the execution transaction) |
 | Offline | Works with networking disabled; no sockets opened | pytest-socket plus import scan | Passes; the running app owned 0 TCP and 0 UDP endpoints |

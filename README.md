@@ -2,9 +2,9 @@
 
 Eva is a private personal assistant for one person. This repository holds the Windows desktop app; an Android companion comes later. The full vision is in `Eva-Standalone-Plan.md`.
 
-**Current build: E0 (foundation) with the E0.1 refinement.** It is a tray app with typed chat, local reminders that only happen after you approve them in a separate window, an emergency pause, a lock, a tamper-evident activity history with retention you can set, and a privacy page. E0.1 added the dark, light and match-Windows themes, an animated orb, a welcome tour, quick ask as a floating window, and lock and pause enforced by Eva's core rather than only by the screen. It has no voice, camera, screen capture, file access, cloud AI, phone or network features. The "translation" is a small table of sample phrases and says so. See `docs/STATUS.md` for exactly what works and what does not.
+**Current build: E0 (foundation) with the E0.1 and E0.2 refinements.** It is a tray app with typed chat, local reminders that only happen after you approve them in a separate window, an emergency pause, a lock, a tamper-evident activity history with retention you can set, and a privacy page. E0.1 added the dark, light and match-Windows themes, an animated orb, a welcome tour, quick ask as a floating window, and lock and pause enforced by Eva's core rather than only by the screen. E0.2 made New conversation a real reset, split deletion into Clear personal data and Factory reset with verified results, hid unsent text while paused or locked, made Eva fit small and heavily scaled screens, and refined its look. It has no voice, camera, screen capture, file access, cloud AI, phone or network features. The "translation" is a small table of sample phrases and says so. See `docs/STATUS.md` for exactly what works and what does not.
 
-![Eva home screen in the dark theme, with a reminder request waiting for approval](docs/screenshots/e0.1/dark/06-home-waiting.png)
+![Eva home screen in the dark theme, with a reminder request waiting for approval](docs/screenshots/e0.2/dark/06-home-waiting.png)
 
 ## Requirements
 
@@ -59,9 +59,9 @@ The owner's manual checks are in `docs/manual-test-checklist-windows.md`.
 
 Renders of Eva's own windows, made from synthetic data:
 
-- `docs/screenshots/e0.1/dark/` and `docs/screenshots/e0.1/light/`: every screen of the current build in both themes (20 screens, plus full-length Privacy and Settings).
-- `docs/screenshots/e0.1/scaling/`: Home, approval and Settings at 100 % to 200 % for 1366x768, 1920x1080 and 2560x1440, with `results.json`.
-- `docs/screenshots/e0/`: the E0 build, kept for before-and-after comparison.
+- `docs/screenshots/e0.2/dark/` and `docs/screenshots/e0.2/light/`: every screen of the current build in both themes (20 screens, plus full-length Privacy and Settings).
+- `docs/screenshots/e0.2/scaling/`: Home, approval, Settings, the lock page, the welcome and the factory-reset question at 100 % to 200 % for 1366x768, 1920x1080 and 2560x1440, with `results.json`.
+- `docs/screenshots/e0.1/` and `docs/screenshots/e0/`: the earlier builds, kept for before-and-after comparison.
 
 To regenerate them (the walkthrough checks 22 steps per theme as it goes):
 
@@ -89,9 +89,9 @@ Starts Eva three times against the scratch folder (window visible, minimised, tr
 | `eva.db` | SQLite database. Reminder text, approval previews and your display name are encrypted with AES-256-GCM |
 | `keys\dek.v1.bin` | The database key, wrapped by Windows DPAPI for your Windows account |
 | `logs\eva.log` | Event names and short codes only; never what you typed |
-| `backups\` | Copy of the database taken before each schema upgrade; clean-up removes it after 7 days, and Delete all local data removes it at once |
+| `backups\` | Copy of the database taken before each schema upgrade; clean-up removes it after 7 days, and Clear personal data or Factory reset removes it at once |
 
-Privacy and security in Eva lets you preview and run clean-up, delete reminder history, or delete all local data (you type "delete" to confirm). Deleting the folder removes everything, including the key. The database key only works for your Windows account on this PC; if the key is missing or does not match, Eva says so and changes nothing.
+Privacy and security in Eva lets you preview and run clean-up, delete reminder history, clear personal data (your settings stay; you type "clear"), or factory reset Eva (everything goes, the key included, and Eva closes; you type "reset"). Eva says a deletion worked only after checking it. The database key only works for your Windows account on this PC; if the key is missing or does not match, Eva says so and changes nothing.
 
 ## Project layout
 
@@ -109,7 +109,7 @@ Privacy and security in Eva lets you preview and run clean-up, delete reminder h
 - `docs/STATUS.md`: what works today and what is pending
 - `docs/ARCHITECTURE.md`: how Eva is built
 - `docs/SECURITY.md`: threat model and safeguards
-- `docs/IMPLEMENTATION_PLAN.md`: milestones, the E0 checklist and E0.1 (§11)
+- `docs/IMPLEMENTATION_PLAN.md`: milestones, the E0 checklist, E0.1 (§11), E0.2 (§12) and the owner's decisions (§10)
 - `docs/PROGRESS.md`: progress log
 - `docs/TEST_REPORT.md`: test runs with real output
 - `CHANGELOG.md`

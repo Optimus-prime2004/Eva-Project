@@ -2,9 +2,9 @@
 
 ## Current state
 
-**Phase:** E0 plus the E0.1 refinement, built on branch `Vallidev` (pushed to GitHub, not merged into `main`). Waiting for the owner's final review of E0.1 and the manual checklist.
-**Automated checks:** see the latest E0.1 run in `TEST_REPORT.md` (821 tests offscreen; the 266 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
-**Next step:** owner review of E0.1. Merging into `main`, a pull request and E1 (Windows Hello, voice activation) each wait for the owner's approval.
+**Phase:** E0 with the E0.1 and E0.2 refinements, built on branch `Vallidev` (pushed to GitHub, not merged into `main`). Waiting for the owner's review of E0.2 and the manual checklist.
+**Automated checks:** see the latest E0.2 run in `TEST_REPORT.md` (911 tests offscreen; the 325 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
+**Next step:** owner review of E0.2. Merging into `main`, a pull request and E1 (Windows Hello, voice activation) each wait for the owner's approval.
 
 ## Milestones
 
@@ -12,7 +12,8 @@
 |---|---|---|
 | Planning | Approved for E0 (2026-12-21) | `ARCHITECTURE.md`, `SECURITY.md`, `IMPLEMENTATION_PLAN.md` |
 | E0 Tray app, policy, approvals, reminders | Built; owner chose to keep the branch and asked for E0.1 first (2026-12-22) | `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0/` |
-| E0.1 Redesign, security hardening, retention, performance | **Built; awaiting the owner's final review** | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
+| E0.1 Redesign, security hardening, retention, performance | Built; conditional approval by the owner's outside review (2026-12-22), which led to E0.2 | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
+| E0.2 Conversation reset, reliable deletion, privacy of unsent text, small screens, visual polish | **Built; awaiting the owner's review** | `IMPLEMENTATION_PLAN.md` §12, `TEST_REPORT.md`, `screenshots/e0.2/` |
 | E1 Windows Hello, voice activation | Not started | — |
 | E2 Chat, translation, screen and code | Not started | — |
 | E3 Android app and pairing | Not started | — |
@@ -24,7 +25,7 @@
 
 ## Open decisions
 
-See `IMPLEMENTATION_PLAN.md` §10. Q1 approved. Q7 (retention) was decided by the owner's E0.1 brief and is built. Q4 (visual direction) was redirected by the E0.1 brief; the result waits on the owner's review of `screenshots/e0.1/`. Q2, Q3, Q5 and Q6 are open.
+None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLEMENTATION_PLAN.md` §10. Q1 was approved earlier, and Q4 (visual direction) was set by the E0.1 brief.
 
 ## Log
 
@@ -71,3 +72,11 @@ See `IMPLEMENTATION_PLAN.md` §10. Q1 approved. Q7 (retention) was decided by th
 
 - At the owner's request, pushed `feature/e0-foundation` (E0 and E0.1) to `origin` (GitHub, Optimus-prime2004/Eva-Project). Before the push: no database, key or log files tracked, and no Windows account name in code, docs or screenshots. `main` is unchanged; no pull request was opened.
 - The owner renamed the branch to `Vallidev`, locally and on GitHub; `feature/e0-foundation` no longer exists. New work is done on `Vallidev` and merged into `main` once it works and is checked.
+
+### 2026-12-22 — E0.2 built
+
+- An outside review of `bc79e75` gave conditional approval, and the owner asked for E0.2 on `Vallidev`: no merge, no E1.
+- Checked each finding against the code first: conversation reset, deletion, clock boundary and small-screen layout were confirmed; the privacy finding was partly right (stored data was already hidden, unsent text was not). Verdicts and root causes are in `IMPLEMENTATION_PLAN.md` §12.
+- Fixed each with a test that failed first, then refined the look within the existing palette.
+- Recorded the owner's decisions on Q2, Q3, Q5, Q6, Q7 and Q8.
+- A fresh reviewer agent read the whole codebase and said not to accept it yet: with a tray icon, a confirmed Factory reset could silently wait and erase newer data later. That and 16 more findings are fixed, each with a test that failed first; the reset was then checked with a real tray icon on the real desktop. What was left is in `STATUS.md` (M10 to M16, L18).

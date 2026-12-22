@@ -1,0 +1,167 @@
+[
+  {
+    "screen": "1366x768-100",
+    "logical": "1366x720",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.0,
+    "window": "1366x688",
+    "approval": "640x648",
+    "problems": []
+  },
+  {
+    "screen": "1366x768-125",
+    "logical": "1093x566",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.25,
+    "window": "1093x534",
+    "approval": "640x536",
+    "problems": []
+  },
+  {
+    "screen": "1366x768-150",
+    "logical": "911x464",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.5,
+    "window": "911x432",
+    "approval": "640x439",
+    "problems": []
+  },
+  {
+    "screen": "1366x768-175",
+    "logical": "781x391",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.75,
+    "window": "781x359",
+    "approval": "640x369",
+    "problems": []
+  },
+  {
+    "screen": "1366x768-200",
+    "logical": "683x336",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 2.0,
+    "window": "683x304",
+    "approval": "640x317",
+    "problems": []
+  },
+  {
+    "screen": "1920x1080-100",
+    "logical": "1920x1032",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.0,
+    "window": "1920x1000",
+    "approval": "640x648",
+    "problems": []
+  },
+  {
+    "screen": "1920x1080-125",
+    "logical": "1536x816",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.25,
+    "window": "1536x784",
+    "approval": "640x650",
+    "problems": []
+  },
+  {
+    "screen": "1920x1080-150",
+    "logical": "1280x672",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.5,
+    "window": "1280x640",
+    "approval": "640x647",
+    "problems": []
+  },
+  {
+    "screen": "1920x1080-175",
+    "logical": "1097x569",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.75,
+    "window": "1097x537",
+    "approval": "640x547",
+    "problems": []
+  },
+  {
+    "screen": "1920x1080-200",
+    "logical": "960x492",
+    "platform": "windows",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 2.0,
+    "window": "960x460",
+    "approval": "640x473",
+    "problems": []
+  },
+  {
+    "screen": "2560x1440-100",
+    "logical": "2560x1392",
+    "platform": "offscreen",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.0,
+    "window": "2560x1360",
+    "approval": "640x648",
+    "problems": []
+  },
+  {
+    "screen": "2560x1440-125",
+    "logical": "2048x1104",
+    "platform": "offscreen",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.25,
+    "window": "2048x1072",
+    "approval": "640x648",
+    "problems": []
+  },
+  {
+    "screen": "2560x1440-150",
+    "logical": "1707x912",
+    "platform": "offscreen",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.5,
+    "window": "1707x880",
+    "approval": "560x695",
+    "problems": []
+  },
+  {
+    "screen": "2560x1440-175",
+    "logical": "1463x775",
+    "platform": "offscreen",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 1.75,
+    "window": "1463x743",
+    "approval": "560x695",
+    "problems": []
+  },
+  {
+    "screen": "2560x1440-200",
+    "logical": "1280x672",
+    "platform": "offscreen",
+    "minimum": "480x296",
+    "supported": true,
+    "scale": 2.0,
+    "window": "1280x640",
+    "approval": "560x670",
+    "problems": []
+  }
+]
