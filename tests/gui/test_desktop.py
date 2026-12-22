@@ -15,7 +15,7 @@ from eva.core.domain.models import ReminderState
 from eva.desktop.ui.approval_window import ApprovalWindow
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.instance import acquire_instance_lock
-from eva.desktop.ui.presence import PresenceState
+from eva.desktop.ui.orb import OrbState
 from tests.gui.conftest import Ui
 
 EXPIRED_TEXT = "This request expired. Nothing was changed."
@@ -195,7 +195,7 @@ def test_lock_hides_content(ui: Ui, qtbot: QtBot) -> None:
 
 
 def test_presence_states_have_text_labels(ui: Ui) -> None:
-    for state in PresenceState:
+    for state in OrbState:
         assert state.label
 
 
@@ -325,10 +325,10 @@ def test_activity_columns_fit_their_text(ui: Ui, qtbot: QtBot) -> None:
                 assert table.columnWidth(column) >= needed, item.text()
 
 
-def test_locked_presence_mark_is_drawn(ui: Ui) -> None:
-    from eva.desktop.ui.presence import kolam_pixmap
+def test_locked_tray_icon_is_drawn(ui: Ui) -> None:
+    from eva.desktop.ui.brand import logo_pixmap
 
-    image = kolam_pixmap(32, PresenceState.LOCKED).toImage()
+    image = logo_pixmap(32, OrbState.LOCKED).toImage()
     assert any(image.pixelColor(x, y).alpha() > 0 for x in range(32) for y in range(32))
 
 
@@ -410,16 +410,17 @@ def test_high_contrast_keeps_system_colours(ui: Ui) -> None:
     from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QApplication
 
-    from eva.desktop.ui.theme import INK, apply_theme
+    from eva.desktop.ui.theme import install_theme
+    from eva.desktop.ui.tokens import DARK
 
     app = QApplication.instance()
     assert isinstance(app, QApplication)
     try:
-        apply_theme(app, ui.fonts, high_contrast=True)
+        install_theme(app, ui.fonts, high_contrast=True)
         assert app.styleSheet() == ""
-        assert app.palette().color(QPalette.ColorRole.Window).name().upper() != INK.upper()
+        assert app.palette().color(QPalette.ColorRole.Window).name().upper() != DARK.bg.upper()
     finally:
-        apply_theme(app, ui.fonts, high_contrast=False)
+        install_theme(app, ui.fonts, mode="dark")
 
 
 def test_request_opens_approval_window_within_100ms(ui: Ui, qtbot: QtBot) -> None:

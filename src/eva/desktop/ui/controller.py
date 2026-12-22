@@ -21,10 +21,12 @@ from eva.core.application import (
     RequestView,
     Turn,
 )
-from eva.desktop.ui.presence import PresenceState
+from eva.desktop.ui.orb import OrbState
 
 FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
 IDLE_TICK_MS = 30_000  # otherwise; a precise wake-up covers the next reminder
+SUCCESS_SETTLE_MS = 1500  # how long Done shows before Eva returns to Ready
+ERROR_SETTLE_MS = 4000
 
 _FAILURE_TEXT = {
     "expired": "That request expired before it was approved. Nothing was changed.",
@@ -60,6 +62,7 @@ class DesktopController(QObject):
     presence_changed = Signal(object)
     reminder_delivered = Signal(list)
     approval_requested = Signal(str)
+    error_reported = Signal()
     ticked = Signal()
 
     def __init__(self, core: EvaCore, *, reduce_motion: bool) -> None:
@@ -67,7 +70,7 @@ class DesktopController(QObject):
         self._core = core
         self.reduce_motion = reduce_motion
         self.messages: list[ChatMessage] = []
-        self._presence = PresenceState.READY
+        self._presence = OrbState.READY
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.tick)
@@ -76,7 +79,7 @@ class DesktopController(QObject):
             signal.connect(self._reschedule)
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
-        self._settle.setInterval(1500)
+        self._settle.setInterval(SUCCESS_SETTLE_MS)
         self._settle.timeout.connect(self._refresh_presence)
 
     # -- lifecycle ------------------------------------------------------------------------
@@ -141,7 +144,7 @@ class DesktopController(QObject):
     # -- state ----------------------------------------------------------------------------
 
     @property
-    def presence(self) -> PresenceState:
+    def presence(self) -> OrbState:
         return self._presence
 
     @property
@@ -156,20 +159,26 @@ class DesktopController(QObject):
     def core(self) -> EvaCore:
         return self._core
 
-    def _set_presence(self, state: PresenceState) -> None:
+    def _set_presence(self, state: OrbState) -> None:
         if state is not self._presence:
             self._presence = state
             self.presence_changed.emit(state)
 
+    def report_error(self) -> None:
+        """An unexpected error was logged: show the error state for a moment."""
+        self._set_presence(OrbState.ERROR)
+        self._settle.start(ERROR_SETTLE_MS)
+        self.error_reported.emit()
+
     def _refresh_presence(self) -> None:
         if self._core.locked:
-            self._set_presence(PresenceState.LOCKED)
+            self._set_presence(OrbState.LOCKED)
         elif self._core.paused:
-            self._set_presence(PresenceState.PAUSED)
+            self._set_presence(OrbState.PAUSED)
         elif self.pending():
-            self._set_presence(PresenceState.WAITING)
+            self._set_presence(OrbState.WAITING)
         else:
-            self._set_presence(PresenceState.READY)
+            self._set_presence(OrbState.READY)
 
     # -- conversation ---------------------------------------------------------------------
 
@@ -178,7 +187,7 @@ class DesktopController(QObject):
         if not text:
             return None
         self.messages.append(ChatMessage("you", text))
-        self._set_presence(PresenceState.WORKING)
+        self._set_presence(OrbState.PROCESSING)
         turn = self._core.submit_text(text)
         self.messages.append(ChatMessage("eva", turn.reply_text, turn.label))
         self.conversation_changed.emit()
@@ -213,16 +222,17 @@ class DesktopController(QObject):
             return None
 
     def approve(self, request_id: str, digest: bytes) -> ApproveOutcome:
-        self._set_presence(PresenceState.EXECUTING)
+        self._set_presence(OrbState.PROCESSING)
         view = self.request_view(request_id)
         outcome = self._core.approve(request_id, digest)
         if outcome.ok:
             self._say(_approved_text(view))
-            self._set_presence(PresenceState.DONE)
-            self._settle.start()
+            self._set_presence(OrbState.SUCCESS)
+            self._settle.start(SUCCESS_SETTLE_MS)
         else:
             self._say(_FAILURE_TEXT.get(outcome.code, "That request could not be completed."))
-            self._refresh_presence()
+            self._set_presence(OrbState.ERROR)
+            self._settle.start(ERROR_SETTLE_MS)
         self.approvals_changed.emit()
         self.reminders_changed.emit()
         self.activity_changed.emit()

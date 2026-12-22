@@ -31,7 +31,7 @@ class ActivityPage(QWidget):
         self._controller = controller
         self.verify_button = button("Verify history", name="Verify activity history")
         self.delete_button = button("Delete history", name="Delete activity history", kind="danger")
-        self.verify_label = label("", muted=True)
+        self.verify_label = label("", role="small")
         self.verify_button.clicked.connect(self.verify)
         self.delete_button.clicked.connect(self._confirm_delete)
 
@@ -57,12 +57,12 @@ class ActivityPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 24, 32, 24)
         layout.setSpacing(12)
-        layout.addWidget(label("Activity", pageTitle=True))
+        layout.addWidget(label("Activity", role="pageTitle"))
         layout.addWidget(
             wrapped(
                 "Eva records what happened and when, never what was said. Each entry is "
                 "chained to the one before it, so changes can be detected.",
-                muted=True,
+                role="small",
             )
         )
         layout.addLayout(actions)

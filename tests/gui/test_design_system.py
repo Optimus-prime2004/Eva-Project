@@ -1,0 +1,336 @@
+"""Design system (E0.1 §1-3): tokens meet contrast, icons draw, the orb only moves when it
+should, and a theme change reaches every surface."""
+
+from __future__ import annotations
+
+import ast
+import inspect
+from collections.abc import Iterator
+
+import pytest
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPalette
+from PySide6.QtWidgets import QApplication, QWidget
+from pytestqt.qtbot import QtBot
+
+from eva.desktop.ui import controller as controller_module
+from eva.desktop.ui.brand import app_icon, logo_pixmap
+from eva.desktop.ui.fonts import load_fonts
+from eva.desktop.ui.icons import ICON_NAMES, icon
+from eva.desktop.ui.orb import FUTURE_STATES, Orb, OrbState
+from eva.desktop.ui.theme import ThemeManager, install_theme
+from eva.desktop.ui.tokens import DARK, LIGHT, Tokens, contrast
+from eva.desktop.ui.widgets import SegmentedControl, Toggle
+from tests.gui.conftest import Ui
+
+THEMES = [DARK, LIGHT]
+BACKGROUNDS = ("bg", "bg_alt", "surface")
+
+
+@pytest.fixture(autouse=True)
+def _qt_app(qapp: QApplication) -> QApplication:
+    """Pixmaps need a running QApplication, even in tests that never show a widget."""
+    return qapp
+
+
+def _app() -> QApplication:
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    return app
+
+
+@pytest.fixture
+def manager() -> Iterator[ThemeManager]:
+    scheme = {"value": Qt.ColorScheme.Dark}
+    theme = install_theme(_app(), load_fonts(), scheme_source=lambda: scheme["value"])
+    theme.test_scheme = scheme  # type: ignore[attr-defined]
+    yield theme
+    install_theme(_app(), load_fonts(), mode="dark")
+
+
+# --- tokens ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("tokens", THEMES, ids=lambda t: t.name)
+@pytest.mark.parametrize(
+    "role", ["text", "text_muted", "accent_text", "cyan_text", "success", "warning", "error"]
+)
+@pytest.mark.parametrize("background", BACKGROUNDS)
+def test_text_tokens_meet_aa_contrast(tokens: Tokens, role: str, background: str) -> None:
+    ratio = contrast(getattr(tokens, role), getattr(tokens, background))
+    assert ratio >= 4.5, f"{tokens.name} {role} on {background}: {ratio:.2f}"
+
+
+@pytest.mark.parametrize("tokens", THEMES, ids=lambda t: t.name)
+def test_primary_button_text_meets_aa_contrast(tokens: Tokens) -> None:
+    assert contrast(tokens.on_accent, tokens.accent_strong) >= 4.5
+
+
+@pytest.mark.parametrize("tokens", THEMES, ids=lambda t: t.name)
+@pytest.mark.parametrize("role", ["focus", "control_border", "text_muted"])
+@pytest.mark.parametrize("background", BACKGROUNDS)
+def test_focus_controls_and_icons_meet_3_to_1(tokens: Tokens, role: str, background: str) -> None:
+    assert contrast(getattr(tokens, role), getattr(tokens, background)) >= 3.0
+
+
+def test_dark_theme_keeps_the_briefed_palette() -> None:
+    assert (DARK.bg, DARK.bg_alt, DARK.surface) == ("#090D18", "#101625", "#171F32")
+    assert (DARK.accent, DARK.cyan, DARK.text, DARK.text_muted) == (
+        "#8B5CF6",
+        "#22D3EE",
+        "#F8FAFC",
+        "#A1AEC3",
+    )
+    assert (DARK.success, DARK.warning, DARK.error) == ("#34D399", "#FBBF24", "#F87171")
+
+
+def test_type_scale_and_spacing_are_shared() -> None:
+    assert DARK.type == LIGHT.type and DARK.space == LIGHT.space and DARK.radius == LIGHT.radius
+    assert DARK.type.body == 15 and DARK.radius.medium == 12
+
+
+# --- icons and brand ------------------------------------------------------------------
+
+
+def _drawn(image: QImage) -> int:
+    return sum(
+        1
+        for x in range(image.width())
+        for y in range(image.height())
+        if image.pixelColor(x, y).alpha() > 40
+    )
+
+
+@pytest.mark.parametrize("name", ICON_NAMES)
+def test_every_icon_draws(name: str) -> None:
+    image = icon(name, "#FFFFFF", 24).pixmap(24, 24).toImage()
+    assert _drawn(image) >= 12, name
+
+
+def test_icons_stay_sharp_at_200_percent() -> None:
+    pixmap = icon("home", "#FFFFFF", 24).pixmap(QSize(24, 24), 2.0)
+    assert pixmap.width() == 48 and pixmap.devicePixelRatio() == 2.0
+
+
+def test_unknown_icon_is_an_error() -> None:
+    with pytest.raises(KeyError):
+        icon("microphone", "#FFFFFF", 24)
+
+
+def test_disabled_icon_is_dimmer() -> None:
+    shape = icon("lock", "#FFFFFF", 24)
+    normal = shape.pixmap(24, 24, QIcon.Mode.Normal).toImage()
+    disabled = shape.pixmap(24, 24, QIcon.Mode.Disabled).toImage()
+    assert max(disabled.pixelColor(x, y).alpha() for x in range(24) for y in range(24)) < max(
+        normal.pixelColor(x, y).alpha() for x in range(24) for y in range(24)
+    )
+
+
+def test_app_icon_has_every_shell_size() -> None:
+    sizes = {(s.width(), s.height()) for s in app_icon().availableSizes()}
+    assert {(16, 16), (32, 32), (48, 48), (256, 256)} <= sizes
+    assert _drawn(logo_pixmap(64).toImage()) > 600
+
+
+# --- orb ------------------------------------------------------------------------------
+
+
+def test_orb_states_have_text_labels() -> None:
+    for state in OrbState:
+        assert state.label
+
+
+def test_future_states_are_declared_but_only_for_later() -> None:
+    assert {s.name for s in FUTURE_STATES} == {"LISTENING", "SPEAKING", "VOICE_VERIFICATION"}
+
+
+def test_controller_never_names_a_future_state() -> None:
+    tree = ast.parse(inspect.getsource(controller_module))
+    named = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    assert not named & {s.name for s in FUTURE_STATES}
+
+
+def test_controller_flows_produce_only_current_states(ui: Ui, qtbot: QtBot) -> None:
+    seen: list[OrbState] = [ui.controller.presence]
+    ui.controller.presence_changed.connect(seen.append)
+    ui.say(qtbot, "remind me to stretch in 10 minutes")
+    view = ui.core.pending()[0]
+    ui.controller.approve(view.id, view.digest)
+    ui.say(qtbot, "remind me to call the bank at 5 pm")
+    ui.controller.deny(ui.core.pending()[0].id)
+    ui.controller.toggle_pause()
+    ui.controller.toggle_pause()
+    ui.controller.lock()
+    ui.controller.unlock()
+    assert seen and not set(seen) & FUTURE_STATES
+    assert {OrbState.PROCESSING, OrbState.WAITING, OrbState.SUCCESS} <= set(seen)
+    assert {OrbState.PAUSED, OrbState.LOCKED} <= set(seen)
+
+
+def _shown_orb(qtbot: QtBot, state: OrbState, *, reduce_motion: bool = False) -> Orb:
+    host = QWidget()
+    qtbot.addWidget(host)
+    orb = Orb(96, host, reduce_motion=reduce_motion)
+    orb.set_state(state)
+    host.show()
+    qtbot.waitExposed(host)
+    return orb
+
+
+@pytest.mark.parametrize("state", [OrbState.PROCESSING, OrbState.WAITING, OrbState.SUCCESS])
+def test_orb_animates_only_busy_states(qtbot: QtBot, state: OrbState) -> None:
+    assert _shown_orb(qtbot, state).is_animating()
+
+
+@pytest.mark.parametrize(
+    "state", [OrbState.IDLE, OrbState.READY, OrbState.ERROR, OrbState.PAUSED, OrbState.LOCKED]
+)
+def test_orb_is_still_when_nothing_happens(qtbot: QtBot, state: OrbState) -> None:
+    assert not _shown_orb(qtbot, state).is_animating()
+
+
+def test_orb_stops_when_hidden_and_resumes_when_shown(qtbot: QtBot) -> None:
+    orb = _shown_orb(qtbot, OrbState.PROCESSING)
+    orb.window().hide()
+    assert not orb.is_animating()
+    orb.window().show()
+    assert orb.is_animating()
+
+
+def test_orb_stops_when_minimised(qtbot: QtBot) -> None:
+    orb = _shown_orb(qtbot, OrbState.PROCESSING)
+    orb.window().setWindowState(Qt.WindowState.WindowMinimized)
+    qtbot.waitUntil(lambda: not orb.is_animating(), timeout=1000)
+    orb.window().setWindowState(Qt.WindowState.WindowNoState)
+    qtbot.waitUntil(orb.is_animating, timeout=1000)
+
+
+def test_orb_respects_reduced_motion(qtbot: QtBot) -> None:
+    orb = _shown_orb(qtbot, OrbState.PROCESSING, reduce_motion=True)
+    assert not orb.is_animating()
+    orb.set_reduce_motion(False)
+    assert orb.is_animating()
+
+
+def test_orb_success_glow_ends_by_itself(qtbot: QtBot) -> None:
+    orb = _shown_orb(qtbot, OrbState.SUCCESS)
+    qtbot.waitUntil(lambda: not orb.is_animating(), timeout=2500)
+    assert orb.state is OrbState.SUCCESS
+
+
+def test_orb_draws_every_state_in_both_themes(manager: ThemeManager) -> None:
+    for mode in ("dark", "light"):
+        manager.apply(mode)
+        for state in OrbState:
+            image = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(image)
+            Orb.paint_state(painter, 64, state, 0.0, manager.tokens)
+            painter.end()
+            assert _drawn(image) > 400, (mode, state)
+
+
+# --- theme manager --------------------------------------------------------------------
+
+
+def test_switching_theme_restyles_the_app(manager: ThemeManager, qtbot: QtBot) -> None:
+    with qtbot.waitSignal(manager.changed):
+        manager.apply("light")
+    assert manager.tokens is LIGHT and manager.mode == "light"
+    assert LIGHT.bg.lower() in _app().styleSheet().lower()
+    assert _app().palette().color(QPalette.ColorRole.Window) == QColor(LIGHT.bg)
+    manager.apply("dark")
+    assert DARK.bg.lower() in _app().styleSheet().lower()
+
+
+def test_follow_system_tracks_windows(manager: ThemeManager, qtbot: QtBot) -> None:
+    scheme = manager.test_scheme  # type: ignore[attr-defined]
+    scheme["value"] = Qt.ColorScheme.Light
+    manager.apply("system")
+    assert manager.tokens is LIGHT
+    scheme["value"] = Qt.ColorScheme.Dark
+    with qtbot.waitSignal(manager.changed):
+        manager.system_scheme_changed()
+    assert manager.tokens is DARK and manager.mode == "system"
+
+
+def test_system_change_is_ignored_with_a_fixed_theme(manager: ThemeManager) -> None:
+    scheme = manager.test_scheme  # type: ignore[attr-defined]
+    manager.apply("light")
+    scheme["value"] = Qt.ColorScheme.Dark
+    manager.system_scheme_changed()
+    assert manager.tokens is LIGHT
+
+
+def test_unknown_theme_is_refused(manager: ThemeManager) -> None:
+    with pytest.raises(ValueError):
+        manager.apply("neon")
+
+
+def test_text_size_scales_the_style_sheet(manager: ThemeManager) -> None:
+    manager.apply("dark", text_scale=125)
+    assert "font-size: 19px" in _app().styleSheet()  # 15 px body x 1.25
+    manager.apply("dark", text_scale=100)
+    assert "font-size: 15px" in _app().styleSheet()
+
+
+def test_high_contrast_keeps_system_colours_and_wins_over_theme() -> None:
+    app = _app()
+    try:
+        theme = install_theme(app, load_fonts(), high_contrast=True, mode="light")
+        assert app.styleSheet() == ""
+        assert app.palette().color(QPalette.ColorRole.Window) != QColor(LIGHT.bg)
+        theme.apply("dark")
+        assert app.styleSheet() == ""
+    finally:
+        install_theme(app, load_fonts(), mode="dark")
+
+
+def test_custom_painted_widgets_follow_the_theme(manager: ThemeManager, qtbot: QtBot) -> None:
+    toggle = Toggle("Reduce motion")
+    qtbot.addWidget(toggle)
+    manager.apply("dark")
+    dark = toggle.grab().toImage()
+    manager.apply("light")
+    light = toggle.grab().toImage()
+    assert dark != light
+
+
+# --- controls -------------------------------------------------------------------------
+
+
+def test_toggle_works_from_the_keyboard(qtbot: QtBot) -> None:
+    toggle = Toggle("Reduce motion")
+    qtbot.addWidget(toggle)
+    toggle.show()
+    toggle.setFocus()
+    with qtbot.waitSignal(toggle.toggled):
+        qtbot.keyClick(toggle, Qt.Key.Key_Space)
+    assert toggle.isChecked() and toggle.accessibleName() == "Reduce motion"
+    assert toggle.focusPolicy() & Qt.FocusPolicy.TabFocus
+
+
+def test_segmented_control_selects_one(qtbot: QtBot) -> None:
+    control = SegmentedControl([("dark", "Dark"), ("light", "Light"), ("system", "System")])
+    qtbot.addWidget(control)
+    picked: list[str] = []
+    control.selected.connect(picked.append)
+    control.set_value("light")
+    assert control.value() == "light" and picked == []  # programmatic changes stay quiet
+    control.button("system").click()
+    assert control.value() == "system" and picked == ["system"]
+
+
+def test_failed_approval_shows_error_then_settles(ui: Ui, qtbot: QtBot) -> None:
+    ui.say(qtbot, "remind me to stretch in 10 minutes")
+    view = ui.core.pending()[0]
+    outcome = ui.controller.approve(view.id, b"\x00" * len(view.digest))
+    assert not outcome.ok
+    assert ui.controller.presence is OrbState.ERROR
+    qtbot.waitUntil(lambda: ui.controller.presence is not OrbState.ERROR, timeout=6000)
+
+
+def test_unexpected_error_shows_error_state(ui: Ui, qtbot: QtBot) -> None:
+    with qtbot.waitSignal(ui.controller.error_reported):
+        ui.controller.report_error()
+    assert ui.controller.presence is OrbState.ERROR

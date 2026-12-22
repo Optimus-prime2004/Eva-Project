@@ -19,6 +19,7 @@ from eva.core.application import RequestView
 from eva.desktop.ui.approval_window import ApprovalWindow
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import FontFamilies
+from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.overlay import Overlay
 from eva.desktop.ui.pages.activity import ActivityPage
 from eva.desktop.ui.pages.approvals import ApprovalsPage
@@ -26,7 +27,6 @@ from eva.desktop.ui.pages.home import ConversationPage
 from eva.desktop.ui.pages.privacy import PrivacyPage
 from eva.desktop.ui.pages.reminders import RemindersPage
 from eva.desktop.ui.pages.settings import SettingsPage
-from eva.desktop.ui.presence import PresenceMark, PresenceState
 from eva.desktop.ui.reminder_popup import ReminderPopup
 from eva.desktop.ui.widgets import button, clear_layout, clock_text, label, wrapped
 
@@ -114,7 +114,7 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(header)
         layout.setContentsMargins(20, 10, 16, 10)
         layout.setSpacing(12)
-        self.presence_mark = PresenceMark(30, reduce_motion=self._controller.reduce_motion)
+        self.presence_mark = Orb(30, reduce_motion=self._controller.reduce_motion)
         wordmark = label("Eva")
         wordmark.setObjectName("Wordmark")
         self.presence_label = label(self._controller.presence.label)
@@ -165,21 +165,21 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(10)
-        layout.addWidget(label("Waiting for you", section=True))
+        layout.addWidget(label("Waiting for you", role="section"))
         self._waiting = QVBoxLayout()
         self._waiting.setSpacing(6)
         layout.addLayout(self._waiting)
         layout.addSpacing(12)
-        layout.addWidget(label("Coming up", section=True))
+        layout.addWidget(label("Coming up", role="section"))
         self._coming = QVBoxLayout()
         self._coming.setSpacing(6)
         layout.addLayout(self._coming)
         layout.addSpacing(12)
-        layout.addWidget(label("What Eva can use", section=True))
+        layout.addWidget(label("What Eva can use", role="section"))
         grid = QGridLayout()
         grid.setVerticalSpacing(6)
         for row, (name, state) in enumerate(USE_STRIP):
-            grid.addWidget(label(name, muted=True), row, 0)
+            grid.addWidget(label(name, role="small"), row, 0)
             value = label(state, state="off")
             value.setAlignment(Qt.AlignmentFlag.AlignRight)
             grid.addWidget(value, row, 1)
@@ -198,12 +198,12 @@ class MainWindow(QMainWindow):
         inner = QVBoxLayout(column)
         inner.setContentsMargins(0, 0, 0, 0)
         inner.setSpacing(14)
-        headline = label("Eva is locked", headline=True)
+        headline = label("Eva is locked", role="title")
         headline.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         note = wrapped(
             "Conversation and private panels are hidden. In this build anyone at this PC can "
             "unlock; Windows Hello unlock comes in milestone E1.",
-            muted=True,
+            role="small",
         )
         note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.unlock_button = button("Unlock", name="Unlock Eva", kind="primary")
@@ -275,7 +275,7 @@ class MainWindow(QMainWindow):
     def _deny(self, request_id: str) -> None:
         self._controller.deny(request_id)
 
-    def _presence(self, state: PresenceState) -> None:
+    def _presence(self, state: OrbState) -> None:
         self.presence_mark.set_state(state)
         self.presence_label.setText(state.label)
 
@@ -311,7 +311,7 @@ class MainWindow(QMainWindow):
         approvals.setAccessibleName(f"Approvals, {count} waiting" if count else "Approvals")
         clear_layout(self._waiting)
         if not views:
-            self._waiting.addWidget(label("Nothing right now", muted=True))
+            self._waiting.addWidget(label("Nothing right now", role="small"))
         for view in views[:3]:
             self._waiting.addWidget(self._waiting_row(view))
         self._refresh_approval_windows()
@@ -324,7 +324,7 @@ class MainWindow(QMainWindow):
         text = rows.get("Reminder", view.title)
         details = QVBoxLayout()
         details.addWidget(wrapped(text))
-        details.addWidget(label(f"Expires in {clock_text(view.seconds_left)}", muted=True))
+        details.addWidget(label(f"Expires in {clock_text(view.seconds_left)}", role="small"))
         review = button("Review", name=f"Review request {view.display_id}", kind="ghost")
         review.clicked.connect(lambda _=False, rid=view.id: self.review(rid))
         layout.addLayout(details, 1)
@@ -335,10 +335,10 @@ class MainWindow(QMainWindow):
         clear_layout(self._coming)
         upcoming = [r for r in self._controller.reminders() if r.state.value == "scheduled"][:3]
         if not upcoming:
-            self._coming.addWidget(label("No reminders", muted=True))
+            self._coming.addWidget(label("No reminders", role="small"))
         for reminder in upcoming:
             self._coming.addWidget(wrapped(reminder.title))
-            self._coming.addWidget(label(reminder.when_text, muted=True))
+            self._coming.addWidget(label(reminder.when_text, role="small"))
 
     def _refresh_approval_windows(self) -> None:
         for request_id, window in list(self._approvals.items()):

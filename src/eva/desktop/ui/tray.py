@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.presence import PresenceState, kolam_pixmap
+from eva.desktop.ui.orb import OrbState
 
 REMINDER_NOTICE = "A reminder is due. Open Eva to see it."
 APPROVAL_NOTICE = "Review a request in Eva."
@@ -22,7 +23,7 @@ class EvaTray(QSystemTrayIcon):
         on_quick_ask: Callable[[], None],
         on_quit: Callable[[], None],
     ) -> None:
-        super().__init__(QIcon(kolam_pixmap(64)))
+        super().__init__(app_icon())
         self._controller = controller
         self._menu = QMenu()
         self._open = QAction("Open Eva", self._menu)
@@ -65,15 +66,10 @@ class EvaTray(QSystemTrayIcon):
         else:
             self._controller.lock()
 
-    def _presence(self, state: PresenceState) -> None:
+    def _presence(self, state: OrbState) -> None:
         self.setToolTip(f"Eva: {state.label}")
-        self.setIcon(
-            QIcon(
-                kolam_pixmap(
-                    64, state if state is not PresenceState.LOCKED else PresenceState.READY
-                )
-            )
-        )
+        # Locked shows the resting icon: the tray is visible to anyone at the PC.
+        self.setIcon(app_icon(OrbState.READY if state is OrbState.LOCKED else state))
 
     def _sync(self) -> None:
         self._pause.setText("Resume" if self._controller.paused else "Pause everything")

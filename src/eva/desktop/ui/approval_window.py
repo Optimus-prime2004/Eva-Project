@@ -50,7 +50,7 @@ class ApprovalWindow(QWidget):
         self.setAccessibleName("Eva approval")
         self.setMinimumWidth(520)
 
-        self.title_label = label(view.title, headline=True)
+        self.title_label = label(view.title, role="title")
         self.title_label.setAccessibleName("Request")
         self._grid = QGridLayout()
         self._grid.setHorizontalSpacing(24)
@@ -60,17 +60,17 @@ class ApprovalWindow(QWidget):
             self._add_row(index, name, value)
         mono = QFont(mono_family)
         mono.setPixelSize(13)
-        self.request_label = label(view.display_id, mono=True)
+        self.request_label = label(view.display_id, role="mono")
         self.request_label.setFont(mono)
         self.request_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         row = len(view.rows)
-        self._grid.addWidget(label("Request", fieldName=True), row, 0, Qt.AlignmentFlag.AlignTop)
+        self._grid.addWidget(label("Request", role="field"), row, 0, Qt.AlignmentFlag.AlignTop)
         self._grid.addWidget(self.request_label, row, 1)
 
-        self.countdown_label = label("", muted=True)
+        self.countdown_label = label("", role="small")
         self.status_label = label("", status=True)
         self.status_label.setVisible(False)
-        demo = wrapped(view.approval_label, muted=True)
+        demo = wrapped(view.approval_label, role="small")
 
         self.deny_button = button("Deny", name="Deny this request")
         self.approve_button = button(
@@ -113,7 +113,7 @@ class ApprovalWindow(QWidget):
         return list(self._row_values)
 
     def _add_row(self, index: int, name: str, value: str) -> None:
-        name_label = label(name, fieldName=True)
+        name_label = label(name, role="field")
         value_label = wrapped(value)
         value_label.setAccessibleName(name)
         self._grid.addWidget(name_label, index, 0, Qt.AlignmentFlag.AlignTop)

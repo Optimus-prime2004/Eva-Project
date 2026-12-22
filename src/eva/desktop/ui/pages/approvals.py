@@ -32,9 +32,11 @@ class ApprovalsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 24, 32, 24)
         layout.setSpacing(12)
-        layout.addWidget(label("Approvals", pageTitle=True))
+        layout.addWidget(label("Approvals", role="pageTitle"))
         layout.addWidget(
-            wrapped("Each request runs only if you approve it in its approval window.", muted=True)
+            wrapped(
+                "Each request runs only if you approve it in its approval window.", role="small"
+            )
         )
         layout.addWidget(scroll, 1)
 
@@ -51,7 +53,7 @@ class ApprovalsPage(QWidget):
         self._countdowns.clear()
         self._ids = [v.id for v in views]
         if not views:
-            self._rows.addWidget(label(EMPTY_TEXT, muted=True))
+            self._rows.addWidget(label(EMPTY_TEXT, role="small"))
         for view in views:
             self._rows.addWidget(self._card(view))
         self._rows.addStretch(1)
@@ -72,20 +74,20 @@ class ApprovalsPage(QWidget):
         grid.setHorizontalSpacing(20)
         rows = [r for r in view.rows if r[0] in ("Reminder", "When", "Effect", "Requested from")]
         for index, (name, value) in enumerate(rows):
-            grid.addWidget(label(name, muted=True), index, 0)
+            grid.addWidget(label(name, role="small"), index, 0)
             grid.addWidget(wrapped(value), index, 1)
-        countdown = label(f"Expires in {clock_text(view.seconds_left)}", muted=True)
+        countdown = label(f"Expires in {clock_text(view.seconds_left)}", role="small")
         self._countdowns[view.id] = countdown
         review = button("Review", name=f"Review request {view.display_id}", kind="primary")
         review.clicked.connect(lambda _=False, rid=view.id: self._on_review(rid))
         footer = QHBoxLayout()
         footer.addWidget(countdown, 1)
-        footer.addWidget(label(view.display_id, mono=True))
+        footer.addWidget(label(view.display_id, role="mono"))
         footer.addWidget(review)
         layout = QVBoxLayout(frame)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
-        layout.addWidget(label(view.title, section=True))
+        layout.addWidget(label(view.title, role="section"))
         layout.addLayout(grid)
         layout.addLayout(footer)
         return frame

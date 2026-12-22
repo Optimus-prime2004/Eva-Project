@@ -43,12 +43,12 @@ class ReminderPopup(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedWidth(380)
 
-        self.heading = label("Reminder", muted=True)
-        self.title_label = wrapped("", headline=True)
+        self.heading = label("Reminder", role="small")
+        self.title_label = wrapped("", role="title")
         self.title_label.setAccessibleName("Reminder")
-        self.when_label = label("", muted=True)
+        self.when_label = label("", role="small")
         self.late_label = wrapped("", status=True)
-        self.count_label = label("", muted=True)
+        self.count_label = label("", role="small")
         self.dismiss_button = button("Dismiss", name="Dismiss reminder", kind="primary")
         self.dismiss_button.clicked.connect(self._dismiss)
 

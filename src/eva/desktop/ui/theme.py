@@ -1,184 +1,411 @@
-"""Design tokens (ARCHITECTURE.md §9.2) and the application style sheet.
+"""Theme manager and style sheet (E0.1 §1-2).
 
-Ink surfaces carry Eva's words and lists; paper surfaces are trusted system surfaces
-(approvals, privacy controls) that the chat can never imitate.
+One ``ThemeManager`` per application turns the tokens into a Qt style sheet and palette. It
+follows Windows when the owner picks "system", scales type for the owner's text size, and
+steps aside entirely when Windows high contrast is on: then Eva keeps the system colours.
+
+Chat surfaces and the trusted approval window use different style vocabularies (``bubble``
+against ``trusted``), and chat text is always plain, so nothing typed can look like an
+approval.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import ClassVar
+
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
 from eva.desktop.ui.fonts import FontFamilies
+from eva.desktop.ui.tokens import DARK, LIGHT, TARGET, THEMES, Tokens, qss, scaled
 
-INK = "#10162A"
-SLATE = "#1A2238"
-SLATE_RAISED = "#232C46"
-HAIRLINE = "#2E3858"
-MIST = "#E4E8F1"
-PEWTER = "#98A2B8"
-BRASS = "#D9A441"
-BRASS_DIM = "#7E6234"
-PAPER = "#F4F5F7"
-PAPER_LINE = "#D3D8E2"
-PAPER_MUTED = "#4A5370"
-SIGNAL_RED = "#E5484D"
-CHECK_GREEN = "#4CC38A"
+__all__ = [
+    "FIGURES",
+    "MODES",
+    "TARGET",
+    "ThemeManager",
+    "active_tokens",
+    "high_contrast_active",
+    "install_theme",
+    "stylesheet",
+]
 
-SMALL, BODY, TITLE, DISPLAY = 13, 15, 18, 24
-TARGET = 40  # minimum interactive height in px
+FIGURES = QFont.Tag("tnum")
+MODES = ("dark", "light", "system")
+SchemeSource = Callable[[], Qt.ColorScheme]
 
 
-def stylesheet(fonts: FontFamilies) -> str:
+def stylesheet(t: Tokens, fonts: FontFamilies, text_scale: int = 100) -> str:
+    def px(size: int) -> str:
+        return f"{scaled(size, text_scale)}px"
+
+    ty, rad = t.type, t.radius
     ui, mono = fonts.ui, fonts.mono
+    c = {k: qss(v) for k, v in vars(t).items() if isinstance(v, str) and v.startswith("#")}
     return f"""
-* {{ font-family: "{ui}"; font-size: {BODY}px; }}
-QMainWindow, QWidget#Root {{ background: {INK}; color: {MIST}; }}
-QWidget {{ color: {MIST}; }}
-QToolTip {{ background: {SLATE_RAISED}; color: {MIST}; border: 1px solid {HAIRLINE}; }}
-
-/* Header */
-QWidget#Header {{ background: {INK}; border-bottom: 1px solid {HAIRLINE}; }}
-QLabel#Wordmark {{ font-size: {TITLE}px; font-weight: 600; letter-spacing: 0.5px; }}
-QLabel#PresenceLabel {{ color: {PEWTER}; font-size: {SMALL}px; }}
-QWidget#PauseBar {{ background: {SIGNAL_RED}; }}
-
-/* Rail */
-QWidget#Rail {{ background: {SLATE}; border-right: 1px solid {HAIRLINE}; }}
-QPushButton[rail="true"] {{
-    text-align: left; padding: 0 16px; min-height: {TARGET}px; border: none;
-    border-left: 2px solid transparent; background: transparent; color: {PEWTER};
+* {{ font-family: "{ui}"; font-size: {px(ty.body)}; }}
+QMainWindow, QDialog, QWidget#Root, QWidget#Canvas {{ background: {c["bg"]}; color: {c["text"]}; }}
+QWidget {{ color: {c["text"]}; }}
+QToolTip {{
+    background: {c["surface"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+    padding: 6px 8px; font-size: {px(ty.small)};
 }}
-QPushButton[rail="true"]:hover {{ color: {MIST}; background: {SLATE_RAISED}; }}
-QPushButton[rail="true"]:checked {{ color: {MIST}; border-left: 2px solid {BRASS}; }}
-QPushButton[rail="true"]:focus {{ border: 2px solid {BRASS}; }}
-
-/* Right panel */
-QWidget#RightPanel {{ background: {INK}; border-left: 1px solid {HAIRLINE}; }}
-QLabel[section="true"] {{ color: {MIST}; font-size: {SMALL}px; font-weight: 600; }}
-QLabel[muted="true"] {{ color: {PEWTER}; font-size: {SMALL}px; }}
-QLabel[state="on"] {{ color: {CHECK_GREEN}; font-size: {SMALL}px; }}
-QLabel[state="demo"] {{ color: {BRASS}; font-size: {SMALL}px; }}
-QLabel[state="off"], QLabel[state="unavailable"] {{ color: {PEWTER}; font-size: {SMALL}px; }}
-
-/* Pages */
-QLabel[pageTitle="true"] {{ font-size: {DISPLAY}px; font-weight: 600; }}
-QLabel[mono="true"] {{ font-family: "{mono}"; font-size: {SMALL}px; color: {PEWTER}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
-QFrame[card="true"] {{
-    background: {SLATE}; border: 1px solid {HAIRLINE}; border-radius: 6px;
-}}
 
-/* Conversation */
-QLabel[author="you"] {{ color: {PEWTER}; font-size: {SMALL}px; }}
-QLabel[author="eva"] {{ color: {BRASS}; font-size: {SMALL}px; }}
-QLabel[demo="true"] {{ color: {PEWTER}; font-size: {SMALL}px; font-style: italic; }}
+/* Shell */
+QWidget#Sidebar {{ background: {c["bg_alt"]}; border-right: 1px solid {c["border"]}; }}
+QWidget#TopBar {{ background: {c["bg"]}; border-bottom: 1px solid {c["border"]}; }}
+QWidget[rule="true"] {{ background: {c["border"]}; }}
 
-/* Inputs and buttons */
-QLineEdit, QComboBox {{
-    background: {SLATE}; border: 1px solid {HAIRLINE}; border-radius: 6px;
-    padding: 0 12px; min-height: {TARGET}px; selection-background-color: {BRASS_DIM};
-}}
-QLineEdit:focus, QComboBox:focus {{ border: 2px solid {BRASS}; }}
-QComboBox QAbstractItemView {{ background: {SLATE}; color: {MIST}; }}
+/* Type */
+QLabel[role="display"] {{ font-size: {px(ty.display)}; font-weight: 500; }}
+QLabel[role="title"] {{ font-size: {px(ty.title)}; font-weight: 600; }}
+QLabel[role="pageTitle"] {{ font-size: {px(ty.lead)}; font-weight: 600; }}
+QLabel[role="heading"] {{ font-size: {px(ty.lead)}; font-weight: 600; }}
+QLabel[role="section"] {{ font-size: {px(ty.small)}; font-weight: 600; color: {c["text_muted"]}; }}
+QLabel[role="muted"] {{ color: {c["text_muted"]}; }}
+QLabel[role="small"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; }}
+QLabel[role="caption"] {{ font-size: {px(ty.caption)}; color: {c["text_muted"]}; }}
+QLabel[role="wordmark"] {{ font-size: {px(ty.lead + 2)}; font-weight: 600; letter-spacing: 0.6px; }}
+QLabel[role="mono"] {{ font-family: "{mono}"; font-size: {px(ty.small)}; }}
+QLabel[role="field"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; }}
+QLabel[tone="accent"] {{ color: {c["accent_text"]}; }}
+QLabel[tone="cyan"] {{ color: {c["cyan_text"]}; }}
+QLabel[tone="success"] {{ color: {c["success"]}; }}
+QLabel[tone="warning"] {{ color: {c["warning"]}; }}
+QLabel[tone="error"] {{ color: {c["error"]}; }}
+
+/* Buttons */
 QPushButton {{
-    background: {SLATE_RAISED}; border: 1px solid {HAIRLINE}; border-radius: 6px;
-    padding: 0 16px; min-height: {TARGET}px; color: {MIST};
+    background: {c["surface"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+    border-radius: {rad.control}px; padding: 0 14px; min-height: {TARGET - 2}px; font-weight: 500;
 }}
-QPushButton:hover {{ border-color: {PEWTER}; }}
-QPushButton:focus {{ border: 2px solid {BRASS}; }}
-QPushButton:disabled {{ color: {PEWTER}; border-color: {SLATE_RAISED}; }}
+QPushButton:hover {{ background: {c["surface_hi"]}; }}
+QPushButton:pressed {{ background: {c["bg_alt"]}; }}
+QPushButton:focus {{ border: 2px solid {c["focus"]}; padding: 0 13px; }}
+QPushButton:disabled {{ color: {c["text_faint"]}; background: transparent; }}
 QPushButton[kind="primary"] {{
-    background: {BRASS};
-    color: {INK};
-    border-color: {BRASS};
+    background: {c["accent_strong"]}; color: {c["on_accent"]};
+    border: 1px solid {c["accent_strong"]}; font-weight: 600;
+}}
+QPushButton[kind="primary"]:hover {{ background: {c["accent_hover"]}; }}
+QPushButton[kind="primary"]:focus {{ border: 2px solid {c["on_accent"]}; }}
+QPushButton[kind="primary"]:disabled {{
+    background: {c["surface"]}; color: {c["text_faint"]}; border: 1px solid {c["border"]};
+}}
+QPushButton[kind="danger"] {{
+    background: transparent; color: {c["error"]}; border: 1px solid {c["error"]};
+}}
+QPushButton[kind="danger"]:hover {{ background: {c["error_soft"]}; }}
+QPushButton[kind="danger"]:focus {{ border: 2px solid {c["focus"]}; }}
+QPushButton[kind="warning"] {{
+    background: transparent; color: {c["warning"]}; border: 1px solid {c["warning"]};
+}}
+QPushButton[kind="warning"]:hover {{ background: {c["warning_soft"]}; }}
+QPushButton[kind="warning"]:focus {{ border: 2px solid {c["focus"]}; }}
+QPushButton[kind="ghost"], QPushButton[kind="icon"] {{
+    background: transparent; color: {c["text_muted"]}; border: 1px solid transparent;
+}}
+QPushButton[kind="icon"] {{ padding: 0; }}
+QPushButton[kind="ghost"]:hover, QPushButton[kind="icon"]:hover {{
+    background: {c["surface_hi"]}; color: {c["text"]};
+}}
+QPushButton[kind="ghost"]:focus, QPushButton[kind="icon"]:focus {{
+    border: 2px solid {c["focus"]};
+}}
+QPushButton[kind="icon"]:focus {{ padding: 0; }}
+QPushButton[kind="chip"] {{
+    background: {c["surface"]}; border: 1px solid {c["border"]}; border-radius: {TARGET // 2}px;
+    padding: 0 16px; font-weight: 400;
+}}
+QPushButton[kind="chip"]:hover {{ border-color: {c["accent"]}; background: {c["surface_hi"]}; }}
+QPushButton[kind="nav"] {{
+    background: transparent; color: {c["text_muted"]}; border: 1px solid transparent;
+    text-align: left; padding: 0 12px;
+}}
+QPushButton[kind="nav"]:hover {{ background: {c["surface_hi"]}; color: {c["text"]}; }}
+QPushButton[kind="nav"]:checked {{
+    background: {c["accent_soft"]}; color: {c["text"]}; font-weight: 600;
+}}
+QPushButton[kind="nav"]:focus {{ border: 2px solid {c["focus"]}; padding: 0 11px; }}
+QPushButton[kind="tile"] {{
+    background: {c["surface"]}; border: 1px solid {c["border"]}; border-radius: {rad.medium}px;
+    padding: 12px; min-height: 64px;
+}}
+QPushButton[kind="tile"]:checked {{ border: 2px solid {c["accent"]}; padding: 11px; }}
+QPushButton[kind="tile"]:focus {{ border: 2px solid {c["focus"]}; padding: 11px; }}
+QFrame[segmented="true"] {{
+    background: {c["bg_alt"]}; border: 1px solid {c["border"]}; border-radius: {rad.control}px;
+}}
+QPushButton[segment="true"] {{
+    background: transparent; color: {c["text_muted"]}; border: 1px solid transparent;
+    border-radius: {rad.small}px; min-height: {TARGET - 8}px; padding: 0 12px;
+}}
+QPushButton[segment="true"]:hover {{ color: {c["text"]}; }}
+QPushButton[segment="true"]:checked {{
+    background: {c["surface"]}; color: {c["text"]}; border: 1px solid {c["border"]};
     font-weight: 600;
 }}
-QPushButton[kind="primary"]:focus {{ border: 2px solid {MIST}; }}
-QPushButton[kind="danger"] {{
-    background: transparent;
-    color: {SIGNAL_RED};
-    border: 1px solid {SIGNAL_RED};
-}}
-QPushButton[kind="danger"]:focus {{ border: 2px solid {BRASS}; }}
-QPushButton[kind="ghost"] {{ background: transparent; border-color: transparent; color: {PEWTER}; }}
-QPushButton[kind="ghost"]:hover {{ color: {MIST}; }}
-QPushButton[kind="ghost"]:focus {{ border: 2px solid {BRASS}; }}
+QPushButton[segment="true"]:focus {{ border: 2px solid {c["focus"]}; }}
 
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
-QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
-QScrollBar::handle {{ background: {SLATE_RAISED}; border-radius: 4px; margin: 2px; }}
+/* Fields */
+QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {{
+    background: {c["surface"]}; color: {c["text"]}; border: 1px solid {c["control_border"]};
+    border-radius: {rad.control}px; padding: 0 12px; min-height: {TARGET - 2}px;
+    selection-background-color: {c["accent_strong"]}; selection-color: {c["on_accent"]};
+}}
+QPlainTextEdit, QTextEdit {{ padding: 8px 12px; }}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus, QSpinBox:focus {{
+    border: 2px solid {c["focus"]}; padding: 0 11px;
+}}
+QPlainTextEdit:focus, QTextEdit:focus {{ padding: 7px 11px; }}
+QLineEdit:disabled, QComboBox:disabled {{ color: {c["text_faint"]}; border-color: {c["border"]}; }}
+QComboBox::drop-down {{ border: none; width: 28px; }}
+QComboBox QAbstractItemView {{
+    background: {c["surface"]}; color: {c["text"]}; border: 1px solid {c["border"]};
+    selection-background-color: {c["surface_hi"]}; selection-color: {c["text"]}; outline: none;
+    padding: 4px;
+}}
+
+/* Menus */
+QMenu {{
+    background: {c["surface"]}; border: 1px solid {c["border"]}; border-radius: {rad.medium}px;
+    padding: 6px;
+}}
+QMenu::item {{ padding: 8px 16px 8px 10px; border-radius: {rad.small}px; color: {c["text"]}; }}
+QMenu::item:selected {{ background: {c["surface_hi"]}; }}
+QMenu::icon {{ padding-left: 8px; }}
+QMenu::separator {{ height: 1px; background: {c["border"]}; margin: 6px 8px; }}
+
+/* Lists and tables */
+QTableWidget, QTableView {{
+    background: transparent; border: none; gridline-color: transparent; outline: none;
+    selection-background-color: {c["surface_hi"]}; selection-color: {c["text"]};
+}}
+QTableView::item {{ border-bottom: 1px solid {c["border"]}; padding: 0 8px; }}
+QHeaderView {{ background: transparent; }}
+QHeaderView::section {{
+    background: transparent; color: {c["text_muted"]}; border: none;
+    border-bottom: 1px solid {c["border"]}; padding: 8px;
+    font-size: {px(ty.small)}; font-weight: 600;
+}}
+QTableCornerButton::section {{ background: transparent; border: none; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+QScrollBar::handle {{ background: {c["surface_hi"]}; border-radius: 3px; }}
 QScrollBar::handle:vertical {{ min-height: 32px; }}
 QScrollBar::handle:horizontal {{ min-width: 32px; }}
-QScrollBar::handle:hover {{ background: {PEWTER}; }}
+QScrollBar::handle:hover {{ background: {c["control_border"]}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
-QTableWidget {{
-    background: {INK}; gridline-color: {HAIRLINE}; border: 1px solid {HAIRLINE};
-    selection-background-color: {SLATE_RAISED}; selection-color: {MIST};
+/* Surfaces */
+QFrame[panel="true"] {{
+    background: {c["surface"]}; border: 1px solid {c["border"]}; border-radius: {rad.medium}px;
 }}
-QHeaderView::section {{
-    background: {SLATE}; color: {PEWTER}; border: none; border-bottom: 1px solid {HAIRLINE};
-    padding: 6px 8px; font-size: {SMALL}px;
+QFrame[panel="true"] QLabel {{ background: transparent; }}
+QFrame[chip="true"] {{
+    background: transparent; border: 1px solid {c["border"]}; border-radius: 14px;
+}}
+QFrame[chip="true"] QLabel {{ font-size: {px(ty.caption)}; color: {c["text_muted"]}; }}
+QFrame[banner="info"] {{ background: {c["accent_soft"]}; border-radius: {rad.control}px; }}
+QFrame[banner="warning"] {{ background: {c["warning_soft"]}; border-radius: {rad.control}px; }}
+QFrame[banner="error"] {{ background: {c["error_soft"]}; border-radius: {rad.control}px; }}
+QFrame[banner="success"] {{ background: {c["success_soft"]}; border-radius: {rad.control}px; }}
+QFrame[banner] QLabel {{ background: transparent; }}
+QFrame#Composer {{
+    background: {c["surface"]}; border: 1px solid {c["border"]}; border-radius: {rad.large}px;
+}}
+QFrame#Composer[focused="true"] {{ border: 1px solid {c["accent"]}; }}
+QFrame#Composer QPlainTextEdit {{
+    background: transparent; border: none; padding: 4px 2px; min-height: 0;
+}}
+QFrame#Floating {{
+    background: {c["surface"]}; border: 1px solid {c["border"]}; border-radius: {rad.large}px;
 }}
 
-/* Paper surfaces: approval window, reminder card, lock screen */
-QWidget[paper="true"] {{ background: {PAPER}; color: {INK}; }}
-QWidget[paper="true"] QLabel {{ color: {INK}; }}
-QWidget[paper="true"] QLabel[muted="true"] {{ color: {PAPER_MUTED}; }}
-QWidget[paper="true"] QLabel[fieldName="true"] {{ color: {PAPER_MUTED}; }}
-QWidget[paper="true"] QLabel[mono="true"] {{ color: {INK}; }}
-QWidget[paper="true"] QLabel[headline="true"] {{ font-size: {TITLE}px; font-weight: 600; }}
-QWidget[rule="true"] {{ background: {HAIRLINE}; }}
-QWidget[paper="true"] QWidget[rule="true"] {{ background: {PAPER_LINE}; }}
-QWidget[paper="true"] QPushButton {{
-    background: #FFFFFF;
-    color: {INK};
-    border: 1px solid {PAPER_LINE};
+/* Conversation: chat text is plain and never styled like the trusted window */
+QFrame[bubble="you"] {{
+    background: {c["wash"]}; border-radius: 16px; border-bottom-right-radius: 6px;
 }}
-QWidget[paper="true"] QPushButton:focus {{ border: 2px solid {INK}; }}
-QWidget[paper="true"] QPushButton[kind="primary"] {{
-    background: {INK};
-    color: {PAPER};
-    border-color: {INK};
+QLabel[author="eva"] {{ font-size: {px(ty.small)}; font-weight: 600; color: {c["accent_text"]}; }}
+QLabel[demo="true"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; font-style: italic; }}
+
+/* Trusted surfaces: the approval window and the lock screen */
+QWidget[trusted="true"] {{ background: {c["surface"]}; color: {c["text"]}; }}
+QWidget#TrustBand {{ background: {c["trust_bg"]}; border-bottom: 1px solid {c["border"]}; }}
+QLabel[role="trust"] {{ color: {c["trust"]}; font-weight: 600; font-size: {px(ty.small)}; }}
+QFrame[exact="true"] {{
+    background: {c["bg"]}; border: 1px solid {c["control_border"]}; border-radius: {rad.control}px;
 }}
-QWidget[paper="true"] QPushButton[kind="primary"]:focus {{ border: 2px solid {BRASS}; }}
-QWidget[paper="true"] QPushButton:disabled {{
-    background: {PAPER};
-    color: #9AA1B2;
-    border-color: {PAPER_LINE};
-}}
-QWidget[paper="true"][closed="true"] QLabel {{ color: #8A91A3; }}
-QWidget[paper="true"] QLabel[status="true"] {{ color: {INK}; font-weight: 600; }}
+QFrame[exact="true"] QLabel {{ font-family: "{mono}"; background: transparent; }}
+QWidget[trusted="true"][closed="true"] QLabel {{ color: {c["text_faint"]}; }}
+QLabel[status="true"] {{ font-weight: 600; }}
 """
 
 
-FIGURES = QFont.Tag("tnum")
-
-
-def apply_theme(app: QApplication, fonts: FontFamilies, *, high_contrast: bool) -> None:
-    """Apply Eva's look. With Windows high contrast on, keep the system colours instead."""
-    font = QFont(fonts.ui)
-    # Mukta Malar's default figures sit below cap height, so "E0" reads as "Eo" and times look
-    # small. Its tabular figures are full height and keep countdowns from jittering.
-    font.setFeature(FIGURES, 1)
-    app.setFont(font)
-    if high_contrast:
-        app.setStyleSheet("")
-        app.setPalette(QPalette())  # an unresolved palette restores the system colours
-        return
-    palette = app.palette()
+def palette_for(t: Tokens) -> QPalette:
+    palette = QPalette()
+    roles = QPalette.ColorRole
     for role, colour in (
-        (QPalette.ColorRole.Window, INK),
-        (QPalette.ColorRole.WindowText, MIST),
-        (QPalette.ColorRole.Base, SLATE),
-        (QPalette.ColorRole.Text, MIST),
-        (QPalette.ColorRole.Button, SLATE_RAISED),
-        (QPalette.ColorRole.ButtonText, MIST),
-        (QPalette.ColorRole.Highlight, BRASS_DIM),
-        (QPalette.ColorRole.HighlightedText, MIST),
+        (roles.Window, t.bg),
+        (roles.WindowText, t.text),
+        (roles.Base, t.surface),
+        (roles.AlternateBase, t.bg_alt),
+        (roles.Text, t.text),
+        (roles.Button, t.surface),
+        (roles.ButtonText, t.text),
+        (roles.Highlight, t.accent_strong),
+        (roles.HighlightedText, t.on_accent),
+        (roles.ToolTipBase, t.surface),
+        (roles.ToolTipText, t.text),
+        (roles.PlaceholderText, t.text_muted),
+        (roles.Link, t.accent_text),
+        (roles.Mid, t.border),
+        (roles.Dark, t.bg),
+        (roles.Light, t.surface_hi),
     ):
         palette.setColor(role, QColor(colour))
-    app.setPalette(palette)
-    app.setStyleSheet(stylesheet(fonts))
+    disabled = QPalette.ColorGroup.Disabled
+    for role in (roles.Text, roles.ButtonText, roles.WindowText):
+        palette.setColor(disabled, role, QColor(t.text_faint))
+    return palette
+
+
+class ThemeManager(QObject):
+    """Owns Eva's look. ``changed`` fires after any change a custom-painted widget must
+    follow: theme, text size or high contrast."""
+
+    changed = Signal()
+    _instance: ClassVar[ThemeManager | None] = None
+
+    def __init__(
+        self,
+        app: QApplication,
+        fonts: FontFamilies,
+        *,
+        high_contrast: bool = False,
+        scheme_source: SchemeSource | None = None,
+    ) -> None:
+        super().__init__(app)
+        self._app = app
+        self._fonts = fonts
+        self._high_contrast = high_contrast
+        self._scheme_source = scheme_source or app.styleHints().colorScheme
+        self._native_style = app.style().name()
+        self._mode = "dark"
+        self._text_scale = 100
+        self._tokens: Tokens = DARK
+        self._applying = False
+        app.styleHints().colorSchemeChanged.connect(self.system_scheme_changed)
+
+    @classmethod
+    def instance(cls) -> ThemeManager | None:
+        return cls._instance
+
+    @property
+    def mode(self) -> str:
+        return self._mode
+
+    @property
+    def tokens(self) -> Tokens:
+        return self._tokens
+
+    @property
+    def text_scale(self) -> int:
+        return self._text_scale
+
+    @property
+    def high_contrast(self) -> bool:
+        return self._high_contrast
+
+    def configure(
+        self, fonts: FontFamilies, *, high_contrast: bool, scheme_source: SchemeSource | None
+    ) -> None:
+        self._fonts = fonts
+        self._high_contrast = high_contrast
+        self._scheme_source = scheme_source or self._app.styleHints().colorScheme
+
+    def apply(self, mode: str | None = None, *, text_scale: int | None = None) -> None:
+        if mode is not None and mode not in MODES:
+            raise ValueError(f"unknown theme {mode!r}")
+        self._mode = mode or self._mode
+        self._text_scale = text_scale or self._text_scale
+        self._tokens = self._resolve()
+        self._restyle()
+
+    def system_scheme_changed(self) -> None:
+        if self._mode != "system" or self._applying:
+            return
+        tokens = self._resolve()
+        if tokens is not self._tokens:
+            self._tokens = tokens
+            self._restyle()
+
+    def _resolve(self) -> Tokens:
+        if self._mode == "system":
+            return LIGHT if self._scheme_source() is Qt.ColorScheme.Light else DARK
+        return THEMES[self._mode]
+
+    def _restyle(self) -> None:
+        self._applying = True
+        try:
+            app = self._app
+            font = QFont(self._fonts.ui)
+            # Mukta Malar's default figures sit below cap height, so "E0" reads as "Eo".
+            # Its tabular figures are full height and keep countdowns from jittering.
+            font.setFeature(FIGURES, 1)
+            font.setPixelSize(scaled(self._tokens.type.body, self._text_scale))
+            app.setFont(font)
+            hints = app.styleHints()
+            if self._high_contrast:
+                app.setStyleSheet("")
+                app.setStyle(self._native_style)
+                app.setPalette(QPalette())  # an unresolved palette restores system colours
+                hints.unsetColorScheme()
+            else:
+                if self._mode == "system":
+                    hints.unsetColorScheme()
+                else:
+                    hints.setColorScheme(
+                        Qt.ColorScheme.Dark if self._tokens.is_dark else Qt.ColorScheme.Light
+                    )
+                if app.style().name().lower() != "fusion":
+                    app.setStyle("Fusion")
+                app.setPalette(palette_for(self._tokens))
+                app.setStyleSheet(stylesheet(self._tokens, self._fonts, self._text_scale))
+        finally:
+            self._applying = False
+        self.changed.emit()
+
+
+def install_theme(
+    app: QApplication,
+    fonts: FontFamilies,
+    *,
+    high_contrast: bool = False,
+    mode: str = "dark",
+    text_scale: int = 100,
+    scheme_source: SchemeSource | None = None,
+) -> ThemeManager:
+    """Create the application's theme manager, or reconfigure the existing one, and apply."""
+    manager = ThemeManager._instance
+    if manager is None or manager.parent() is not app:
+        manager = ThemeManager(app, fonts, high_contrast=high_contrast, scheme_source=scheme_source)
+        ThemeManager._instance = manager
+    else:
+        manager.configure(fonts, high_contrast=high_contrast, scheme_source=scheme_source)
+    manager.apply(mode, text_scale=text_scale)
+    return manager
+
+
+def active_tokens() -> Tokens:
+    manager = ThemeManager.instance()
+    return manager.tokens if manager is not None else DARK
+
+
+def high_contrast_active() -> bool:
+    manager = ThemeManager.instance()
+    return manager is not None and manager.high_contrast

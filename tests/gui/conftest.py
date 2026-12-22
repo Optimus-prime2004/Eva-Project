@@ -15,7 +15,7 @@ from eva.core.clock import ManualClock
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import FontFamilies, load_fonts
 from eva.desktop.ui.main_window import MainWindow
-from eva.desktop.ui.theme import apply_theme
+from eva.desktop.ui.theme import install_theme
 from tests.helpers import T0, ZONE, Env, make_env
 
 
@@ -39,7 +39,7 @@ def ui(qtbot: QtBot, tmp_path: Path) -> Iterator[Ui]:
     app = QApplication.instance()
     assert isinstance(app, QApplication)
     fonts = load_fonts()
-    apply_theme(app, fonts, high_contrast=False)
+    install_theme(app, fonts, mode="dark")
     env, clock = make_env(tmp_path), ManualClock(T0)
     core = EvaCore.create(env.store, clock, env.keyring.audit_mac, ZONE)
     controller = DesktopController(core, reduce_motion=True)

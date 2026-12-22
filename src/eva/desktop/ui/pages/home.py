@@ -17,13 +17,13 @@ class ConversationPage(QWidget):
         self._controller = controller
         self._shown = 0
 
-        title = label("Today", pageTitle=True)
+        title = label("Today", role="pageTitle")
         self.transcript = QWidget()
         self.transcript.setObjectName("Transcript")
         self._lines = QVBoxLayout(self.transcript)
         self._lines.setContentsMargins(0, 8, 8, 8)
         self._lines.setSpacing(14)
-        self._empty = wrapped(EMPTY_TEXT, muted=True)
+        self._empty = wrapped(EMPTY_TEXT, role="small")
         self._lines.addWidget(self._empty)
         self._lines.addStretch(1)
 
@@ -45,7 +45,7 @@ class ConversationPage(QWidget):
         self.input.returnPressed.connect(self._send)
         self.send_button = button("Send", name="Send message", kind="primary")
         self.send_button.clicked.connect(self._send)
-        self.hint = label("", muted=True)
+        self.hint = label("", role="small")
 
         entry = QHBoxLayout()
         entry.setSpacing(8)

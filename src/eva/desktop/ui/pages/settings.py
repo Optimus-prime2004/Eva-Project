@@ -43,7 +43,7 @@ class SettingsPage(QWidget):
         if isinstance(current_hotkey, str) and current_hotkey in HOTKEY_CHOICES:
             self.hotkey.setCurrentText(current_hotkey)
         self.hotkey.currentTextChanged.connect(self._hotkey_changed)
-        self.hotkey_status = label("Not registered in this session.", muted=True)
+        self.hotkey_status = label("Not registered in this session.", role="small")
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(24)
@@ -58,26 +58,27 @@ class SettingsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 24, 32, 24)
         layout.setSpacing(14)
-        layout.addWidget(label("Settings", pageTitle=True))
+        layout.addWidget(label("Settings", role="pageTitle"))
         layout.addLayout(grid)
         layout.addWidget(
-            wrapped("The shortcut opens the quick-ask bar from anywhere in Windows.", muted=True)
+            wrapped("The shortcut opens the quick-ask bar from anywhere in Windows.", role="small")
         )
         layout.addWidget(rule())
-        layout.addWidget(label("Data folder", section=True))
-        folder = label(display_path(data_folder), mono=True)
+        layout.addWidget(label("Data folder", role="section"))
+        folder = label(display_path(data_folder), role="mono")
         folder.setAccessibleName("Data folder")
         layout.addWidget(folder)
         layout.addWidget(rule())
-        layout.addWidget(label("Android app", section=True))
+        layout.addWidget(label("Android app", role="section"))
         layout.addWidget(
             wrapped(
-                "Android release unavailable. There is no verified signed release yet.", muted=True
+                "Android release unavailable. There is no verified signed release yet.",
+                role="small",
             )
         )
         layout.addWidget(rule())
-        layout.addWidget(label("About", section=True))
-        layout.addWidget(label(f"Eva {__version__}, {BUILD_LABEL}", muted=True))
+        layout.addWidget(label("About", role="section"))
+        layout.addWidget(label(f"Eva {__version__}, {BUILD_LABEL}", role="small"))
         layout.addStretch(1)
 
     def set_hotkey_status(self, text: str) -> None:

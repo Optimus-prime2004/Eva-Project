@@ -33,9 +33,9 @@ class RemindersPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 24, 32, 24)
         layout.setSpacing(12)
-        layout.addWidget(label("Reminders", pageTitle=True))
+        layout.addWidget(label("Reminders", role="pageTitle"))
         layout.addWidget(
-            wrapped("Reminders show in Eva on this PC while Eva is running.", muted=True)
+            wrapped("Reminders show in Eva on this PC while Eva is running.", role="small")
         )
         layout.addWidget(scroll, 1)
         controller.reminders_changed.connect(self.refresh)
@@ -52,14 +52,14 @@ class RemindersPage(QWidget):
         past = [r for r in reminders if r.state is not ReminderState.SCHEDULED]
         self._titles = [r.title for r in upcoming]
         if not reminders:
-            self._rows.addWidget(label(EMPTY_TEXT, muted=True))
+            self._rows.addWidget(label(EMPTY_TEXT, role="small"))
         if upcoming:
-            self._rows.addWidget(label("Coming up", section=True))
+            self._rows.addWidget(label("Coming up", role="section"))
             for reminder in upcoming:
                 self._rows.addWidget(self._upcoming_row(reminder))
         if past:
             self._rows.addWidget(rule())
-            self._rows.addWidget(label("Earlier", section=True))
+            self._rows.addWidget(label("Earlier", role="section"))
             for reminder in past[:50]:
                 self._rows.addWidget(self._past_row(reminder))
         self._rows.addStretch(1)
@@ -70,7 +70,7 @@ class RemindersPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         text = QVBoxLayout()
         text.addWidget(wrapped(reminder.title))
-        text.addWidget(label(reminder.when_text, muted=True))
+        text.addWidget(label(reminder.when_text, role="small"))
         cancel = button("Cancel", name=f"Cancel reminder {reminder.title}", kind="ghost")
         cancel.clicked.connect(
             lambda _=False, rid=reminder.id: self._controller.request_cancel_reminder(rid)
@@ -84,8 +84,8 @@ class RemindersPage(QWidget):
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
         text = QVBoxLayout()
-        text.addWidget(wrapped(reminder.title, muted=True))
-        text.addWidget(label(reminder.when_text, muted=True))
+        text.addWidget(wrapped(reminder.title, role="small"))
+        text.addWidget(label(reminder.when_text, role="small"))
         layout.addLayout(text, 1)
-        layout.addWidget(label(PAST_STATE.get(reminder.state, ""), muted=True))
+        layout.addWidget(label(PAST_STATE.get(reminder.state, ""), role="small"))
         return row

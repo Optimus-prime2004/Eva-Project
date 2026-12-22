@@ -9,7 +9,7 @@ from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.presence import PresenceMark, PresenceState
+from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.widgets import button, label, wrapped
 
 
@@ -27,8 +27,8 @@ class Overlay(QWidget):
         self.setAccessibleName("Eva quick ask")
         self.setFixedWidth(640)
 
-        self.mark = PresenceMark(24, reduce_motion=controller.reduce_motion)
-        self.state_label = label(controller.presence.label, muted=True)
+        self.mark = Orb(24, reduce_motion=controller.reduce_motion)
+        self.state_label = label(controller.presence.label, role="small")
         self.stop_button = button("Stop", name="Stop pending requests", kind="ghost")
         self.lock_button = button("Lock", name="Lock Eva", kind="ghost")
         self.open_button = button("Open", name="Open Eva window", kind="ghost")
@@ -46,7 +46,7 @@ class Overlay(QWidget):
         self.input.returnPressed.connect(self._send)
         self.send_button = button("Send", name="Send quick message", kind="primary")
         self.send_button.clicked.connect(self._send)
-        self.reply_label = wrapped("", muted=True)
+        self.reply_label = wrapped("", role="small")
         self.reply_label.setAccessibleName("Eva's reply")
 
         top = QHBoxLayout()
@@ -83,7 +83,7 @@ class Overlay(QWidget):
         self.activateWindow()
         self.input.setFocus()
 
-    def _presence(self, state: PresenceState) -> None:
+    def _presence(self, state: OrbState) -> None:
         self.mark.set_state(state)
         self.state_label.setText(state.label)
 

@@ -27,7 +27,7 @@ from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.instance import acquire_instance_lock
 from eva.desktop.ui.main_window import MainWindow
-from eva.desktop.ui.theme import apply_theme
+from eva.desktop.ui.theme import install_theme
 from eva.desktop.ui.tray import EvaTray
 from eva.infra.logging_setup import close_logging, configure_logging, log_event
 from eva.infra.paths import DataLayout, data_dir, ensure_layout
@@ -116,7 +116,14 @@ def compose(
     store = open_store(layout.database, keyring, backup_dir=layout.backups)
     core = EvaCore.create(store, clock, keyring.audit_mac, zone)
     fonts = load_fonts()
-    apply_theme(app, fonts, high_contrast=high_contrast)
+    mode, scale = core.settings.get("ui.theme"), core.settings.get("ui.text_scale")
+    install_theme(
+        app,
+        fonts,
+        high_contrast=high_contrast,
+        mode=mode if isinstance(mode, str) else "system",
+        text_scale=scale if isinstance(scale, int) else 100,
+    )
     preference = core.settings.get("ui.reduce_motion")
     motion_off = bool(preference) if preference is not None else bool(reduce_motion)
     controller = DesktopController(core, reduce_motion=motion_off)
