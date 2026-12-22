@@ -7,12 +7,12 @@ transaction. Any failure rolls the effect back and records FAILED in a second tr
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
 from eva.core.clock import Clock
-from eva.core.domain.models import ActionProposal, ActionRequest, Decision
+from eva.core.domain.models import ActionProposal, ActionRequest, Approval, Decision
 from eva.core.domain.states import TERMINAL, RequestState, check_transition
 from eva.core.ids import receipt_id
 from eva.core.policy.decisions import Clarify, Deny, PolicyContext
@@ -83,7 +83,11 @@ class ExecutionService:
         policy: PolicyEngine,
         recorder: ActivityRecorder,
         executors: Mapping[str, Executor],
+        *,
+        authentic: Callable[[Approval, ActionRequest], bool],
     ) -> None:
+        """``authentic`` checks an approval's stored evidence again just before it is used."""
+        self._authentic = authentic
         self._store = store
         self._clock = clock
         self._policy = policy
@@ -119,6 +123,8 @@ class ExecutionService:
             raise _CheckFailedError("not_authorized")
         if not digest_matches(request, approval.digest_seen):
             raise _CheckFailedError("digest_mismatch")
+        if not self._authentic(approval, request):
+            raise _CheckFailedError("not_verified")
         executor = self._executors.get(request.action_type)
         if executor is None:
             raise _CheckFailedError("unknown_action")

@@ -25,6 +25,11 @@ INTRO = (
 )
 EMPTY_TITLE = "No reminders yet"
 EMPTY_BODY = 'Ask Eva in the conversation, for example "remind me to stretch in 10 minutes".'
+SETUP_TITLE = "Set up Windows Hello first"
+SETUP_BODY = (
+    "Eva shows and creates reminders once it can check that it is you. Any reminders you already "
+    "have are safe, and they still arrive on time."
+)
 HIDDEN_TITLE = "Hidden while Eva is paused"
 PAST_STATE = {
     ReminderState.DELIVERED: ("Shown", "check"),
@@ -35,6 +40,7 @@ PAST_STATE = {
 
 class RemindersPage(QWidget):
     write_requested = Signal(str)
+    setup_requested = Signal()
 
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
@@ -51,6 +57,7 @@ class RemindersPage(QWidget):
         controller.reminders_changed.connect(self.refresh)
         controller.approvals_changed.connect(self.refresh)
         controller.controls_changed.connect(self.refresh)
+        controller.identity_changed.connect(self.refresh)
         self.refresh()
 
     def upcoming_titles(self) -> list[str]:
@@ -62,6 +69,13 @@ class RemindersPage(QWidget):
         upcoming = [r for r in reminders if r.state is ReminderState.SCHEDULED]
         past = [r for r in reminders if r.state is not ReminderState.SCHEDULED]
         self._titles = [r.title for r in upcoming]
+        if self._controller.needs_setup:
+            empty = EmptyState("shield_check", SETUP_TITLE, SETUP_BODY)
+            set_up = button("Set up Windows Hello", kind="primary")
+            set_up.clicked.connect(self.setup_requested)
+            empty.add_action(set_up)
+            self._rows.addWidget(empty)
+            return
         if not reminders:
             empty = EmptyState("bell", EMPTY_TITLE, EMPTY_BODY)
             write = button("Write a reminder", kind="primary")

@@ -22,7 +22,7 @@ from eva.core.services.execution import ExecutionService, ReminderCreateExecutor
 from eva.core.timeutil import utc_iso
 from eva.infra.logging_setup import LOG_FILE, close_logging, configure_logging, log_event
 from eva.infra.paths import DataLayout, data_dir, ensure_layout
-from tests.helpers import MARKER, T0, ZONE, make_env
+from tests.helpers import MARKER, T0, ZONE, is_demo, make_env
 
 
 @pytest.fixture
@@ -113,8 +113,10 @@ def test_marker_absent_from_log_after_full_flow(tmp_path: Path, log_dir: Path) -
     executors = {**default_executors(), "reminder.create": LeakyCreate()}
     policy = PolicyEngine(default_registry())
     recorder = ActivityRecorder(env.keyring.audit_mac, core.device_id)
-    approvals = ApprovalService(env.store, clock, policy, recorder, core.device_id, executors)
-    execution = ExecutionService(env.store, clock, policy, recorder, executors)
+    approvals = ApprovalService(
+        env.store, clock, policy, recorder, core.device_id, executors, demo=True
+    )
+    execution = ExecutionService(env.store, clock, policy, recorder, executors, authentic=is_demo)
     sub = approvals.submit(core_proposal(clock), core.context(), "S" * 26)
     assert isinstance(sub, Submitted)
     assert approvals.approve(sub.request.id, sub.request.content_digest, core.context()).ok

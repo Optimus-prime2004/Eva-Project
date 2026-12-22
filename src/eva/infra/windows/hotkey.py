@@ -91,8 +91,9 @@ class HotkeyEventFilter(QAbstractNativeEventFilter):
         hotkey_id: int,
         on_hotkey: Callable[[], None],
         *,
-        on_message: Mapping[int, Callable[[], None]] | None = None,
+        on_message: Mapping[int, Callable[[int], None]] | None = None,
     ) -> None:
+        """Each ``on_message`` handler gets the message's wParam."""
         super().__init__()
         self._id = hotkey_id
         self._on_hotkey = on_hotkey
@@ -112,5 +113,5 @@ class HotkeyEventFilter(QAbstractNativeEventFilter):
                 return True, 0
             handler = self._on_message.get(msg.message)
             if handler is not None:
-                handler()  # seen, not swallowed: Qt follows these too
+                handler(int(msg.wParam))  # seen, not swallowed: Qt follows these too
         return False, 0

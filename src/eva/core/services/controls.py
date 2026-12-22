@@ -1,8 +1,8 @@
-"""Pause and lock. Both persist across restarts.
+"""Pause, lock, Private and Lockdown. All of them persist across restarts.
 
-Lock is enforced here and in EvaCore, not by the widgets: while locked, private data cannot be
-read or changed. In this build unlocking needs no proof of identity (local demo); Windows Hello
-arrives in milestone E1.
+They are enforced here and in EvaCore, not by the widgets: while Eva is locked, private data
+cannot be read or changed. Each of them only takes something away, so switching one on never needs
+the owner to be verified. Undoing one does; EvaCore checks that before it calls here.
 """
 
 from __future__ import annotations
@@ -13,23 +13,30 @@ from eva.core.services.activity import ActivityRecorder
 
 PAUSED_KEY = "control.paused"
 LOCKED_KEY = "control.locked"
+PRIVATE_KEY = "control.private"
+LOCKDOWN_KEY = "control.lockdown"
 
 
 class LockedError(PermissionError):
-    """Eva is locked: private data cannot be read or changed until it is unlocked."""
+    """Private data cannot be read or changed until Eva is unlocked."""
 
     def __init__(self) -> None:
         super().__init__("Eva is locked")
 
 
 class ControlState:
-    def __init__(self, store: Store, clock: Clock, recorder: ActivityRecorder) -> None:
+    def __init__(
+        self, store: Store, clock: Clock, recorder: ActivityRecorder, *, start_locked: bool = False
+    ) -> None:
+        """``start_locked``: this process has not verified anyone yet."""
         self._store = store
         self._clock = clock
         self._recorder = recorder
         with store.transaction() as tx:
             self._paused = tx.get_setting(PAUSED_KEY) is True
-            self._locked = tx.get_setting(LOCKED_KEY) is True
+            self._locked = tx.get_setting(LOCKED_KEY) is True or start_locked
+            self._private = tx.get_setting(PRIVATE_KEY) is True
+            self._lockdown = tx.get_setting(LOCKDOWN_KEY) is True
 
     @property
     def paused(self) -> bool:
@@ -37,22 +44,56 @@ class ControlState:
 
     @property
     def locked(self) -> bool:
-        return self._locked
+        return self._locked or self._lockdown
+
+    @property
+    def private(self) -> bool:
+        return self._private
+
+    @property
+    def lockdown(self) -> bool:
+        return self._lockdown
 
     def require_unlocked(self) -> None:
-        if self._locked:
+        if self.locked:
             raise LockedError
 
     def set_paused(self, paused: bool) -> None:
-        with self._store.transaction() as tx:
-            tx.set_setting(PAUSED_KEY, paused)
-            action = "control.pause" if paused else "control.resume"
-            self._recorder.record(tx, self._clock.now(), "security", action_type=action)
+        self._save({PAUSED_KEY: paused}, "control.pause" if paused else "control.resume")
         self._paused = paused
 
-    def set_locked(self, locked: bool) -> None:
-        with self._store.transaction() as tx:
-            tx.set_setting(LOCKED_KEY, locked)
-            action = "control.lock" if locked else "control.unlock"
-            self._recorder.record(tx, self._clock.now(), "security", action_type=action)
+    def set_locked(self, locked: bool, *, by_windows: bool = False) -> None:
+        # Hidden first: a disk that is full must not keep Eva open.
+        if locked:
+            self._locked = True
+        action = "control.unlock"
+        if locked:
+            action = "control.lock_windows" if by_windows else "control.lock"
+        self._save({LOCKED_KEY: locked}, action)
         self._locked = locked
+
+    def end_lock(self) -> None:
+        """The owner was verified while setting up: open Eva, also after a Lockdown."""
+        if self._lockdown:
+            self.set_lockdown(False)
+        elif self._locked:
+            self.set_locked(False)
+
+    def set_private(self, private: bool) -> None:
+        if private:
+            self._private = True
+        self._save({PRIVATE_KEY: private}, f"control.private_{'on' if private else 'off'}")
+        self._private = private
+
+    def set_lockdown(self, on: bool) -> None:
+        """Ending Lockdown also unlocks: it took the same verification, for this very thing."""
+        if on:
+            self._locked = self._lockdown = True
+        self._save({LOCKDOWN_KEY: on, LOCKED_KEY: on}, f"control.lockdown_{'on' if on else 'off'}")
+        self._locked = self._lockdown = on
+
+    def _save(self, values: dict[str, bool], action: str) -> None:
+        with self._store.transaction() as tx:
+            for key, value in values.items():
+                tx.set_setting(key, value)
+            self._recorder.record(tx, self._clock.now(), "security", action_type=action)

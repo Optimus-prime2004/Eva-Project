@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
-from eva.core.audit.events import ChainedEvent
+from eva.core.audit.events import ChainedEvent, MacFn
 from eva.core.domain.models import (
     ActionRequest,
     Approval,
+    Credential,
     JsonValue,
     Occurrence,
     Reminder,
@@ -64,6 +67,10 @@ class Tx(Protocol):
     def append_activity(self, row: ChainedEvent) -> int: ...
     def last_activity_mac(self) -> bytes | None: ...
     def activity_rows(self) -> list[ChainedEvent]: ...
+    def set_activity_macs(self, seq: int, prev_mac: bytes, row_mac: bytes) -> None:
+        """Only for a change of the data key: the entry itself can never be changed."""
+        ...
+
     def purge_activity_through(self, seq: int) -> int: ...
 
     # Retention and deletion (no personal text is read)
@@ -95,6 +102,12 @@ class Tx(Protocol):
         """Store an encrypted personal setting; None deletes it."""
         ...
 
+    # The owner's Windows Hello credential, each with its seal
+    def credentials(self) -> list[tuple[Credential, bytes]]: ...
+    def insert_credential(self, credential: Credential, mac: bytes) -> None: ...
+    def revoke_credential(self, credential_id: str, at: datetime, mac: bytes) -> None: ...
+    def set_credential_mac(self, credential_id: str, mac: bytes) -> None: ...
+
     def insert_device(self, device_id: str, kind: str, name: str, at: datetime) -> None: ...
     def device_exists(self, device_id: str) -> bool: ...
 
@@ -114,3 +127,76 @@ class Store(Protocol):
         """Write recent changes into the database and empty the write-ahead log, so deleted
         rows' old page images leave the disk file; False if it could not finish."""
         ...
+
+
+@dataclass(frozen=True)
+class CodeCheck:
+    ok: bool
+    wait_seconds: int = 0  # before another try is accepted
+
+
+class RecoveryVault(Protocol):
+    """The recovery code: a second way to open the data key. Never keeps the code itself."""
+
+    def exists(self) -> bool: ...
+    def new_code(self) -> str:
+        """A fresh random code. Nothing is stored until save or replace."""
+        ...
+
+    def same(self, typed: str, code: str) -> bool:
+        """Whether the owner copied a code correctly, whatever the case or the dashes."""
+        ...
+
+    def save(self, code: str) -> None:
+        """Wrap the current data key with the first code."""
+        ...
+
+    def replace(self, code: str, reseal: Callable[[Tx, MacFn, MacFn], None]) -> None:
+        """Make a new data key, move everything over to it, and wrap it with the new code. An
+        interruption leaves the old key and code, or the new ones, never a mixture."""
+        ...
+
+    def check(self, code: str) -> CodeCheck:
+        """Try a code. Each wrong one is counted before the answer is known."""
+        ...
+
+    def wait_seconds(self) -> int: ...
+    def unreported_failures(self) -> int:
+        """Wrong codes since the owner last heard about them."""
+        ...
+
+    def mark_reported(self) -> None: ...
+
+
+class HelloStatus(StrEnum):
+    OK = "ok"
+    CANCELED = "canceled"
+    NOT_FOUND = "not_found"  # Windows no longer has the credential
+    UNAVAILABLE = "unavailable"  # Windows Hello is not set up, or is switched off
+    BLOCKED = "blocked"  # too many wrong PINs, or the security chip refused
+    BUSY = "busy"  # an earlier prompt is still open
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class HelloReply:
+    status: HelloStatus
+    data: bytes = b""  # a public key or a signature
+
+
+class OwnerVerifier(Protocol):
+    """Windows Hello. ``done`` is called once, later, on the thread that asked; no call blocks.
+    ``window`` is the window the prompt belongs to."""
+
+    @property
+    def busy(self) -> bool: ...
+    def available(self) -> bool: ...
+    def create(self, name: str, window: int, done: Callable[[HelloReply], None]) -> None:
+        """Create a credential and use up the one signature Windows then gives without asking.
+        Replies with the public key."""
+        ...
+
+    def sign(
+        self, name: str, message: bytes, window: int, done: Callable[[HelloReply], None]
+    ) -> None: ...
+    def forget(self, name: str) -> None: ...

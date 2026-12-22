@@ -39,12 +39,13 @@ def notice(text, **_k):
     out["notices"].append(text)
     out["free_at_notice"] = lock_is_free()
 appmod._notice = notice
+appmod.seed_demo = lambda _core: None
 appmod._wire_hotkey = lambda *_a: None  # never take the owner's shortcut
 appmod.QSystemTrayIcon.isSystemTrayAvailable = staticmethod(lambda: False)
 real_compose, real_reset = appmod.compose, appmod.factory_reset
 def compose(*a, **k):
     c = real_compose(*a, **k)
-    c.window.maybe_onboard = lambda: None
+    c.window.offer_start_up_help = lambda: None
     out["started"] = True
     out["reminders"] = [r.title for r in c.core.reminders()]
     def add():
@@ -95,7 +96,7 @@ def reset(layout, *a, **k):
         raise RuntimeError("ZX-MARKER-7731")
     return real_reset(layout, *a, **k)
 appmod.factory_reset = reset
-out["code"] = appmod.run_app(["eva"])
+out["code"] = appmod.run_app(["eva", "--demo"])
 print(json.dumps(out))
 """
 

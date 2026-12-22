@@ -208,10 +208,10 @@ def test_clear_personal_data_forgets_an_unanswered_question(env: Env, clock: Man
 
 
 def eva_folder(tmp_path: Path) -> tuple[Path, list[Path]]:
-    """A real data folder with synthetic data, plus files that are not Eva's."""
+    """A demo data folder with synthetic data, plus files that are not Eva's."""
     layout = ensure_layout(tmp_path / "Eva")
     keyring = KeyRing.load_or_create(layout.keys, FakeProtector())
-    store = open_store(layout.database, keyring, backup_dir=layout.backups)
+    store = open_store(layout.database, keyring, backup_dir=layout.backups, demo=True)
     core = EvaCore.create(store, ManualClock(T0), keyring.audit_mac, ZONE)
     core.startup()
     assert core.submit_text("remind me to stretch in 10 minutes").request is not None
@@ -252,7 +252,7 @@ def test_after_a_factory_reset_eva_starts_like_a_new_install(tmp_path: Path) -> 
     keyring = KeyRing.load_or_create(
         layout.keys, FakeProtector(), require_existing=layout.database.exists()
     )
-    store = open_store(layout.database, keyring, backup_dir=layout.backups)
+    store = open_store(layout.database, keyring, backup_dir=layout.backups, demo=True)
     try:
         core = EvaCore.create(store, ManualClock(T0), keyring.audit_mac, ZONE)
         assert core.reminders() == [] and core.settings.get("ui.onboarded") is not True

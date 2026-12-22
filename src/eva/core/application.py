@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
@@ -19,20 +19,61 @@ from eva.core.assistant.interpreter import (
 )
 from eva.core.assistant.samples import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
 from eva.core.audit.events import ChainResult, MacFn
-from eva.core.capabilities import E0_CAPABILITIES, Capability, CapabilityState
+from eva.core.capabilities import Capability, CapabilityState, capabilities
 from eva.core.clock import Clock
-from eva.core.domain.models import ActionProposal, ActionRequest, Origin, ReminderState
+from eva.core.domain.models import (
+    ActionProposal,
+    ActionRequest,
+    Origin,
+    ReminderState,
+)
 from eva.core.domain.states import RequestState
 from eva.core.ids import display_id, new_id
 from eva.core.policy.decisions import Clarify, Deny, PolicyContext
 from eva.core.policy.engine import PolicyEngine
 from eva.core.policy.preview import format_when
 from eva.core.policy.registry import default_registry
-from eva.core.ports import Store
-from eva.core.services.activity import ActivityEntry, ActivityRecorder, ActivityService
+from eva.core.ports import (
+    CodeCheck,
+    HelloReply,
+    HelloStatus,
+    OwnerVerifier,
+    RecoveryVault,
+    Store,
+    Tx,
+)
+from eva.core.services.activity import (
+    ActivityEntry,
+    ActivityRecorder,
+    ActivityService,
+    reseal_activity,
+)
 from eva.core.services.approvals import ApprovalResult, ApprovalService, Submitted
 from eva.core.services.controls import ControlState, LockedError
 from eva.core.services.execution import ExecutionService, ReconcileReport, default_executors
+from eva.core.services.identity import (
+    CLEAR_PERSONAL,
+    CONFIRM_CLOCK,
+    DELETE_HISTORY,
+    DELETE_REMINDERS,
+    ENROL_AGAIN,
+    FACTORY_RESET,
+    LEAVE_LOCKDOWN,
+    LEAVE_PRIVATE,
+    NEW_RECOVERY_CODE,
+    RESUME,
+    UNLOCK,
+    Challenge,
+    IdentityService,
+    IdentityState,
+    NotVerifiedError,
+    Proof,
+    Protected,
+    Purpose,
+    approval_of,
+    reseal_identity,
+    setting_change,
+)
 from eva.core.services.retention import (
     RetentionPreview,
     RetentionResult,
@@ -63,10 +104,21 @@ _SETTLED = frozenset(
         RequestState.FAILED,
     }
 )
-DEMO_APPROVAL_LABEL = (
-    "Demo confirmation. Device verification with Windows Hello comes in milestone E1."
+DEMO_APPROVAL_LABEL = "Demo: synthetic data only, no real authentication. Anyone can approve this."
+HELLO_APPROVAL_LABEL = (
+    "Windows Hello. Windows asks for your PIN, fingerprint or face, for this request only."
 )
 LOCKED_REPLY = "Eva is locked. Open Eva and choose Unlock to continue."
+
+
+class SetupNeededError(LockedError):
+    """Nobody can be verified yet: private data stays closed until Windows Hello is set up."""
+
+
+def reseal(tx: Tx, old: MacFn, new: MacFn) -> None:
+    """Everything the core seals, carried over to a new data key."""
+    reseal_identity(tx, old, new)
+    reseal_activity(tx, old, new)
 
 
 @dataclass(frozen=True)
@@ -82,7 +134,8 @@ class RequestView:
     expires_at: datetime
     seconds_left: int
     lifetime_seconds: int  # from creation to expiry, for showing how much time is left
-    approval_label: str = DEMO_APPROVAL_LABEL
+    approval_label: str = HELLO_APPROVAL_LABEL
+    demo: bool = False
 
 
 @dataclass(frozen=True)
@@ -170,7 +223,13 @@ def _ensure_device(store: Store, clock: Clock, device_name: str) -> str:
 
 class EvaCore:
     def __init__(
-        self, store: Store, clock: Clock, audit_mac: MacFn, zone: str, device_id: str
+        self,
+        store: Store,
+        clock: Clock,
+        audit_mac: MacFn,
+        zone: str,
+        device_id: str,
+        vault: RecoveryVault | None = None,
     ) -> None:
         ZoneInfo(zone)  # an unknown zone fails here, not at the first reminder
         self._store = store
@@ -181,13 +240,25 @@ class EvaCore:
         executors = default_executors()
         recorder = ActivityRecorder(audit_mac, device_id)
         self._recorder = recorder
-        self._approvals = ApprovalService(store, clock, policy, recorder, device_id, executors)
-        self._execution = ExecutionService(store, clock, policy, recorder, executors)
+        self._vault = vault
+        self._identity = IdentityService(store, clock, audit_mac, recorder, device_id, vault)
+        self._approvals = ApprovalService(
+            store, clock, policy, recorder, device_id, executors, demo=self._identity.demo
+        )
+        self._execution = ExecutionService(
+            store, clock, policy, recorder, executors, authentic=self._identity.authentic
+        )
         self._scheduler = ReminderScheduler(store, clock, recorder)
         self._activity = ActivityService(store, clock, recorder, audit_mac)
         self._retention_day: date | None = None
-        self._controls = ControlState(store, clock, recorder)
-        self._settings = SettingsService(store, self._controls.require_unlocked)
+        # A new process has not verified anyone, so an Eva with an owner starts locked.
+        self._controls = ControlState(store, clock, recorder, start_locked=self._has_owner())
+        self._settings = SettingsService(
+            store,
+            self._controls.require_unlocked,
+            self._require_open,
+            lambda key, value, proof: self._authorize(setting_change(key, value), proof),
+        )
         self._retention = RetentionService(store, clock, recorder, self._activity, self._settings)
         self._commands = CommandService(
             RuleInterpreter(), self._approvals, self.context, self._on_control
@@ -195,9 +266,16 @@ class EvaCore:
 
     @classmethod
     def create(
-        cls, store: Store, clock: Clock, audit_mac: MacFn, zone: str, device_name: str = "This PC"
+        cls,
+        store: Store,
+        clock: Clock,
+        audit_mac: MacFn,
+        zone: str,
+        device_name: str = "This PC",
+        vault: RecoveryVault | None = None,
     ) -> EvaCore:
-        return cls(store, clock, audit_mac, zone, _ensure_device(store, clock, device_name))
+        device_id = _ensure_device(store, clock, device_name)
+        return cls(store, clock, audit_mac, zone, device_id, vault)
 
     # -- state --------------------------------------------------------------------------------
 
@@ -237,11 +315,168 @@ class EvaCore:
     def context(self) -> PolicyContext:
         return PolicyContext(
             Origin.LOCAL_UI, self._controls.paused, self._controls.locked, self._clock.now(),
-            self._zone,
+            self._zone, needs_setup=self.needs_setup,
         )  # fmt: skip
 
     def capabilities(self) -> tuple[Capability, ...]:
-        return E0_CAPABILITIES
+        return capabilities(demo=self.demo, verified=self.identity is IdentityState.READY)
+
+    # -- the owner ------------------------------------------------------------------------------
+
+    @property
+    def demo(self) -> bool:
+        return self._identity.demo
+
+    @property
+    def identity(self) -> IdentityState:
+        return self._identity.state
+
+    @property
+    def needs_setup(self) -> bool:
+        return self._identity.state is IdentityState.NOT_SET_UP
+
+    @property
+    def credential_name(self) -> str | None:
+        """The name Windows knows the owner's credential by."""
+        found = self._identity.credential
+        return None if found is None else found.name
+
+    @property
+    def owner_since(self) -> datetime | None:
+        found = self._identity.credential
+        return None if found is None else found.created_at
+
+    @property
+    def may_enrol(self) -> bool:
+        return self._identity.may_enrol
+
+    def _has_owner(self) -> bool:
+        return self._identity.state not in (IdentityState.DEMO, IdentityState.NOT_SET_UP)
+
+    def _require_open(self) -> None:
+        """Private data and changes: refused while locked, and until there is an owner."""
+        self._controls.require_unlocked()
+        if self.needs_setup:
+            raise SetupNeededError
+
+    def _authorize(self, action: Protected, proof: Proof | None) -> None:
+        if not self._identity.demo:
+            self._identity.verify(proof, action)
+
+    def needs_proof(self, action: Protected) -> bool:
+        """Whether Eva has to ask the owner for this. Never true for Pause, Stop, Lock or Deny:
+        they are not Protected actions at all."""
+        if self._identity.demo:
+            return False
+        if action.subject == "setting" and isinstance(action.detail, dict):
+            key = action.detail.get("key")
+            return isinstance(key, str) and self._settings.is_sensitive(
+                key, action.detail.get("value")
+            )
+        return True
+
+    def ask_owner(self, action: Protected) -> Challenge:
+        """What Windows should sign for this action. Raises NotVerifiedError if nobody can be
+        verified, or if the request is no longer the one the owner was shown."""
+        if action.purpose is not Purpose.APPROVE:
+            return self._identity.ask(action)
+        request = self._approvals.get(action.request_id)
+        if request is None or action.detail != request.content_digest.hex():
+            raise NotVerifiedError("not_verified")
+        left = self._approvals.seconds_left(request)
+        if left <= 0:
+            raise NotVerifiedError("expired")
+        return self._identity.ask(action, lifetime=timedelta(seconds=left))
+
+    def unlock_action(self) -> Protected:
+        return LEAVE_LOCKDOWN if self._controls.lockdown else UNLOCK
+
+    def allow_enrolment(self, proof: Proof | None) -> None:
+        """Set Windows Hello up again, with the present one. The recovery code is the other way."""
+        self._require_open()
+        self._identity.verify(proof, ENROL_AGAIN)
+        self._identity.allow_enrolment()
+
+    def enrolment_challenge(self, public_key: bytes) -> Challenge:
+        return self._identity.enrolment_challenge(public_key)
+
+    def finish_enrolment(self, name: str, public_key: bytes, proof: Proof) -> str | None:
+        """Store the owner's new credential, and open Eva: its signature just verified them."""
+        replaced = self._identity.finish_enrolment(name, public_key, proof)
+        self._controls.end_lock()
+        return replaced
+
+    # -- the recovery code ----------------------------------------------------------------------
+
+    def new_recovery_code(self) -> str:
+        """A code to show the owner. It opens nothing until it has been confirmed."""
+        self._require_open()
+        return self._need_vault().new_code()
+
+    def recovery_code_copied(self, typed: str, code: str) -> bool:
+        return self._need_vault().same(typed, code)
+
+    def confirm_recovery_code(self, code: str, proof: Proof | None = None) -> None:
+        """The owner copied the code correctly. The first one just starts to work; one that
+        replaces another needs the owner, and changes the data key."""
+        self._require_open()
+        vault = self._need_vault()
+        if self._identity.state is IdentityState.UNFINISHED:
+            vault.save(code)
+            action = "identity.code_created"
+        else:
+            self._identity.verify(proof, NEW_RECOVERY_CODE)
+            vault.replace(code, reseal)
+            action = "identity.code_replaced"
+        self._identity.refresh()
+        self._record_security(action)
+        if action == "identity.code_replaced":
+            self._store.delete_backups()  # made with the old key; the owner is told beforehand
+
+    def use_recovery_code(self, code: str) -> CodeCheck:
+        """The right code lets the owner set up Windows Hello again. By itself it opens nothing,
+        approves nothing and unlocks nothing."""
+        if self.demo or self._vault is None:
+            return CodeCheck(False)
+        result = self._vault.check(code)
+        if result.ok:
+            self._identity.allow_enrolment()
+            self._record_security("identity.code_used")
+        return result
+
+    def recovery_wait(self) -> int:
+        return 0 if self._vault is None else self._vault.wait_seconds()
+
+    def take_recovery_warnings(self) -> int:
+        """How many wrong codes were entered since the owner last heard; each is recorded."""
+        self._require_open()
+        count = 0 if self._vault is None else self._vault.unreported_failures()
+        if count and self._vault is not None:
+            for _ in range(min(count, 20)):
+                self._record_security("identity.code_wrong")
+            self._vault.mark_reported()
+        return count
+
+    def _need_vault(self) -> RecoveryVault:
+        if self._vault is None or self.demo:
+            raise NotVerifiedError("no_recovery")
+        return self._vault
+
+    def _record_security(self, action: str) -> None:
+        with self._store.transaction() as tx:
+            self._recorder.record(tx, self._clock.now(), "security", action_type=action)
+
+    def record_unwatched_session(self) -> None:
+        self._record_security("session.not_watched")
+
+    def upgrade_copies(self) -> int:
+        """Copies from before an upgrade. One made by E0 can be opened by E0 without Hello."""
+        return self._store.backup_count()
+
+    def delete_upgrade_copies(self) -> bool:
+        self._require_open()
+        self._store.delete_backups()
+        return self._store.backup_count() == 0
 
     # -- lifecycle ----------------------------------------------------------------------------
 
@@ -276,7 +511,8 @@ class EvaCore:
         return self._mask(self._scheduler.undismissed())
 
     def _private_hidden(self) -> bool:
-        return self._controls.locked or self._controls.paused
+        c = self._controls
+        return c.locked or c.paused or c.private or self.needs_setup
 
     def _mask(self, cards: list[Delivered]) -> list[Delivered]:
         if not self._private_hidden():
@@ -297,18 +533,24 @@ class EvaCore:
         return self._retention.status()
 
     def retention_preview(self) -> RetentionPreview:
-        self._controls.require_unlocked()
+        self._require_open()
         return self._retention.preview()
 
-    def run_retention(self, *, confirm_clock: bool = False) -> RetentionResult:
-        """Clean up now. confirm_clock records that the owner checked the PC's clock."""
-        self._controls.require_unlocked()
+    def run_retention(
+        self, *, confirm_clock: bool = False, proof: Proof | None = None
+    ) -> RetentionResult:
+        """Clean up now, which removes only what is due anyway. confirm_clock records that the
+        owner checked the PC's clock: it overrides a protection, so it needs their proof."""
+        self._require_open()
+        if confirm_clock:
+            self._authorize(CONFIRM_CLOCK, proof)
         return self._retention.run(confirm_clock=confirm_clock)
 
-    def delete_reminder_history(self) -> int:
+    def delete_reminder_history(self, proof: Proof | None = None) -> int:
         """Delete reminders that are no longer scheduled, and requests nothing needs any more.
         Scheduled reminders and open requests stay. Returns the number of reminders removed."""
-        self._controls.require_unlocked()
+        self._require_open()
+        self._authorize(DELETE_REMINDERS, proof)
         now = self._clock.now()
         with self._store.transaction() as tx:
             reminders = tx.reminder_lifecycles()
@@ -322,14 +564,15 @@ class EvaCore:
             self._recorder.record(tx, now, "security", action_type="data.delete_reminders")
         return len(gone)
 
-    def clear_personal_data(self) -> ClearReport:
+    def clear_personal_data(self, proof: Proof | None = None) -> ClearReport:
         """Remove everything personal: reminders, requests, the display name, the activity
         history (one "Personal data cleared" entry starts the new one) and the copies taken
         before upgrades; then read back what is left. The database part is one transaction,
         every step is retried, and the report is complete only if the read-back finds nothing
-        personal. Kept: the encryption key, device id, lock and pause state, clock mark and
-        app preferences."""
-        self._controls.require_unlocked()
+        personal. Kept: the encryption key, the owner's credential and recovery code, device id,
+        lock and pause state, clock mark and app preferences."""
+        self._require_open()
+        self._authorize(CLEAR_PERSONAL, proof)
         self._commands.new_session()
         canceled = _attempt(self._cancel_for_clear)
         cleared = _attempt(self._clear_records)  # removes every request, canceled or not
@@ -364,10 +607,11 @@ class EvaCore:
         expected = {"reminders": 0, "requests": 0, "private_settings": 0, "activity": 1}
         return counts == expected and left == 0
 
-    def begin_factory_reset(self) -> None:
+    def begin_factory_reset(self, proof: Proof | None = None) -> None:
         """Refuse while locked; otherwise cancel everything waiting, so nothing runs while Eva
         closes for a factory reset (the files themselves are removed after shutdown)."""
-        self._controls.require_unlocked()
+        self._require_open()
+        self._authorize(FACTORY_RESET, proof)
         self._commands.new_session()
         self._approvals.cancel_all_pending("data_deleted")
 
@@ -387,17 +631,25 @@ class EvaCore:
         return self._commands.handle(text)
 
     def pending(self) -> list[RequestView]:
-        self._controls.require_unlocked()
+        self._require_open()
         return [self._view(r) for r in self._approvals.pending()]
 
     def request_view(self, request_id: str) -> RequestView | None:
-        self._controls.require_unlocked()
+        self._require_open()
         request = self._approvals.get(request_id)
         return None if request is None else self._view(request)
 
-    def approve(self, request_id: str, digest_seen: bytes) -> ApproveOutcome:
+    def approve(
+        self, request_id: str, digest_seen: bytes, proof: Proof | None = None
+    ) -> ApproveOutcome:
         ctx = self.context()
-        decided = self._approvals.approve(request_id, digest_seen, ctx)
+        evidence: bytes | None = None
+        if not self.demo:
+            try:
+                evidence = self._identity.verify(proof, approval_of(request_id, digest_seen))
+            except NotVerifiedError as refused:
+                return ApproveOutcome(False, refused.code)
+        decided = self._approvals.approve(request_id, digest_seen, ctx, evidence=evidence)
         if not decided.ok:
             return ApproveOutcome(False, decided.code)
         result = self._execution.execute(request_id, ctx)
@@ -406,11 +658,13 @@ class EvaCore:
         return ApproveOutcome(ok, code, result.state, result.receipt_id)
 
     def deny(self, request_id: str) -> ApprovalResult:
+        self._identity.cancel_request(request_id)
         return self._approvals.deny(request_id)
 
     def cancel_request(self, request_id: str, code: str = "closed") -> bool:
         """Cancel a request still waiting for approval (its window was closed). Allowed while
         locked: it only reduces what Eva may do."""
+        self._identity.cancel_request(request_id)
         request = self._approvals.get(request_id)
         if request is None or request.state is not RequestState.PENDING_APPROVAL:
             return False
@@ -438,7 +692,7 @@ class EvaCore:
     # -- reminders ----------------------------------------------------------------------------
 
     def reminders(self) -> list[ReminderView]:
-        self._controls.require_unlocked()
+        self._require_open()
         hidden = self._controls.paused
         now = self._clock.now()
         with self._store.transaction() as tx:
@@ -465,44 +719,77 @@ class EvaCore:
         ]
 
     def dismiss(self, occurrence_id: str) -> bool:
-        self._controls.require_unlocked()
+        self._require_open()
         return self._scheduler.dismiss(occurrence_id)
 
     # -- activity -----------------------------------------------------------------------------
 
     def activity(self, limit: int = 200) -> list[ActivityEntry]:
-        self._controls.require_unlocked()
+        self._require_open()
         return self._activity.entries(limit)
 
     def verify_history(self) -> ChainResult:
-        self._controls.require_unlocked()
+        self._require_open()
         return self._activity.verify()
 
-    def delete_history(self) -> int:
-        self._controls.require_unlocked()
+    def delete_history(self, proof: Proof | None = None) -> int:
+        self._require_open()
+        self._authorize(DELETE_HISTORY, proof)
         return self._activity.delete_all()
 
     # -- controls -----------------------------------------------------------------------------
 
     def pause(self) -> int:
         """Block new requests and cancel everything waiting. Persists across restarts."""
+        self._identity.cancel_all()
         self._controls.set_paused(True)
         self._commands.reset()
         return self._approvals.cancel_all_pending("paused")
 
-    def resume(self) -> None:
-        self._controls.require_unlocked()
+    def resume(self, proof: Proof | None = None) -> None:
+        self._require_open()
+        self._authorize(RESUME, proof)
         self._controls.set_paused(False)
 
-    def lock(self) -> int:
-        self._controls.set_locked(True)
+    def lock(self, *, by_windows: bool = False) -> int:
+        """``by_windows``: Windows locked, switched user or went to sleep. An Eva that is locked
+        already only drops what was waiting, however often Windows says so."""
+        self._identity.cancel_all()
+        if not (by_windows and self._controls.locked):
+            self._controls.set_locked(True, by_windows=by_windows)
         self._commands.reset()
         return self._approvals.cancel_all_pending("locked")
 
-    def unlock(self) -> None:
-        self._controls.set_locked(False)
+    def unlock(self, proof: Proof | None = None) -> None:
+        action = self.unlock_action()
+        self._authorize(action, proof)
+        if action is LEAVE_LOCKDOWN:
+            self._controls.set_lockdown(False)
+        else:
+            self._controls.set_locked(False)
+
+    @property
+    def private(self) -> bool:
+        return self._controls.private
+
+    @property
+    def lockdown(self) -> bool:
+        return self._controls.lockdown
+
+    def set_private(self, on: bool, proof: Proof | None = None) -> None:
+        if not on:
+            self._require_open()
+            self._authorize(LEAVE_PRIVATE, proof)
+        self._controls.set_private(on)
+
+    def start_lockdown(self) -> int:
+        self._identity.cancel_all()
+        self._controls.set_lockdown(True)
+        self._commands.reset()
+        return self._approvals.cancel_all_pending("locked")
 
     def stop(self) -> int:
+        self._identity.cancel_all()
         self._commands.reset()
         return self._approvals.cancel_all_pending("owner_stop")
 
@@ -531,6 +818,8 @@ class EvaCore:
             expires_at=request.expires_at,
             seconds_left=self._approvals.seconds_left(request),
             lifetime_seconds=round((request.expires_at - request.created_at).total_seconds()),
+            approval_label=DEMO_APPROVAL_LABEL if self.demo else HELLO_APPROVAL_LABEL,
+            demo=self.demo,
         )
 
 
@@ -540,14 +829,23 @@ def _requests(count: int) -> str:
 
 # Re-exported for the desktop UI, which may not import eva.core.services or eva.core.policy.
 __all__ = [
+    "CLEAR_PERSONAL",
+    "CONFIRM_CLOCK",
     "DEFAULT_HOTKEY",
+    "DELETE_HISTORY",
+    "DELETE_REMINDERS",
     "DISPLAY_NAME_MAX",
+    "ENROL_AGAIN",
+    "FACTORY_RESET",
     "HELP_CLOSING",
     "HELP_COMMANDS",
     "HELP_INTRO",
     "HELP_TEXT",
     "HOTKEY_CHOICES",
+    "LEAVE_PRIVATE",
     "MAX_INPUT",
+    "NEW_RECOVERY_CODE",
+    "RESUME",
     "RETENTION_CHOICES",
     "TEXT_SCALES",
     "THEMES",
@@ -559,19 +857,31 @@ __all__ = [
     "ChainResult",
     "ClearReport",
     "ClearStep",
+    "CodeCheck",
     "ControlKind",
     "Delivered",
     "Deny",
     "EvaCore",
+    "HelloReply",
+    "HelloStatus",
+    "IdentityState",
     "LockedError",
+    "NotVerifiedError",
+    "OwnerVerifier",
+    "Proof",
+    "Protected",
+    "Purpose",
     "ReminderView",
     "RequestView",
     "RetentionPreview",
     "RetentionResult",
     "RetentionStatus",
     "SettingError",
+    "SetupNeededError",
     "TickReport",
     "Turn",
+    "approval_of",
     "message_length",
+    "setting_change",
     "valid_hotkey",
 ]

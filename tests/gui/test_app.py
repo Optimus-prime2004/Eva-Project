@@ -32,7 +32,7 @@ def test_compose_builds_a_working_app(qtbot: QtBot, tmp_path: Path) -> None:
     assert isinstance(app, QApplication)
     layout = ensure_layout(tmp_path / "Eva")
     composition = compose(
-        app, layout, protector=FakeProtector(), clock=ManualClock(T0), zone=ZONE,
+        app, layout, protector=FakeProtector(), demo=True, clock=ManualClock(T0), zone=ZONE,
         use_tray=False, use_hotkey=False,
     )  # fmt: skip
     qtbot.addWidget(composition.window)
@@ -58,7 +58,7 @@ def test_without_a_tray_closing_the_window_quits(tmp_path: Path) -> None:
         "from tests.helpers import T0, ZONE, FakeProtector\n"
         "app = QApplication([])\n"
         "app.setQuitOnLastWindowClosed(False)  # as run_app does\n"
-        "c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(),\n"
+        "c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,\n"
         "            clock=ManualClock(T0), zone=ZONE, use_tray=False, use_hotkey=False)\n"
         "c.window.show()\n"
         "QTimer.singleShot(300, c.window.close)\n"
@@ -110,7 +110,7 @@ def test_deleted_key_folder_is_reported_not_regenerated(qtbot: QtBot, tmp_path: 
     assert isinstance(app, QApplication)
     layout = ensure_layout(tmp_path / "Eva")
     first = compose(
-        app, layout, protector=FakeProtector(), clock=ManualClock(T0), zone=ZONE,
+        app, layout, protector=FakeProtector(), demo=True, clock=ManualClock(T0), zone=ZONE,
         use_tray=False, use_hotkey=False,
     )  # fmt: skip
     first.shutdown()
@@ -119,7 +119,7 @@ def test_deleted_key_folder_is_reported_not_regenerated(qtbot: QtBot, tmp_path: 
     layout.keys.mkdir()
     with pytest.raises(KeyMissingError):
         compose(
-            app, layout, protector=FakeProtector(), clock=ManualClock(T0), zone=ZONE,
+            app, layout, protector=FakeProtector(), demo=True, clock=ManualClock(T0), zone=ZONE,
             use_tray=False, use_hotkey=False,
         )  # fmt: skip
     assert list(layout.keys.iterdir()) == []
@@ -198,7 +198,7 @@ def test_fresh_app_table_keeps_full_height_figures(tmp_path: Path) -> None:
         "from eva.infra.paths import ensure_layout\n"
         "from tests.helpers import T0, ZONE, FakeProtector\n"
         "app = QApplication([])\n"
-        "c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(),\n"
+        "c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,\n"
         "            clock=ManualClock(T0), zone=ZONE, use_tray=False, use_hotkey=False)\n"
         "c.window.show()\n"
         "app.processEvents()\n"
@@ -228,11 +228,12 @@ def test_factory_reset_closes_eva_then_removes_its_files(tmp_path: Path) -> None
         "dpapi.DpapiKeyProtector = FakeProtector\n"
         "notices = []\n"
         "appmod._notice = lambda text, **_k: notices.append(text)\n"
+        "appmod.seed_demo = lambda _core: None\n"
         "appmod._wire_hotkey = lambda *_a: None  # never take the owner's shortcut\n"
         "real_compose = appmod.compose\n"
         "def compose(*a, **k):\n"
         "    c = real_compose(*a, **k)\n"
-        "    c.window.maybe_onboard = lambda: None\n"
+        "    c.window.offer_start_up_help = lambda: None\n"
         "    def go():\n"
         "        c.controller.send('remind me to stretch in 10 minutes')\n"
         "        c.controller.request_factory_reset()\n"
@@ -240,7 +241,7 @@ def test_factory_reset_closes_eva_then_removes_its_files(tmp_path: Path) -> None
         "    QTimer.singleShot(15000, lambda: appmod.QApplication.exit(7))\n"
         "    return c\n"
         "appmod.compose = compose\n"
-        "code = appmod.run_app(['eva'])\n"
+        "code = appmod.run_app(['eva', '--demo'])\n"
         "print(json.dumps({'code': code, 'notices': notices}))\n"
     )
     root = tmp_path / "Eva"
@@ -285,11 +286,12 @@ dpapi.DpapiKeyProtector = FakeProtector
 appmod.SystemClock = Shifted
 notices, seen = [], {}
 appmod._notice = lambda text, **_k: notices.append(text)
+appmod.seed_demo = lambda _core: None
 appmod._wire_hotkey = lambda *_a: None
 real_compose = appmod.compose
 def compose(*a, **k):
     c = real_compose(*a, **k)
-    c.window.maybe_onboard = lambda: None
+    c.window.offer_start_up_help = lambda: None
     c.window.set_hide_on_close(True)  # what a real tray icon turns on
     def go():
         c.controller.send("remind me to stretch in 10 minutes")
@@ -309,7 +311,7 @@ def compose(*a, **k):
     QTimer.singleShot(6000, lambda: appmod.QApplication.exit(7))  # still running: the bug
     return c
 appmod.compose = compose
-code = appmod.run_app(["eva"])
+code = appmod.run_app(["eva", "--demo"])
 left = sum(w.isVisible() for w in appmod.QApplication.topLevelWidgets())
 print(json.dumps({"code": code, "notices": notices, "left": left, **seen}))
 """
@@ -351,12 +353,13 @@ from tests.helpers import FakeProtector
 dpapi.DpapiKeyProtector = FakeProtector
 notices = []
 appmod._notice = lambda text, **_k: notices.append(text)
+appmod.seed_demo = lambda _core: None
 appmod._wire_hotkey = lambda *_a: None
 if sys.argv[1] == "startup":
     def fail(self):
         raise ValueError("ZX-MARKER-7731")
     appmod.DesktopController.startup = fail
-code = appmod.run_app(["eva"])
+code = appmod.run_app(["eva", "--demo"])
 print(json.dumps({"code": code, "notices": notices}))
 """
 
@@ -453,8 +456,8 @@ from tests.helpers import T0, ZONE, FakeProtector
 GlobalHotkey.register = lambda *_a: False  # never take the owner's shortcut
 windows = {"still": False}
 app, clock = QApplication([]), ManualClock(T0)
-c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), clock=clock,
-            zone=ZONE, use_tray=False, reduce_motion=lambda: windows["still"])
+c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,
+            clock=clock, zone=ZONE, use_tray=False, reduce_motion=lambda: windows["still"])
 c.window.show()
 c.controller.startup()
 c.controller.start_timer()

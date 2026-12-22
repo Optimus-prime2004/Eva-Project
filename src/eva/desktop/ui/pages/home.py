@@ -73,6 +73,9 @@ def greeting(now: datetime, name: str | None) -> str:
     return f"{part}, {name}" if name else part
 
 
+PRIVATE_TITLE = "Hidden in Private mode"
+
+
 class PromptEdit(QPlainTextEdit):
     """Multiline input. Enter sends; Shift+Enter adds a line."""
 
@@ -328,6 +331,7 @@ class ConversationPage(QWidget):
         controller.controls_changed.connect(self._sync_controls)
         controller.reminders_changed.connect(self._refresh_coming_up)
         controller.settings_changed.connect(self._setting_changed)
+        controller.identity_changed.connect(self._refresh_coming_up)
         self._text_changed()
         self._refresh_pending()
         self._sync_controls()
@@ -389,9 +393,10 @@ class ConversationPage(QWidget):
     def refresh_greeting(self) -> None:
         now = self._now()
         self._greeted = (now.date(), now.hour)
-        self.greeting_label.setText(greeting(now, self._controller.display_name()))
-        left = None
-        if not self._controller.paused and not self._controller.locked:
+        name = None if self._controller.private else self._controller.display_name()
+        self.greeting_label.setText(greeting(now, name))
+        left, c = None, self._controller
+        if not (c.paused or c.locked or c.needs_setup):
             left = sum(
                 r.state is ReminderState.SCHEDULED
                 and r.due_at_utc.astimezone(now.tzinfo).date() == now.date()
@@ -543,7 +548,10 @@ class ConversationPage(QWidget):
             row = QHBoxLayout()
             row.addStretch(1)
             row.addWidget(IconLabel("bell", role="accent_text", size=16))
-            title = reminder.title if not reminder.hidden else HIDDEN_TITLE
+            if self._controller.private:
+                title = PRIVATE_TITLE
+            else:
+                title = reminder.title if not reminder.hidden else HIDDEN_TITLE
             row.addWidget(ElidedLabel(title))
             row.addWidget(label(reminder.when_text, role="small"))
             row.addStretch(1)

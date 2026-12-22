@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from eva.contracts.v1 import ActivityEventV1, CapabilityV1, ProposalV1, export_schemas
 from eva.core.audit.events import ActivityEvent
-from eva.core.capabilities import E0_CAPABILITIES
+from eva.core.capabilities import capabilities
 from tests.helpers import T0
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "contracts" / "v1"
@@ -40,7 +40,7 @@ def test_activity_contract_rejects_free_text() -> None:
 
 
 def test_capabilities_validate() -> None:
-    for capability in E0_CAPABILITIES:
+    for capability in capabilities(demo=True, verified=False):
         CapabilityV1.model_validate(
             {
                 "key": capability.key,

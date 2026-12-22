@@ -32,9 +32,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eva.core.application import RequestView
+from eva.core.application import HelloStatus, RequestView
 from eva.core.domain.states import RequestState
 from eva.desktop.ui.brand import app_icon
+from eva.desktop.ui.controller import BUSY, NOT_VERIFIED, WAITING, problem_text
 from eva.desktop.ui.widgets import (
     IconLabel,
     button,
@@ -63,6 +64,14 @@ CLOSED_TEXT = {
 EXACT_ROWS = frozenset({"Reminder"})  # shown verbatim, in the mono face
 PRIMARY_ROWS = frozenset({"Reminder", "When", "Effect"})  # what approving does
 URGENT_SECONDS = 30
+ASKING_TEXT = (
+    "Answer the Windows Hello prompt to approve this request. It may be behind this window. "
+    "Deny still works, and the time limit still counts."
+)
+NOT_VERIFIED_TEXT = (
+    "Windows Hello did not confirm that it was you, so this request was canceled. Nothing was "
+    "changed."
+)
 ROW_ICONS = {
     "Reminder": "bell",
     "When": "clock",
@@ -109,10 +118,12 @@ class ApprovalWindow(QWidget):
     def __init__(
         self,
         view: RequestView,
-        on_approve: Callable[[str, bytes], None],
+        on_approve: Callable[[str, bytes], object],
         on_deny: Callable[[str], None],
         on_close: Callable[[str], None] | None = None,
     ) -> None:
+        """``on_approve`` returns WAITING while Windows Hello asks, BUSY when it can't ask yet,
+        or anything else once the request is settled."""
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
         self._view = view
         self._on_approve = on_approve
@@ -120,11 +131,12 @@ class ApprovalWindow(QWidget):
         self._on_close = on_close
         self._digest = view.digest  # of the details shown; approving always sends this one
         self._decided = False
+        self._asking = False  # Windows Hello is asking about this request
         self.setObjectName("ApprovalWindow")
         self.setProperty("trusted", True)
         self.setProperty("closed", False)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setWindowTitle("Eva approval")
+        self.setWindowTitle("Eva approval (demo)" if view.demo else "Eva approval")
         self.setWindowIcon(app_icon())
         self.setAccessibleName("Eva approval")
         self.setMinimumWidth(560)
@@ -177,13 +189,17 @@ class ApprovalWindow(QWidget):
         self.request_label.setAccessibleName("Request number")
         self._add_detail("info", "Request", self.request_label)
 
-        # How this approval is verified, on a band of its own: E0 has no real verification yet.
+        # How this approval is verified, on a band of its own; a demo says it verifies nothing.
         self.verification = QFrame()
-        self.verification.setProperty("banner", "warning")
+        self.verification.setProperty("banner", "warning" if view.demo else "info")
         notice = QHBoxLayout(self.verification)
         notice.setContentsMargins(14, 10, 14, 10)
         notice.setSpacing(12)
-        notice.addWidget(IconLabel("key", role="warning", size=18), 0, Qt.AlignmentFlag.AlignTop)
+        notice.addWidget(
+            IconLabel("key", role="warning" if view.demo else "trust", size=18),
+            0,
+            Qt.AlignmentFlag.AlignTop,
+        )
         self.verification_label = wrapped(view.approval_label, role="detail")
         self.verification_label.setAccessibleName("Verification")
         notice.addWidget(self.verification_label, 1)
@@ -339,7 +355,8 @@ class ApprovalWindow(QWidget):
         self.deny_button.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _arm(self) -> None:
-        if not self._decided and self._view.state is RequestState.PENDING_APPROVAL:
+        waiting = self._view.state is RequestState.PENDING_APPROVAL
+        if waiting and not self._decided and not self._asking:
             self.approve_button.setEnabled(True)
 
     def refresh(self, view: RequestView | None) -> None:
@@ -360,11 +377,12 @@ class ApprovalWindow(QWidget):
         self.approve_button.setEnabled(False)
         self.countdown_label.setText("")
         self.expiry_bar.show_left(0, 1)
+        self._asking = False
         text = CLOSED_TEXT.get(state, CLOSED_TEXT[RequestState.EXPIRED])
         if state is RequestState.PENDING_APPROVAL:  # out of time but not yet swept
             text = CLOSED_TEXT[RequestState.EXPIRED]
-        self.status_label.setText(text)
-        self.status_label.setVisible(True)
+        if not self._is_closed():  # a later refresh keeps a reason given by explain()
+            self.explain(text)
         self.close_note.setVisible(False)
         self.deny_button.setText("Close")
         self.deny_button.setAccessibleName("Close this window")
@@ -380,13 +398,31 @@ class ApprovalWindow(QWidget):
         self.approve_button.setEnabled(False)
         self.deny_button.setEnabled(False)
         try:
-            self._on_approve(self._view.id, self._digest)
+            answer = self._on_approve(self._view.id, self._digest)
         except Exception:
             # Nothing was approved: closing or denying must still cancel the request.
             self._decided = False
             self.deny_button.setEnabled(True)
             raise
-        self.hide()
+        if answer == NOT_VERIFIED:  # closed, with the reason on show
+            self._decided = False
+            self.deny_button.setEnabled(True)
+            self.explain(NOT_VERIFIED_TEXT)
+            return
+        if answer not in (WAITING, BUSY):
+            self.hide()
+            return
+        # Not decided yet: denying, closing and the time limit work as before.
+        self._decided = False
+        self._asking = answer == WAITING
+        self.deny_button.setEnabled(True)
+        self.approve_button.setEnabled(not self._asking)
+        self.explain(ASKING_TEXT if self._asking else problem_text(HelloStatus.BUSY))
+        self._fit_screen()
+
+    def explain(self, text: str) -> None:
+        self.status_label.setText(text)
+        self.status_label.setVisible(True)
 
     def _deny(self) -> None:
         if self._is_closed():

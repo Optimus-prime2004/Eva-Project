@@ -4,18 +4,21 @@ and how to delete them. Every deletion asks first."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from eva.core.application import (
     RETENTION_CHOICES,
     CapabilityState,
     ClearReport,
+    IdentityState,
     RetentionPreview,
     RetentionResult,
 )
-from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.controller import LOCKED_PROBLEM, DesktopController
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.widgets import (
@@ -24,12 +27,32 @@ from eva.desktop.ui.widgets import (
     IconLabel,
     Panel,
     SettingRow,
+    Toggle,
     button,
+    clear_layout,
     full_height_figures,
     label,
+    restyle,
     wrapped,
 )
 
+SESSION_UNWATCHED = (
+    "Hides Eva's content and refuses private actions until you unlock. Windows does not report "
+    "its lock screen to Eva in this session, so lock Eva yourself before you leave the PC."
+)
+HELLO_LIMITS = (
+    "Windows Hello stops someone at your unlocked PC from approving, unlocking or resuming in "
+    "Eva. It can't stop a harmful program that already runs under your Windows account: Windows "
+    "opens Eva's encryption key for that program without asking for Hello."
+)
+DEMO_NOTE = "Demo: synthetic data only, no real authentication. Anyone can approve and unlock."
+HELLO_STATE = {
+    IdentityState.DEMO: ("Demo", "warning"),
+    IdentityState.NOT_SET_UP: ("Not set up", "warning"),
+    IdentityState.UNFINISHED: ("On", "success"),
+    IdentityState.READY: ("On", "success"),
+    IdentityState.DAMAGED: ("Needs recovery", "error"),
+}
 STATE_TEXT = {
     CapabilityState.ON: "On",
     CapabilityState.DEMO: "Demo",
@@ -54,9 +77,6 @@ PROTECTIONS = (
      "Reminders, request details and your name are encrypted with a key that your Windows "
      "account protects.", "On", "success"),
     ("no_network", "Network", "Eva has no network code in this version.", "None", "success"),
-    ("lock", "Unlocking",
-     "Local demo. The lock hides Eva's content and refuses private actions, but anyone at this "
-     "PC can unlock it until Windows Hello arrives in milestone E1.", "Demo", "warning"),
     ("history", "Conversation",
      "Kept only until you close Eva or start a new conversation. It is never saved.",
      "This session", None),
@@ -89,6 +109,13 @@ CLEAR_PERSONAL = Confirmation(
     "Clear personal data",
     typed_word="clear",
 )
+LOCKDOWN = Confirmation(
+    "Start Lockdown?",
+    "Eva locks now, cancels every request that waits and switches quick ask off. It stays that "
+    "way, also after a restart, until you end it on the lock screen. Reminders still arrive, "
+    "without their text.",
+    "Start Lockdown",
+)
 FACTORY_RESET = Confirmation(
     "Factory reset Eva?",
     "Eva will close, then remove everything it keeps in its data folder: your reminders, "
@@ -98,7 +125,7 @@ FACTORY_RESET = Confirmation(
     "Reset and close Eva",
     typed_word="reset",
 )
-LOCKED_RESULT = "Eva was locked, so nothing was deleted. You can try again now."
+LOCKED_RESULT = LOCKED_PROBLEM
 # What each step of Clear personal data covers, in words. "verify" has its own sentence: the
 # check can also fail because it could not read the data.
 CLEAR_PARTS = {
@@ -145,12 +172,34 @@ def days_text(days: int) -> str:
 
 
 class PrivacyPage(QWidget):
+    setup_requested = Signal()
+    code_requested = Signal()
+
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
         self._controller = controller
         self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
         page = PageColumn(self)
         page.add(wrapped(INTRO, role="muted"))
+
+        page.section("Checking that it is you")
+        owner = Panel()
+        self.hello_button = button("Set up Windows Hello")
+        self.hello_button.clicked.connect(self._hello)
+        self.hello_state = label("")
+        self.hello_row = SettingRow("Windows Hello", "", _pair(self.hello_state, self.hello_button))
+        owner.add_row(self.hello_row)
+        self.code_button = button("Replace code")
+        self.code_button.clicked.connect(self.code_requested)
+        self.code_state = label("")
+        self.code_row = SettingRow("Recovery code", "", _pair(self.code_state, self.code_button))
+        owner.add_row(self.code_row)
+        page.add(owner)
+        self.owner_result = wrapped("", tone="error")
+        self.owner_result.setAccessibleName("Windows Hello result")
+        self.owner_result.hide()
+        page.add(self.owner_result)
+        page.add(wrapped(DEMO_NOTE if controller.demo else HELLO_LIMITS, role="small"))
 
         page.section("Protections")
         protections = Panel()
@@ -159,17 +208,9 @@ class PrivacyPage(QWidget):
         page.add(protections)
 
         page.section("What Eva can use")
-        capabilities = Panel()
-        for capability in controller.capabilities():
-            capabilities.add_row(
-                _status_row(
-                    None,
-                    capability.name,
-                    capability.detail,
-                    STATE_TEXT[capability.state],
-                    STATE_TONE[capability.state],
-                )
-            )
+        capabilities = QWidget()
+        self._capabilities = QVBoxLayout(capabilities)
+        self._capabilities.setContentsMargins(0, 0, 0, 0)
         page.add(capabilities)
 
         page.section("Controls")
@@ -186,11 +227,32 @@ class PrivacyPage(QWidget):
                 self.pause_button,
             )
         )
-        controls.add_row(
+        self.lock_row = controls.add_row(
             SettingRow(
                 "Lock",
-                "Hides Eva's content and refuses private actions until you unlock (local demo).",
+                "Hides Eva's content and refuses private actions until you unlock. Eva also locks "
+                "when Windows locks, switches user or goes to sleep.",
                 self.lock_button,
+            )
+        )
+        self.private_toggle = Toggle("Private mode")
+        self.private_toggle.toggled.connect(self._private)
+        controls.add_row(
+            SettingRow(
+                "Private mode",
+                "Leaves reminder text out of notices and off the Home page, and your name out of "
+                "the greeting, for when others can see your screen. Reminders still shows them.",
+                self.private_toggle,
+            )
+        )
+        self.lockdown_button = button("Start Lockdown", kind="warning")
+        self.lockdown_button.clicked.connect(self._lockdown)
+        controls.add_row(
+            SettingRow(
+                "Lockdown",
+                "Locks Eva, cancels everything that waits and switches quick ask off, also after a "
+                "restart, until you end it.",
+                self.lockdown_button,
             )
         )
         page.add(controls)
@@ -280,12 +342,19 @@ class PrivacyPage(QWidget):
         page.finish()
 
         controller.controls_changed.connect(self._sync)
+        controller.identity_changed.connect(self._sync_owner)
+        controller.asking_changed.connect(self._asking)
         controller.retention_changed.connect(self.refresh)
         controller.reminders_changed.connect(self.refresh)
         controller.activity_changed.connect(self.refresh)
         controller.settings_changed.connect(self._settings_changed)
         self._sync()
+        self._sync_owner()
         self.refresh()
+
+    def show_session_unwatched(self) -> None:
+        """Windows refused to report its lock screen, so the promise beside Lock would be false."""
+        self.lock_row.detail_label.setText(SESSION_UNWATCHED)
 
     # -- refresh ----------------------------------------------------------------------------
 
@@ -324,13 +393,93 @@ class PrivacyPage(QWidget):
         paused = self._controller.paused
         self.pause_button.setText("Resume" if paused else "Pause everything")
         self.pause_button.setAccessibleName("Resume Eva" if paused else "Pause everything")
+        self.private_toggle.blockSignals(True)
+        self.private_toggle.setChecked(self._controller.private)
+        self.private_toggle.blockSignals(False)
+        self.private_toggle.update()
+
+    def _sync_owner(self) -> None:
+        state, since = self._controller.identity, self._controller.core.owner_since
+        text, tone = HELLO_STATE[state]
+        _show_state(self.hello_state, text, tone)
+        if state is IdentityState.DEMO:
+            detail = "Not used in a demo folder. A normal folder asks for it before every approval."
+        elif state is IdentityState.NOT_SET_UP:
+            detail = "Until it is set up, Eva keeps your reminders and history closed."
+        else:
+            zone = ZoneInfo(self._controller.core.zone)
+            when = "" if since is None else f" Set up on {_day(since.astimezone(zone))}."
+            detail = f"Asked before every approval, unlock and security change.{when}"
+        self.hello_row.detail_label.setText(detail)
+        self.hello_row.detail_label.show()
+        self.hello_button.setVisible(state is not IdentityState.DEMO)
+        self.hello_button.setText(
+            "Set up Windows Hello" if state is IdentityState.NOT_SET_UP else "Set up again"
+        )
+        ready = state is IdentityState.READY
+        _show_state(self.code_state, "On" if ready else "None", "success" if ready else "warning")
+        self.code_row.detail_label.setText(
+            "The only way back to your data if Windows Hello stops working. Keep it on paper."
+        )
+        self.code_row.detail_label.show()
+        self.code_row.setVisible(state in (IdentityState.READY, IdentityState.UNFINISHED))
+        self.code_button.setText("Replace code" if ready else "Create code")
+        clear_layout(self._capabilities)
+        panel = Panel()
+        for capability in self._controller.capabilities():
+            shown, colour = STATE_TEXT[capability.state], STATE_TONE[capability.state]
+            panel.add_row(_status_row(None, capability.name, capability.detail, shown, colour))
+        self._capabilities.addWidget(panel)
+        for widget in (self.delete_reminders_button, self.clear_button, self.factory_reset_button):
+            widget.setEnabled(state is not IdentityState.NOT_SET_UP)
+        self.clean_button.setEnabled(state is not IdentityState.NOT_SET_UP)
+        for box in self.retention_boxes.values():
+            box.setEnabled(state is not IdentityState.NOT_SET_UP)
+
+    def _asking(self, asking: bool) -> None:
+        self.hello_button.setEnabled(not asking)
+        self.code_button.setEnabled(not asking)
 
     # -- actions ----------------------------------------------------------------------------
 
+    def _hello(self) -> None:
+        self._say_owner("")
+        if self._controller.needs_setup:
+            self.setup_requested.emit()
+            return
+
+        def allowed(result: bool | None, problem: str) -> None:
+            self._say_owner(problem)
+            if result:
+                self.setup_requested.emit()
+
+        self._controller.allow_enrolment(allowed)
+
+    def _say_owner(self, text: str) -> None:
+        self.owner_result.setText(text)
+        self.owner_result.setVisible(bool(text))
+
+    def _private(self, on: bool) -> None:
+        def changed(_result: None, problem: str) -> None:
+            if problem:
+                self._sync()  # still on
+                self.result_label.setText(problem)
+                self._say_owner(problem)
+
+        self._controller.set_private(on, changed)
+        self._sync()  # until Windows Hello has confirmed it, the switch shows how things are
+
+    def _lockdown(self) -> None:
+        if self.ask(LOCKDOWN):
+            self._controller.start_lockdown()
+
     def _retention(self, key: str, box: QComboBox) -> None:
-        if not self._controller.set_setting(f"retention.{key}", box.currentData()):
-            self._load_periods()
-        self.preview_label.setText(preview_text(self._controller.retention_preview()))
+        def saved(_result: bool | None, problem: str) -> None:
+            self._load_periods()  # a shorter period counts only once it is confirmed
+            self.preview_label.setText(preview_text(self._controller.retention_preview()))
+            self.result_label.setText(problem)
+
+        self._controller.set_setting(f"retention.{key}", box.currentData(), saved)
 
     def _clean_now(self) -> None:
         preview = self._controller.retention_preview()
@@ -345,7 +494,7 @@ class PrivacyPage(QWidget):
         )
         if not self.ask(confirm):
             return
-        self._report(self._controller.run_retention())
+        self._report(self._controller.run_retention(), LOCKED_RESULT)
 
     def _confirm_clock(self) -> None:
         confirm = Confirmation(
@@ -356,11 +505,11 @@ class PrivacyPage(QWidget):
         )
         if not self.ask(confirm):
             return
-        self._report(self._controller.run_retention(confirm_clock=True))
+        self._controller.confirm_clock(self._report)
 
-    def _report(self, result: RetentionResult | None) -> None:
+    def _report(self, result: RetentionResult | None, problem: str) -> None:
         if result is None or result.held:
-            self.result_label.setText(LOCKED_RESULT if result is None else HELD_RESULT)
+            self.result_label.setText(problem if result is None else HELD_RESULT)
             return
         total = sum(result.removed.values())
         self.result_label.setText(
@@ -373,21 +522,47 @@ class PrivacyPage(QWidget):
     def _delete_reminders(self) -> None:
         if not self.ask(DELETE_REMINDERS):
             return
-        removed = self._controller.delete_reminder_history()
+        self._controller.delete_reminder_history(self._deleted)
+
+    def _deleted(self, removed: int | None, problem: str) -> None:
         if removed is None:
-            self.result_label.setText(LOCKED_RESULT)
+            self.result_label.setText(problem)
             return
         self.result_label.setText(f"Deleted {removed} {'item' if removed == 1 else 'items'}.")
 
     def _clear_personal(self) -> None:
         if not self.ask(CLEAR_PERSONAL):
             return
-        report = self._controller.clear_personal_data()
-        self.result_label.setText(LOCKED_RESULT if report is None else clear_result_text(report))
+        self._controller.clear_personal_data(self._cleared)
+
+    def _cleared(self, report: ClearReport | None, problem: str) -> None:
+        self.result_label.setText(problem if report is None else clear_result_text(report))
 
     def _factory_reset(self) -> None:
-        if self.ask(FACTORY_RESET) and not self._controller.request_factory_reset():
-            self.result_label.setText(LOCKED_RESULT)
+        if self.ask(FACTORY_RESET):
+            self._controller.request_factory_reset(
+                lambda _result, problem: self.result_label.setText(problem)
+            )
+
+
+def _pair(state: QLabel, control: QWidget) -> QWidget:
+    holder = QWidget()
+    row = QHBoxLayout(holder)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(12)
+    row.addWidget(state)
+    row.addWidget(control)
+    return holder
+
+
+def _show_state(shown: QLabel, text: str, tone: str) -> None:
+    shown.setText(text)
+    shown.setProperty("tone", tone)
+    restyle(shown)
+
+
+def _day(when: datetime) -> str:
+    return f"{when.day} {when:%b %Y}"
 
 
 def _status_row(

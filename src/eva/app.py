@@ -7,6 +7,7 @@ import platform
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 
@@ -20,20 +21,22 @@ from PySide6.QtCore import (
     qInstallMessageHandler,
     qVersion,
 )
-from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon
 
 from eva import __version__
-from eva.core.application import EvaCore
+from eva.core.application import CodeCheck, EvaCore, OwnerVerifier
 from eva.core.clock import Clock, SystemClock
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.dialogs import ask_confirmation
 from eva.desktop.ui.fonts import load_fonts
+from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog
 from eva.desktop.ui.instance import LeftoverLockError, acquire_instance_lock
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.theme import install_theme
 from eva.desktop.ui.tray import EvaTray
 from eva.infra.logging_setup import close_logging, configure_logging, log_event
-from eva.infra.paths import DataLayout, data_dir, ensure_layout
+from eva.infra.paths import DataLayout, DemoFolderError, data_dir, ensure_layout
 from eva.infra.security.keyring import (
     KeyMismatchError,
     KeyMissingError,
@@ -41,31 +44,62 @@ from eva.infra.security.keyring import (
     KeyRing,
     KeyUnavailableError,
 )
+from eva.infra.security.recovery import (
+    AttemptLimiter,
+    FileRecoveryVault,
+    recovery_file,
+    restore_key,
+    settle_key_change,
+    try_code,
+)
+from eva.infra.storage.fresh_start import FreshStartReport, put_back, set_aside
 from eva.infra.storage.migrator import MigrationError
 from eva.infra.storage.reset import ResetReport, factory_reset
-from eva.infra.storage.store import SqliteStore, open_store
+from eva.infra.storage.store import (
+    FolderKindError,
+    SqliteStore,
+    open_store,
+    stored_key_check,
+)
 
 HOTKEY_ID = 0xE7A1
 # The event loop ends with this only when the owner confirmed a factory reset. Nothing else
 # remembers the request, so an exit that never happened can't erase data at a later Quit.
 RESET_EXIT = 0x5E7
+FRESH_EXIT = 0xF5E  # the same, for setting the data folder aside
+DEMO_FLAG = "--demo"
 SECOND_INSTANCE_TEXT = "Eva is already running. Look for it in the system tray."
 KEY_ERROR_TEXT = (
-    "Eva can't unlock its encryption key with this Windows account, so it won't open its "
-    "data. This happens when Eva's data folder was copied from another Windows account or PC. "
-    "Nothing was changed or deleted. Sign in with the Windows account that set up Eva, or "
-    "move Eva's data folder somewhere else to start over."
+    "Eva can't unlock its encryption key with this Windows account, so it can't open your data. "
+    "This happens on another Windows account or PC, or after Windows was installed again. "
+    "Nothing was changed or deleted."
 )
 KEY_MISSING_TEXT = (
-    "Eva can't find its encryption key (the keys folder inside Eva's data folder), so it "
-    "can't open your data. Eva has not created a new key and has not changed or deleted "
-    "anything. To recover, restore the keys folder from a backup. To start over instead, move "
-    "Eva's data folder somewhere else and start Eva again."
+    "Eva can't find its encryption key (in the keys folder inside its data folder), so it can't "
+    "open your data. Eva has not created a new key and has not changed or deleted anything."
 )
 KEY_MISMATCH_TEXT = (
-    "Eva's encryption key does not belong to its database, so Eva won't open it. Nothing was "
-    "changed or deleted. Restore the keys folder that was saved with this database, or move "
-    "Eva's data folder somewhere else to start over."
+    "Eva's encryption key does not belong to its database, so Eva can't open your data. Nothing "
+    "was changed or deleted."
+)
+WITH_CODE_TEXT = " Your recovery code opens it."
+WITHOUT_CODE_TEXT = (
+    " There is no recovery code for this data. If you have a backup of the keys folder, or the "
+    "Windows account that set up Eva, use that. Otherwise Eva can set this data aside, without "
+    "deleting it, and start fresh."
+)
+DEMO_ON_NORMAL_TEXT = (
+    "This folder holds normal Eva data, so it can't be used for a demo. Nothing in it was changed. "
+    "Start the demo without choosing a folder, or choose an empty one."
+)
+NORMAL_ON_DEMO_TEXT = (
+    "This is a demo folder. It holds synthetic data and has no real authentication, so Eva opens "
+    "it only as a demo. Start Eva with -Demo, or choose another folder. Nothing was changed."
+)
+FRESH_STUCK_TEXT = (
+    "An earlier fresh start did not finish, and Eva could not put every file back. Nothing was "
+    "deleted: your data is partly in this folder and partly in the folder next to it whose name "
+    'has "-old-" in it. Close other programs that use these files, then start Eva again.'
 )
 MIGRATION_ERROR_TEXT = (
     "Eva's database was changed or comes from a newer version, so Eva won't open it. "
@@ -87,6 +121,20 @@ def leftover_lock_text(root: Path) -> str:
         "see Eva in the system tray, use that one. If not, a file was left behind: delete "
         "eva.lock from Eva's data folder, then start Eva again. Nothing was changed. "
         f"Folder: {root}"
+    )
+
+
+def fresh_start_notice(report: FreshStartReport, root: Path) -> str:
+    if report.target is not None:
+        return (
+            f"Your old data is now in {report.target}. Nothing was deleted. Start Eva again to "
+            "set it up as new."
+        )
+    if report.split:
+        return f"{FRESH_STUCK_TEXT} Folder: {root}"
+    return (
+        f"Eva could not move {report.stuck}, so it left everything where it was. Close other "
+        f"programs that use Eva's data folder, then try again. Folder: {root}"
     )
 
 
@@ -138,6 +186,10 @@ def leave_to_reset() -> None:
     QCoreApplication.exit(RESET_EXIT)
 
 
+def leave_to_start_fresh() -> None:
+    QCoreApplication.exit(FRESH_EXIT)
+
+
 @dataclass
 class Composition:
     store: SqliteStore
@@ -179,12 +231,19 @@ def compose(
     high_contrast: bool = False,
     use_tray: bool = True,
     use_hotkey: bool = True,
+    demo: bool = False,
+    hello: OwnerVerifier | None = None,
+    limiter: AttemptLimiter | None = None,
 ) -> Composition:
+    # A change of the data key that was cut short is finished or undone before a key is read.
+    settle_key_change(layout.keys, stored_key_check(layout.database), protector)
     keyring = KeyRing.load_or_create(
         layout.keys, protector, require_existing=layout.database.exists()
     )
-    store = open_store(layout.database, keyring, backup_dir=layout.backups)
-    core = EvaCore.create(store, clock, keyring.audit_mac, zone)
+    store = open_store(layout.database, keyring, backup_dir=layout.backups, demo=demo)
+    limiter = limiter or AttemptLimiter(layout.keys, clock)
+    vault = FileRecoveryVault(store, keyring, layout.keys, protector, limiter)
+    core = EvaCore.create(store, clock, keyring.audit_mac, zone, vault=vault)
     fonts = load_fonts()
     mode, scale = core.settings.get("ui.theme"), core.settings.get("ui.text_scale")
     install_theme(
@@ -194,13 +253,16 @@ def compose(
         mode=mode if isinstance(mode, str) else "system",
         text_scale=scale if isinstance(scale, int) else 100,
     )
-    controller = DesktopController(core, reduce_motion=reduce_motion)
+    controller = DesktopController(core, reduce_motion=reduce_motion, hello=hello)
     window = MainWindow(controller, data_folder=str(layout.root))
     composition = Composition(store, core, controller, window)
     controller.factory_reset_requested.connect(leave_to_reset)
+    controller.fresh_start_requested.connect(leave_to_start_fresh)
 
     if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
-        tray = EvaTray(controller, window.bring_to_front, window.overlay.toggle, leave)
+        tray = EvaTray(
+            controller, window.bring_to_front, window.overlay.toggle, leave, window.unlock
+        )
         tray.show()
         window.set_hide_on_close(True)
         controller.reminder_delivered.connect(
@@ -217,25 +279,47 @@ def compose(
 
 
 def _wire_hotkey(app: QApplication, composition: Composition) -> None:
+    """Everything Windows tells Eva's window: the shortcut, a changed setting or clock, and that
+    it locked, switched user or went to sleep."""
     from eva.infra.windows.hotkey import (
         WM_SETTINGCHANGE,
         WM_TIMECHANGE,
         GlobalHotkey,
         HotkeyEventFilter,
     )
+    from eva.infra.windows.session import (
+        WM_POWERBROADCAST,
+        WM_WTSSESSION_CHANGE,
+        SessionWatch,
+        is_leaving,
+    )
+    from eva.infra.windows.system import hide_from_capture
 
     window, controller = composition.window, composition.controller
+
+    def left(message: int, reason: int) -> None:
+        if is_leaving(message, reason):
+            controller.lock_with_windows()  # now: nothing may be on show when they come back
+
     hotkey = GlobalHotkey(HOTKEY_ID)
     event_filter = HotkeyEventFilter(
         HOTKEY_ID,
         window.overlay.toggle,
         on_message={
             # Windows is waiting for the message to return, so the work happens just after.
-            WM_SETTINGCHANGE: lambda: QTimer.singleShot(0, controller, controller.refresh_motion),
-            WM_TIMECHANGE: controller.tick_soon,
+            WM_SETTINGCHANGE: lambda _: QTimer.singleShot(0, controller, controller.refresh_motion),
+            WM_TIMECHANGE: lambda _: controller.tick_soon(),
+            WM_WTSSESSION_CHANGE: lambda reason: left(WM_WTSSESSION_CHANGE, reason),
+            WM_POWERBROADCAST: lambda reason: left(WM_POWERBROADCAST, reason),
         },
     )
     app.installNativeEventFilter(event_filter)
+    controller.hide_from_capture = hide_from_capture
+    session = SessionWatch()
+    if not session.start(int(window.winId())):
+        composition.core.record_unwatched_session()
+        window.privacy_page.show_session_unwatched()
+        log_event("session.not_watched")
 
     def apply(text: str) -> None:
         if hotkey.register(int(window.winId()), text):
@@ -254,7 +338,24 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     window.settings_page.hotkey_changed.connect(apply)
     composition.hotkey = hotkey
     composition.shutdown_hooks.append(hotkey.unregister)
+    composition.shutdown_hooks.append(session.stop)
     composition.shutdown_hooks.append(lambda: app.removeNativeEventFilter(event_filter))
+
+
+DEMO_REMINDERS = (
+    "remind me to water the plants in 2 minutes",
+    "remind me to call the library in 3 hours",
+    "remind me to send the sample report tomorrow at 9 am",
+)
+
+
+def seed_demo(core: EvaCore) -> None:
+    """Made-up reminders for a new demo folder, made the way an owner would make them."""
+    for text in DEMO_REMINDERS:
+        request = core.submit_text(text).request
+        if request is not None:
+            core.approve(request.id, request.content_digest)
+    core.new_conversation()
 
 
 class ErrorNotifier(QObject):
@@ -297,7 +398,12 @@ def run_app(argv: list[str]) -> int:
     app.setApplicationDisplayName("Eva")
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
-    layout = DataLayout(data_dir())
+    demo = DEMO_FLAG in argv
+    try:
+        layout = DataLayout(data_dir(demo=demo))
+    except DemoFolderError:
+        _notice(DEMO_ON_NORMAL_TEXT)
+        return 5
     # The lock comes before everything else in the data folder and goes after everything else.
     # A second Eva must not even open the log: Windows would then refuse to delete it.
     try:
@@ -311,20 +417,55 @@ def run_app(argv: list[str]) -> int:
     if lock is None:
         _notice(SECOND_INSTANCE_TEXT, auto_close_ms=5000)
         return 1
-    report: ResetReport | None = None
+    notice = ""
+    credentials: list[str] = []  # the owner's Windows Hello key, for a reset to remove
     try:
-        code = _run_logged(app, layout, argv)
+        if not _undo_fresh_start(layout):
+            notice, code = f"{FRESH_STUCK_TEXT} Folder: {layout.root}", 6
+        else:
+            code = _run_logged(app, layout, argv, credentials)
+        # From here the database and the log are closed, and no other Eva can start until unlock.
         if code == RESET_EXIT:
-            # The database and the log are closed, and no other Eva can start until unlock.
-            code, report = 0, _reset_files(layout)
+            report = _reset_files(layout)
+            if report.complete and credentials:
+                _forget_credentials(credentials)
+            code, notice = 0, factory_reset_notice(report, layout.root)
+        elif code == FRESH_EXIT:
+            code, notice = 0, _set_aside(layout)
     finally:
         lock.unlock()  # also deletes the lock file, which only its holder may do
-    if report is not None:  # after the unlock, because this tells the owner to start Eva again
-        _notice(factory_reset_notice(report, layout.root))
+    if notice:  # after the unlock, because this tells the owner to start Eva again
+        _notice(notice)
     return code
 
 
-def _run_logged(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
+def _undo_fresh_start(layout: DataLayout) -> bool:
+    """A fresh start that was cut short never goes on by itself: what had moved goes back."""
+    try:
+        return put_back(layout)
+    except OSError:
+        return False
+
+
+def _set_aside(layout: DataLayout) -> str:
+    try:
+        report = set_aside(layout, datetime.now())
+    except OSError:  # no folder could be made beside this one; nothing has moved
+        report = FreshStartReport(None, "the data folder")
+    return fresh_start_notice(report, layout.root)
+
+
+def _forget_credentials(names: list[str]) -> None:
+    from eva.infra.windows.hello import HelloVerifier
+
+    verifier = HelloVerifier()
+    for name in names:
+        verifier.forget(name)
+
+
+def _run_logged(
+    app: QApplication, layout: DataLayout, argv: list[str], credentials: list[str]
+) -> int:
     try:
         ensure_layout(layout.root)
         handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
@@ -334,7 +475,7 @@ def _run_logged(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
     qInstallMessageHandler(_qt_message)
     notifier = install_error_notifier()
     try:
-        return _run_locked(app, layout, argv, notifier)
+        return _run_locked(app, layout, argv, notifier, credentials)
     finally:
         notifier.uninstall()
         close_logging(handler)
@@ -356,43 +497,120 @@ def _start_failed(layout: DataLayout) -> int:
     return 4
 
 
+_KEY_PROBLEMS: tuple[tuple[type[KeyUnavailableError], str, str], ...] = (
+    (KeyMissingError, "app.key_missing", KEY_MISSING_TEXT),
+    (KeyMismatchError, "app.key_mismatch", KEY_MISMATCH_TEXT),
+    (KeyUnavailableError, "app.key_unavailable", KEY_ERROR_TEXT),
+)
+
+
+def _open_or_recover(
+    build: Callable[[AttemptLimiter], Composition],
+    layout: DataLayout,
+    protector: KeyProtector,
+    clock: Clock,
+) -> Composition | int:
+    """Open Eva's data, or, when its key can't be used, ask for the recovery code. Returns an
+    exit code when the owner closes Eva or chooses a fresh start instead."""
+    limiter = AttemptLimiter(layout.keys, clock)
+    code = ""
+    while True:
+        try:
+            composition = build(limiter)
+        except KeyUnavailableError as problem:
+            event, text = next((e, t) for kind, e, t in _KEY_PROBLEMS if isinstance(problem, kind))
+            log_event(event)
+            answer = _ask_for_code(layout, protector, limiter, clock, text)
+            if isinstance(answer, int):
+                return answer
+            code = answer
+        else:
+            if code:  # the same code lets the owner set up Windows Hello on this PC
+                composition.controller.use_recovery_code(code)
+            return composition
+
+
+def _ask_for_code(
+    layout: DataLayout, protector: KeyProtector, limiter: AttemptLimiter, clock: Clock, text: str
+) -> str | int:
+    path = recovery_file(layout.keys, stored_key_check(layout.database))
+
+    def check(code: str) -> CodeCheck:
+        result, dek = try_code(code, path, limiter)
+        if result.ok:
+            restore_key(layout.keys, dek, protector, clock.now())
+            log_event("app.key_recovered")
+        return result
+
+    dialog = RecoveryDialog(
+        None,
+        title="Eva can't open your data",
+        lead=text + (WITH_CODE_TEXT if path else WITHOUT_CODE_TEXT),
+        check=check if path else None,
+        wait=limiter.wait_seconds,
+    )
+
+    def fresh() -> None:
+        if ask_confirmation(dialog, FRESH_START):
+            dialog.done(FRESH_EXIT)
+
+    dialog.fresh_start.connect(fresh)
+    try:
+        chosen = dialog.exec()
+        if chosen == FRESH_EXIT:
+            return FRESH_EXIT
+        return dialog.code if chosen == QDialog.DialogCode.Accepted else 2
+    finally:
+        dialog.deleteLater()
+
+
 def _run_locked(
     app: QApplication,
     layout: DataLayout,
     argv: list[str],
     notifier: ErrorNotifier,
+    credentials: list[str],
 ) -> int:
     from eva.infra.security.dpapi import DpapiKeyProtector
+    from eva.infra.windows.hello import HelloVerifier
     from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
 
-    try:
-        composition = compose(
+    demo = DEMO_FLAG in argv
+    protector, clock = DpapiKeyProtector(), SystemClock()
+    install_theme(app, load_fonts(), high_contrast=high_contrast_enabled())  # for a key dialog
+
+    def build(limiter: AttemptLimiter) -> Composition:
+        return compose(
             app,
             layout,
-            protector=DpapiKeyProtector(),
-            clock=SystemClock(),
+            protector=protector,
+            clock=clock,
             zone=system_zone(),
             reduce_motion=lambda: not animations_enabled(),
             high_contrast=high_contrast_enabled(),
+            demo=demo,
+            hello=None if demo else HelloVerifier(),
+            limiter=limiter,
         )
-    except KeyMissingError:
-        log_event("app.key_missing")
-        _notice(KEY_MISSING_TEXT)
-        return 2
-    except KeyMismatchError:
-        log_event("app.key_mismatch")
-        _notice(KEY_MISMATCH_TEXT)
-        return 2
-    except KeyUnavailableError:
-        log_event("app.key_unavailable")
-        _notice(KEY_ERROR_TEXT)
-        return 2
+
+    new = not layout.database.exists()
+    try:
+        opened = _open_or_recover(build, layout, protector, clock)
+    except FolderKindError:
+        log_event("app.wrong_folder_kind")
+        _notice(DEMO_ON_NORMAL_TEXT if demo else NORMAL_ON_DEMO_TEXT)
+        return 5
     except MigrationError:
         log_event("app.migration_refused")
         _notice(MIGRATION_ERROR_TEXT)
         return 3
     except Exception:
         return _start_failed(layout)
+    if isinstance(opened, int):
+        return opened
+    composition = opened
+    if demo and new:
+        seed_demo(composition.core)
 
     log_event(
         "app.started",
@@ -413,11 +631,18 @@ def _run_locked(
         composition.window.hide()
     else:
         composition.window.show()
-        QTimer.singleShot(0, composition.window.maybe_onboard)
+        QTimer.singleShot(0, composition.window.offer_start_up_help)
     code = 0
     try:
         code = app.exec()
     finally:
+        name = composition.core.credential_name
+        if name is not None:
+            credentials.append(name)
         composition.shutdown()
-        log_event("app.factory_reset" if code == RESET_EXIT else "app.stopped")
+        log_event(
+            {RESET_EXIT: "app.factory_reset", FRESH_EXIT: "app.fresh_start"}.get(
+                code, "app.stopped"
+            )
+        )
     return code

@@ -56,6 +56,10 @@ QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border:
 
 /* Shell */
 QWidget#Sidebar {{ background: {c["bg_alt"]}; border-right: 1px solid {c["border"]}; }}
+QLabel#DemoStrip {{
+  background: {c["warning_soft"]}; color: {c["warning"]}; font-size: {px(ty.small)};
+  font-weight: 600; padding: 3px 12px;
+}}
 QWidget#TopBar {{ background: {c["bg"]}; border-bottom: 1px solid {c["border"]}; }}
 QWidget[rule="true"] {{ background: {c["border"]}; }}
 
@@ -260,6 +264,8 @@ QFrame[exact="true"] {{
     background: {c["bg"]}; border: 1px solid {c["control_border"]}; border-radius: {rad.control}px;
 }}
 QFrame[exact="true"] QLabel {{ background: transparent; }}
+QLabel[role="code"] {{ font-family: "{mono}"; font-size: {px(ty.title)}; font-weight: 600; }}
+QLineEdit[role="codeInput"] {{ font-family: "{mono}"; }}
 QLabel[role="exact"] {{ font-family: "{mono}"; font-size: {px(ty.lead)}; }}
 QWidget[trusted="true"][closed="true"] QLabel {{ color: {c["text_faint"]}; }}
 QLabel[status="true"] {{ font-weight: 600; }}

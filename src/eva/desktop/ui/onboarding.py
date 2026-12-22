@@ -54,9 +54,9 @@ CONTROL_POINTS = (
     ),
     (
         "lock",
-        "Lock (local demo)",
-        "Hides Eva's content and refuses private actions. Anyone at this PC can unlock it "
-        "until Windows Hello arrives in milestone E1.",
+        "Lock",
+        "Hides Eva's content and refuses private actions. Eva also locks when Windows locks or "
+        "goes to sleep.",
     ),
     (
         "trash",
@@ -71,7 +71,10 @@ NAME_NOTE = (
 )
 
 
-def _point(icon_name: str, title: str, text: str) -> QWidget:
+NAME_LATER = "You can add your name in Settings once Windows Hello is set up."
+
+
+def point_row(icon_name: str, title: str, text: str) -> QWidget:
     row = QWidget()
     box = QHBoxLayout(row)
     box.setContentsMargins(0, 0, 0, 0)
@@ -155,7 +158,7 @@ class OnboardingDialog(QDialog):
         box.addWidget(lead)
         box.addSpacing(8)
         for point in WELCOME_POINTS:
-            box.addWidget(_point(*point))
+            box.addWidget(point_row(*point))
         box.addStretch(1)
         return page
 
@@ -172,13 +175,18 @@ class OnboardingDialog(QDialog):
         self.theme_control.selected.connect(self._theme)
         box.addWidget(self.theme_control)
         box.addSpacing(6)
-        box.addWidget(label("What should Eva call you?", role="section"))
+        # The name is private data, so it can be saved only once there is an owner.
+        asks_name = not self._controller.needs_setup
+        name_heading = label("What should Eva call you?", role="section")
+        box.addWidget(name_heading)
         self.name_input = QLineEdit()
         self.name_input.setAccessibleName("Preferred name (optional)")
         self.name_input.setPlaceholderText("Optional")
         self.name_input.setMaxLength(DISPLAY_NAME_MAX)
         box.addWidget(self.name_input)
-        box.addWidget(wrapped(NAME_NOTE, role="small"))
+        name_note = wrapped(NAME_NOTE if asks_name else NAME_LATER, role="small")
+        box.addWidget(name_note)
+        self.name_input.setVisible(asks_name)
         self.name_error = label("", tone="error")
         self.name_error.setVisible(False)
         box.addWidget(self.name_error)
@@ -196,9 +204,9 @@ class OnboardingDialog(QDialog):
         box = QVBoxLayout(page)
         box.setSpacing(14)
         box.addWidget(label("You stay in control", role="title"))
-        box.addWidget(_point("keyboard", f"Quick ask: {shortcut}", SHORTCUT_TEXT))
+        box.addWidget(point_row("keyboard", f"Quick ask: {shortcut}", SHORTCUT_TEXT))
         for point in CONTROL_POINTS:
-            box.addWidget(_point(*point))
+            box.addWidget(point_row(*point))
         box.addStretch(1)
         return page
 

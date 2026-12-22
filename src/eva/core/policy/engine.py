@@ -25,6 +25,12 @@ class PolicyEngine:
             return Deny("paused", "Eva is paused. Resume from the pause control to continue.")
         if ctx.locked:
             return Deny("locked", "Eva is locked.")
+        if ctx.needs_setup:
+            return Deny(
+                "setup_needed",
+                "Set up Windows Hello first, so Eva can check that it is you. Choose Set up "
+                "Windows Hello at the top of the window.",
+            )
         # 3. Deployment profile: company data and cloud routes are excluded from personal Eva.
         profile = self._profile_rule(proposal)
         if profile is not None:

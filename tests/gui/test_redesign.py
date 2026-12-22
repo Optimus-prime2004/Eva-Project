@@ -365,7 +365,7 @@ def test_locked_window_shows_no_private_text(ui: Ui, qtbot: QtBot) -> None:
     assert not ui.window.sidebar.isVisible()
     assert not ui.window.topbar.theme_button.isVisible()
     text = _visible_text(ui.window).lower()
-    assert "local demo" in text and "windows hello" in text
+    assert "synthetic data only, no real authentication" in text  # and never implies otherwise
 
 
 def test_lock_survives_a_restart_of_the_window(ui: Ui, qtbot: QtBot) -> None:
@@ -462,7 +462,7 @@ def test_clear_personal_data_reports_partial_failure_without_success(
     partial = ClearReport(
         (ClearStep("records", True), ClearStep("backups", False), ClearStep("verify", False))
     )
-    monkeypatch.setattr(ui.core, "clear_personal_data", lambda: partial)
+    monkeypatch.setattr(ui.core, "clear_personal_data", lambda _proof: partial)
     page = ui.window.privacy_page
     page.ask = lambda _c: True
     qtbot.mouseClick(page.clear_button, Qt.MouseButton.LeftButton)

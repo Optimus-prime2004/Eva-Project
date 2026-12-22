@@ -24,6 +24,8 @@ LATENESS_TEXT = {
 LOCKED_TITLE = "A reminder is due"
 LOCKED_BODY = "Unlock Eva to see it."
 PAUSED_BODY = "Resume Eva to see it."
+SETUP_BODY = "Set up Windows Hello in Eva to see it."
+PRIVATE_BODY = "Private mode is on. Open Reminders in Eva to read it."
 MARGIN = 20  # room for the shadow around the card
 
 
@@ -51,7 +53,7 @@ class ReminderPopup(QWidget):
         self._queue: list[Delivered] = []
         self._masked = False
         self._put_away = False  # closed with Esc before its text could be read
-        self.setWindowTitle("Eva reminder")
+        self.setWindowTitle("Eva reminder (demo)" if controller.demo else "Eva reminder")
         self.setAccessibleName("Eva reminder")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFixedWidth(400 + 2 * MARGIN)
@@ -59,7 +61,7 @@ class ReminderPopup(QWidget):
         self.card = QFrame()
         self.card.setObjectName("Floating")
         shadow(self.card, blur=40, offset=10)
-        self.heading = label("Reminder", tone="accent")
+        self.heading = label("Reminder (demo)" if controller.demo else "Reminder", tone="accent")
         self.heading.setStyleSheet("font-weight: 600;")
         self.count_label = label("", role="caption")
         self.title_label = wrapped("", role="heading")
@@ -99,6 +101,7 @@ class ReminderPopup(QWidget):
             controller.controls_changed,
             controller.reminders_changed,
             controller.data_deleted,
+            controller.identity_changed,
         ):
             signal.connect(self._resync)
 
@@ -132,7 +135,7 @@ class ReminderPopup(QWidget):
         self._masked = self._controller.locked or current.hidden
         if self._masked:
             self.title_label.setText(LOCKED_TITLE)
-            self.when_label.setText(LOCKED_BODY if self._controller.locked else PAUSED_BODY)
+            self.when_label.setText(self._reason())
             self.late_label.setVisible(False)
         else:
             self.title_label.setText(current.title)
@@ -140,11 +143,20 @@ class ReminderPopup(QWidget):
             text = LATENESS_TEXT[current.lateness]
             self.late_label.setText(text)
             self.late_label.setVisible(bool(text))
-        # A reminder nobody could read yet must not be dismissed.
-        self.dismiss_button.setEnabled(not self._masked)
+        # A reminder nobody could read yet must not be dismissed. In Private mode the owner can
+        # read it on the Reminders page.
+        readable = not self._masked or self._reason() == PRIVATE_BODY
+        self.dismiss_button.setEnabled(readable)
         self.count_label.setText(f"1 of {len(self._queue)}" if len(self._queue) > 1 else "")
         if self.isVisible():
             self._place()  # its size follows its text
+
+    def _reason(self) -> str:
+        if self._controller.locked:
+            return LOCKED_BODY
+        if self._controller.needs_setup:
+            return SETUP_BODY
+        return PAUSED_BODY if self._controller.paused else PRIVATE_BODY
 
     def _dismiss(self) -> None:
         if not self._queue:

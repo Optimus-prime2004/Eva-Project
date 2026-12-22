@@ -378,7 +378,7 @@ class Panel(QFrame):
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
 
-    def add_row(self, widget: QWidget) -> QWidget:
+    def add_row[W: QWidget](self, widget: W) -> W:
         if self._layout.count():
             self._layout.addWidget(rule())
         self._layout.addWidget(widget)
@@ -707,6 +707,11 @@ class Banner(QFrame):
     def add_action(self, widget: QPushButton) -> QPushButton:
         self.action_row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
         return widget
+
+    def set_title(self, title: str) -> None:
+        self.title_label.setText(title)
+        self.title_label.setVisible(bool(title))
+        self.setAccessibleName(title)
 
     def set_text(self, text: str) -> None:
         self.text_label.setText(text)

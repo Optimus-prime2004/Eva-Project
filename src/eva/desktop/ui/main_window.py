@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QResizeEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QMainWindow,
     QStackedWidget,
@@ -12,15 +15,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eva.core.application import DEFAULT_HOTKEY
-from eva.desktop.ui.approval_window import ApprovalWindow
+from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, IdentityState
+from eva.desktop.ui.approval_window import NOT_VERIFIED_TEXT, ApprovalWindow
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
+from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog, SetupDialog, Step
 from eva.desktop.ui.onboarding import OnboardingDialog
-from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.overlay import Overlay
 from eva.desktop.ui.pages.activity import ActivityPage
 from eva.desktop.ui.pages.home import ConversationPage
+from eva.desktop.ui.pages.lock import LockPage
 from eva.desktop.ui.pages.privacy import PrivacyPage
 from eva.desktop.ui.pages.reminders import RemindersPage
 from eva.desktop.ui.pages.settings import SettingsPage
@@ -28,22 +33,25 @@ from eva.desktop.ui.reminder_popup import ReminderPopup
 from eva.desktop.ui.sidebar import NAV, Sidebar
 from eva.desktop.ui.theme import ThemeManager
 from eva.desktop.ui.topbar import TopBar
-from eva.desktop.ui.widgets import Banner, button, label, scrolled, wrapped
+from eva.desktop.ui.widgets import Banner, button, wrapped
 
 AUTO_COLLAPSE_WIDTH = 900  # below this the sidebar shows icons only
 MIN_WIDTH, MIN_HEIGHT = 480, 296
-LOCK_ORB_HEIGHT = 420  # the lock page drops its large orb when shorter than this
 SHORT_HEIGHT = 420  # below this there is room for one brief notice, not for several long ones
-LOCK_COLUMN = 440
-LOCK_MARGIN = 24
 TITLES = tuple(name for _icon, name in NAV)
-LOCK_TEXT = (
-    "Your conversation, reminders and activity are hidden, and Eva refuses private actions "
-    "until you unlock."
+SETUP_NOTICE = (
+    "Set up Windows Hello to use reminders",
+    "Until Eva can check that it is you, it keeps private data closed and creates nothing.",
 )
-LOCK_DEMO = (
-    "Local demo: anyone at this PC can unlock. Windows Hello unlock arrives in milestone E1."
+CODE_NOTICE = (
+    "You have no recovery code yet",
+    "Without one, a PIN reset or a new PC would leave your data closed for good.",
 )
+RECOVERY_LEAD = (
+    "The right code lets you set up Windows Hello again. By itself it does not unlock Eva or "
+    "approve anything. After five wrong codes you have to wait between tries."
+)
+DEMO_TEXT = "Demo: synthetic data only, no real authentication."
 
 
 class MainWindow(QMainWindow):
@@ -58,7 +66,10 @@ class MainWindow(QMainWindow):
         self._approvals: dict[str, ApprovalWindow] = {}
         self._hide_on_close = False
         self._onboarding: OnboardingDialog | None = None
-        self.setWindowTitle("Eva")
+        self._identity_dialog: SetupDialog | RecoveryDialog | None = None
+        controller.prompt_window = self._prompt_window
+        self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
+        self.setWindowTitle("Eva (demo)" if controller.demo else "Eva")
         self.setWindowIcon(app_icon())
         # 1366x768 at 200 % leaves about 683 x 336 for a window, title bar included.
         self.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
@@ -80,6 +91,12 @@ class MainWindow(QMainWindow):
         main = QVBoxLayout(column)
         main.setContentsMargins(0, 0, 0, 0)
         main.setSpacing(0)
+        self.demo_strip = wrapped(DEMO_TEXT)
+        self.demo_strip.setObjectName("DemoStrip")
+        self.demo_strip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if not controller.demo:  # showing it here, before it has a parent, would flash a window
+            self.demo_strip.hide()
+        main.addWidget(self.demo_strip)
         self.topbar = TopBar(reduce_motion=controller.reduce_motion)
         main.addWidget(self.topbar)
         main.addWidget(self._build_notices())
@@ -89,7 +106,7 @@ class MainWindow(QMainWindow):
         self.activity_page = ActivityPage(controller)
         self.privacy_page = PrivacyPage(controller)
         self.settings_page = SettingsPage(controller, data_folder)
-        self._lock_page = self._build_lock_page()
+        self._lock_page = self.lock_page = LockPage(controller)
         self._stack = QStackedWidget()
         self._pages: list[QWidget] = [
             self.home, self.reminders_page, self.activity_page, self.privacy_page,
@@ -112,6 +129,7 @@ class MainWindow(QMainWindow):
         self.presence_mark = self.topbar.orb
         self.pause_button = self.topbar.pause_button
         self.lock_button = self.topbar.lock_button
+        self.unlock_button = self.lock_page.unlock_button
 
         self._wire()
         collapsed = controller.setting("ui.sidebar_collapsed")
@@ -135,7 +153,12 @@ class MainWindow(QMainWindow):
         topbar.theme_requested.connect(self._theme_requested)
         topbar.pause_button.clicked.connect(c.toggle_pause)
         topbar.lock_button.clicked.connect(c.lock)
-        self.unlock_button.clicked.connect(c.unlock)
+        self.lock_page.unlock_requested.connect(self.unlock)
+        self.lock_page.setup_requested.connect(self.show_setup)
+        self.lock_page.recovery_requested.connect(self.show_recovery)
+        self.reminders_page.setup_requested.connect(self.show_setup)
+        self.privacy_page.setup_requested.connect(self.show_setup)
+        self.privacy_page.code_requested.connect(self.show_recovery_code)
         self.home.review_requested.connect(self.review)
         self.reminders_page.write_requested.connect(self._write)
         settings.theme_changed.connect(self._apply_theme)
@@ -155,6 +178,8 @@ class MainWindow(QMainWindow):
         c.retention_changed.connect(self._refresh_retention)
         c.settings_changed.connect(self._setting_changed)
         c.data_deleted.connect(self._data_deleted)
+        c.identity_changed.connect(self._refresh_identity)
+        c.asking_changed.connect(self._asking)
 
     def _build_notices(self) -> QWidget:
         holder = QWidget()
@@ -183,57 +208,39 @@ class MainWindow(QMainWindow):
         )
         dismiss = self.error_banner.add_action(button("Dismiss", name="Dismiss the error notice"))
         dismiss.clicked.connect(self._dismiss_error)
-        for banner in (self.paused_banner, self.retention_banner, self.error_banner):
+        self.asking_banner = Banner(
+            "info",
+            "If you don't see it, look behind this window or in the taskbar.",
+            title="Answer the Windows Hello prompt",
+        )
+        self.identity_banner = Banner("info")
+        self.identity_button = self.identity_banner.add_action(button("Set up", kind="primary"))
+        self.identity_button.clicked.connect(self._set_up)
+        self.private_banner = Banner(
+            "info",
+            "Reminder text stays out of notices and off the Home page.",
+            title="Private mode is on",
+        )
+        leave = self.private_banner.add_action(button("Turn off", name="Turn Private mode off"))
+        leave.clicked.connect(lambda: self._controller.set_private(False, self._left_private))
+        # The most pressing first: a short window shows only one.
+        self._noticed = dict.fromkeys(
+            (
+                self.error_banner,
+                self.asking_banner,
+                self.paused_banner,
+                self.identity_banner,
+                self.retention_banner,
+                self.private_banner,
+            ),
+            False,
+        )
+        for banner in self._noticed:
             banner.hide()
             box.addWidget(banner)
-        self._noticed = {self.error_banner: False, self.paused_banner: False,
-                         self.retention_banner: False}  # fmt: skip
         holder.setContentsMargins(0, 0, 0, 0)
         self._notices = holder
         return holder
-
-    def _build_lock_page(self) -> QWidget:
-        page = QWidget()
-        page.setObjectName("LockPage")
-        # A fixed-width column between stretches: a word-wrapped label given an alignment gets
-        # its one-line size hint and is clipped, so the column carries the width instead.
-        column = QWidget()
-        column.setFixedWidth(LOCK_COLUMN)
-        self._lock_column = column
-        inner = QVBoxLayout(column)
-        inner.setContentsMargins(0, 0, 0, 0)
-        inner.setSpacing(12)
-        self.lock_orb = Orb(104, reduce_motion=True)
-        self.lock_orb.set_state(OrbState.LOCKED)
-        inner.addWidget(self.lock_orb, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.lock_headline = label("Eva is locked", role="title")
-        self.lock_headline.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        inner.addWidget(self.lock_headline)
-        note = wrapped(LOCK_TEXT, role="muted")
-        note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        inner.addWidget(note)
-        demo = wrapped(LOCK_DEMO, tone="warning")
-        demo.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        inner.addWidget(demo)
-        inner.addSpacing(6)
-        self.unlock_button = button("Unlock (local demo)", name="Unlock Eva", kind="primary")
-        self.unlock_button.setMinimumWidth(200)
-        inner.addWidget(self.unlock_button, 0, Qt.AlignmentFlag.AlignHCenter)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        row.addWidget(column)
-        row.addStretch(1)
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        self._lock_layout = layout
-        layout.setContentsMargins(LOCK_MARGIN, 8, LOCK_MARGIN, 8)
-        layout.addStretch(1)
-        layout.addLayout(row)
-        layout.addStretch(2)
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scrolled(content, "LockScroll"))
-        return page
 
     # -- public ---------------------------------------------------------------------------
 
@@ -276,7 +283,86 @@ class MainWindow(QMainWindow):
     def set_hide_on_close(self, hide: bool) -> None:
         self._hide_on_close = hide
 
+    # -- the owner --------------------------------------------------------------------------
+
+    def _prompt_window(self) -> int:
+        """The window a Windows Hello prompt belongs to: the one the owner is using."""
+        active = QApplication.activeWindow()
+        return int((active or self).winId())
+
+    def unlock(self) -> None:
+        self.bring_to_front()
+        if self._controller.identity in (IdentityState.NOT_SET_UP, IdentityState.DAMAGED):
+            return  # the lock screen offers the only way there is
+        self._controller.unlock(lambda _result, problem: self.lock_page.say(problem))
+
+    def show_setup(self) -> SetupDialog:
+        return self._open_setup(Step.HELLO)
+
+    def show_recovery_code(self) -> SetupDialog:
+        return self._open_setup(Step.CODE)
+
+    def _set_up(self) -> None:
+        self._open_setup(Step.HELLO if self._controller.needs_setup else Step.CODE)
+
+    def _open_setup(self, start: Step) -> SetupDialog:
+        dialog = SetupDialog(self._controller, self, start=start)
+        self._present(dialog)
+        return dialog
+
+    def show_recovery(self) -> RecoveryDialog:
+        dialog = RecoveryDialog(
+            self,
+            lead=RECOVERY_LEAD,
+            check=self._controller.use_recovery_code,
+            wait=self._controller.recovery_wait,
+        )
+        dialog.accepted.connect(lambda: QTimer.singleShot(0, self, self.show_setup))
+        dialog.fresh_start.connect(self._fresh_start)
+        self._present(dialog)
+        return dialog
+
+    def _present(self, dialog: SetupDialog | RecoveryDialog) -> None:
+        if self._identity_dialog is not None:
+            self._identity_dialog.done(0)
+        self._identity_dialog = dialog
+        dialog.finished.connect(lambda _code: self._dialog_done(dialog))
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.show()
+
+    def _dialog_done(self, dialog: SetupDialog | RecoveryDialog) -> None:
+        if self._identity_dialog is dialog:
+            self._identity_dialog = None
+        dialog.deleteLater()
+
+    def _fresh_start(self) -> None:
+        if self.ask(FRESH_START):
+            self._controller.request_fresh_start()
+
+    def _refresh_identity(self) -> None:
+        state, locked = self._controller.identity, self._controller.locked
+        if state is IdentityState.NOT_SET_UP:
+            title, text = SETUP_NOTICE
+            self.identity_button.setText("Set up Windows Hello")
+        else:
+            title, text = CODE_NOTICE
+            self.identity_button.setText("Create a recovery code")
+        self.identity_banner.set_title(title)
+        self.identity_banner.set_text(text)
+        wanted = state in (IdentityState.NOT_SET_UP, IdentityState.UNFINISHED)
+        self._notify(self.identity_banner, wanted and not locked)
+        self._notify(self.private_banner, self._controller.private and not locked)
+
+    def _asking(self, asking: bool) -> None:
+        self._notify(self.asking_banner, asking)
+
+    def _left_private(self, _result: None, problem: str) -> None:
+        if problem:
+            self.private_banner.set_text(problem)
+
     def close_all_popups(self) -> None:
+        if self._identity_dialog is not None:
+            self._identity_dialog.done(0)
         self.overlay.hide()
         self.reminder_popup.hide()
         if self._onboarding is not None:
@@ -311,14 +397,34 @@ class MainWindow(QMainWindow):
         dialog.theme_chosen.connect(self._apply_theme)
         dialog.finished_tour.connect(self._after_onboarding)
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.finished_tour.connect(lambda: QTimer.singleShot(0, self, self._offer_setup))
         dialog.show()
         self._onboarding = dialog
         return dialog
 
+    def offer_start_up_help(self) -> None:
+        """Once the window is up: the tour the first time, then setting up Windows Hello."""
+        if self.maybe_onboard() is None:
+            self._offer_setup()
+
+    def _offer_setup(self) -> None:
+        """Also right after the recovery code opened the data at start-up: the code allows it."""
+        if self._controller.core.may_enrol and not self._controller.demo and self.isVisible():
+            self.show_setup()
+
     # -- reactions --------------------------------------------------------------------------
 
-    def _approve(self, request_id: str, digest: bytes) -> None:
-        self._controller.approve(request_id, digest)
+    def _approve(self, request_id: str, digest: bytes) -> str:
+        def settled(outcome: ApproveOutcome) -> None:
+            window = self._approvals.get(request_id)
+            if window is None:
+                return
+            if outcome.ok:
+                window.hide()
+            else:
+                window.explain(NOT_VERIFIED_TEXT)
+
+        return self._controller.approve(request_id, digest, settled).code
 
     def _deny(self, request_id: str) -> None:
         self._controller.deny(request_id)
@@ -403,6 +509,8 @@ class MainWindow(QMainWindow):
             self.overlay.hide()
             if self._onboarding is not None:
                 self._onboarding.hide()
+            if self._controller.lockdown and self._identity_dialog is not None:
+                self._identity_dialog.done(0)
         elif self._stack.currentWidget() is self._lock_page:
             index = max(0, [b.isChecked() for b in self.sidebar.nav_buttons()].index(True))
             self._stack.setCurrentIndex(index)
@@ -411,12 +519,16 @@ class MainWindow(QMainWindow):
             self.settings_page.load()
             self.privacy_page.refresh()
         self._refresh_retention()
+        self._refresh_identity()
         self._apply_responsive(self.width())
         self._refresh_approval_windows()
         self._fit_lock_page()
 
     def _refresh_retention(self) -> None:
-        held = not self._controller.locked and self._controller.retention_status().held
+        held = (
+            not (self._controller.locked or self._controller.needs_setup)
+            and self._controller.retention_status().held
+        )
         self._notify(self.retention_banner, held)
 
     def _refresh_approval_windows(self) -> None:
@@ -456,17 +568,15 @@ class MainWindow(QMainWindow):
         self._notices.setContentsMargins(0, gap, 0, gap // 2)
 
     def _fit_lock_page(self) -> None:
-        """Unlock stays on show without scrolling. A short window gives up the large orb first,
-        then the headline: the top bar says "Locked" too. The demo notice always stays."""
-        self._lock_column.setFixedWidth(min(LOCK_COLUMN, self.width() - 2 * LOCK_MARGIN))
-        self.lock_orb.setVisible(self.height() >= LOCK_ORB_HEIGHT)
-        self.lock_headline.setVisible(True)
-        needed = self._lock_layout.totalHeightForWidth(self.width())
-        self.lock_headline.setVisible(needed <= self.height() - self.topbar.sizeHint().height())
+        above = self.topbar.height()
+        if not self.demo_strip.isHidden():
+            above += self.demo_strip.heightForWidth(self.width())
+        self.lock_page.fit(self.width(), self.height(), above)
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
         self._apply_responsive(event.size().width())
+        self.topbar.set_short(self.height() < SHORT_HEIGHT)
         self._lay_out_notices()
         self._fit_lock_page()
 

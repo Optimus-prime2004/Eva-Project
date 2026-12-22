@@ -11,6 +11,8 @@ from pathlib import Path
 from eva.core.canonical import canonical_json, content_digest
 from eva.core.domain.models import (
     ActionRequest,
+    Approval,
+    ApprovalMethod,
     JsonValue,
     Origin,
     Preview,
@@ -44,16 +46,19 @@ class Env:
     store: SqliteStore
     keyring: KeyRing
     data_dir: Path
+    demo: bool = True
 
 
 OPEN_STORES: list[SqliteStore] = []
 
 
-def make_env(tmp_path: Path) -> Env:
+def make_env(tmp_path: Path, *, demo: bool = True) -> Env:
+    """A synthetic data folder. Most tests use a demo folder, where approving needs no proof;
+    everything about the owner's proof is tested on a normal one (tests/owner.py)."""
     keyring = KeyRing.load_or_create(tmp_path / "keys", FakeProtector())
-    store = open_store(tmp_path / "eva.db", keyring, backup_dir=tmp_path / "backups")
+    store = open_store(tmp_path / "eva.db", keyring, backup_dir=tmp_path / "backups", demo=demo)
     OPEN_STORES.append(store)
-    return Env(store, keyring, tmp_path)
+    return Env(store, keyring, tmp_path, demo)
 
 
 def close_all_stores() -> None:
@@ -65,7 +70,7 @@ def close_all_stores() -> None:
 
 def reopen(env: Env) -> Env:
     env.store.close()
-    return make_env(env.data_dir)
+    return make_env(env.data_dir, demo=env.demo)
 
 
 def make_request(
@@ -124,3 +129,8 @@ def tamper_params(env: Env, request_id: str, params: Mapping[str, JsonValue]) ->
     env.store.connection.execute(
         "UPDATE action_requests SET params_enc=? WHERE id=?", (blob, request_id)
     )
+
+
+def is_demo(approval: Approval, _request: ActionRequest) -> bool:
+    """What a demo folder accepts as a genuine approval."""
+    return approval.method is ApprovalMethod.LOCAL_DEMO

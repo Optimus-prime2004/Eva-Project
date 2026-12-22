@@ -17,6 +17,7 @@ class PolicyContext:
     now: datetime
     zone: str
     profile: Profile = Profile.PERSONAL
+    needs_setup: bool = False  # nobody can be verified yet
 
 
 @dataclass(frozen=True)

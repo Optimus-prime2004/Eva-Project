@@ -33,6 +33,7 @@ def _damage_title(env: Env) -> None:
 
 def _damage_history(env: Env, change: str) -> None:
     env.store.connection.execute("DROP TRIGGER activity_log_no_update")
+    env.store.connection.execute("DROP TRIGGER activity_log_no_reseal")
     env.store.connection.execute(f"UPDATE activity_log SET {change} WHERE seq=2")  # noqa: S608
 
 

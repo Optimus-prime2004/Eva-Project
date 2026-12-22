@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QW
 
 from eva import BUILD_LABEL, __version__
 from eva.core.application import DISPLAY_NAME_MAX, HOTKEY_CHOICES, valid_hotkey
-from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.controller import SETUP_PROBLEM, DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.widgets import (
     Panel,
@@ -277,7 +277,7 @@ class SettingsPage(QWidget):
         if self._controller.set_display_name(text or None):
             self.name_status.setText("Saved." if text else "Name removed.")
         else:
-            self.name_status.setText(NAME_ERROR)
+            self.name_status.setText(SETUP_PROBLEM if self._controller.needs_setup else NAME_ERROR)
         self.name_status.setVisible(True)
 
     def _hotkey_picked(self, text: str) -> None:

@@ -32,6 +32,7 @@ NETWORK_TIP = (
     "This version of Eva has no network code. It cannot send or receive anything over the internet."
 )
 HEIGHT = 60
+SHORT = 42  # in a short window the page needs the room more
 
 
 class TopBar(QWidget):
@@ -94,6 +95,9 @@ class TopBar(QWidget):
         # own minimum never pushes the window wider.
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         on_theme_change(self, self.fit)  # text size and fonts change what fits
+
+    def set_short(self, short: bool) -> None:
+        self.setFixedHeight(SHORT if short else HEIGHT)
 
     def chips(self) -> list[Chip]:
         return [self.local_chip, self.network_chip]

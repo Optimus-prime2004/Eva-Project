@@ -37,6 +37,14 @@ INTRO = (
     "Eva records what happened and when, never what was said. Each entry is chained to the "
     "one before it, so a change made outside Eva can be detected."
 )
+EMPTY = (
+    "No activity yet",
+    "When Eva creates, cancels or shows a reminder, or you pause or lock it, a line appears here.",
+)
+SETUP = (
+    "Set up Windows Hello first",
+    "Eva shows its history once it can check that it is you. It is already being kept.",
+)
 LOCKED_TEXT = "Unlock Eva to see or change its history."
 DELETE = Confirmation(
     "Delete activity history?",
@@ -79,12 +87,7 @@ class ActivityPage(QWidget):
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for column in FITTED:
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
-        self.empty = EmptyState(
-            "activity",
-            "No activity yet",
-            "When Eva creates, cancels or shows a reminder, or you pause or lock it, "
-            "a line appears here.",
-        )
+        self.empty = EmptyState("activity", *EMPTY)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
@@ -110,6 +113,7 @@ class ActivityPage(QWidget):
         centred.addWidget(body, 100)
         centred.addStretch(1)
         controller.activity_changed.connect(self.refresh)
+        controller.identity_changed.connect(self.refresh)
         self.refresh()
 
     def refresh(self) -> None:
@@ -122,8 +126,12 @@ class ActivityPage(QWidget):
             for column, value in enumerate(values):
                 self.table.setItem(row, column, QTableWidgetItem(value))
         self.table.setVisible(bool(entries))
+        title, body = SETUP if self._controller.needs_setup else EMPTY
+        self.empty.title_label.setText(title)
+        self.empty.body_label.setText(body)
         self.empty.setVisible(not entries)
         self.delete_button.setEnabled(bool(entries))
+        self.verify_button.setEnabled(not self._controller.needs_setup)
         self._fit_columns()
 
     def _fit_columns(self) -> None:
@@ -159,10 +167,12 @@ class ActivityPage(QWidget):
     def _confirm_delete(self) -> None:
         if not self.ask(DELETE):
             return
-        removed = self._controller.delete_history()
         self.verify_label.setProperty("tone", None)
+        self._controller.delete_history(self._deleted)
+
+    def _deleted(self, removed: int | None, problem: str) -> None:
         if removed is None:
-            self.verify_label.setText(LOCKED_TEXT)
+            self.verify_label.setText(LOCKED_TEXT if self._controller.locked else problem)
             return
         self.verify_label.setText(f"Deleted {removed} {'entry' if removed == 1 else 'entries'}.")
 

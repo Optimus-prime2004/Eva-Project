@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 from eva.core.domain.models import JsonValue
 from eva.core.ports import Store
+from eva.core.services.identity import Proof
 
 # Win+Alt avoids the AltGr clash of Ctrl+Alt and the code-editor clash of Ctrl+Shift
 # (ARCHITECTURE.md §9.5). If Windows refuses it, Settings says so and offers the others.
@@ -121,9 +122,19 @@ def clean_display_name(name: str | None) -> str | None:
 
 
 class SettingsService:
-    def __init__(self, store: Store, guard: Callable[[], None] = lambda: None) -> None:
+    def __init__(
+        self,
+        store: Store,
+        guard: Callable[[], None] = lambda: None,
+        private_guard: Callable[[], None] | None = None,
+        authorize: Callable[[str, JsonValue, Proof | None], None] = lambda _k, _v, _p: None,
+    ) -> None:
+        """``guard`` raises while Eva is locked, ``private_guard`` also until an owner is set up,
+        and ``authorize`` when a sensitive change comes without the owner's proof."""
         self._store = store
-        self._guard = guard  # raises while Eva is locked
+        self._guard = guard
+        self._private_guard = private_guard or guard
+        self._authorize = authorize
 
     def get(self, key: str) -> JsonValue:
         if key not in _VALIDATORS:
@@ -132,7 +143,14 @@ class SettingsService:
             value = tx.get_setting(key)
         return DEFAULTS[key] if value is None else value
 
-    def set(self, key: str, value: JsonValue) -> None:
+    def is_sensitive(self, key: str, value: JsonValue) -> bool:
+        """Keeping things for a shorter time deletes them sooner, so it needs the owner."""
+        current = self.get(key)
+        if not key.startswith("retention."):
+            return False
+        return not (isinstance(value, int) and isinstance(current, int) and value >= current)
+
+    def set(self, key: str, value: JsonValue, proof: Proof | None = None) -> None:
         if key == "profile":
             raise SettingError("The personal build has one profile. Company mode does not exist.")
         validator = _VALIDATORS.get(key)
@@ -140,18 +158,20 @@ class SettingsService:
             raise SettingError(f"unknown setting {key!r}")
         if not validator(value):
             raise SettingError(f"invalid value for {key!r}")
-        self._guard()
+        (self._guard if key.startswith("ui.") else self._private_guard)()
+        if self.is_sensitive(key, value):
+            self._authorize(key, value, proof)
         with self._store.transaction() as tx:
             tx.set_setting(key, value)
 
     def display_name(self) -> str | None:
-        self._guard()
+        self._private_guard()
         with self._store.transaction() as tx:
             value = tx.get_private_setting(DISPLAY_NAME_KEY)
         return value if isinstance(value, str) else None
 
     def set_display_name(self, name: str | None) -> None:
         cleaned = clean_display_name(name)
-        self._guard()
+        self._private_guard()
         with self._store.transaction() as tx:
             tx.set_private_setting(DISPLAY_NAME_KEY, cleaned)

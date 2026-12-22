@@ -46,17 +46,19 @@ def factory_reset(layout: DataLayout, *, wait: float = WAIT) -> ResetReport:
         failed.append(name)
         return False
 
-    def remove_all(folder: Path, pattern: str) -> None:
+    def remove_all(folder: Path, *patterns: str) -> None:
         if folder.is_symlink() or folder.is_junction():
             failed.append(f"{folder.name} (a link to another folder)")
             return
-        for path in sorted(folder.glob(pattern)):
-            remove(path)
+        for pattern in patterns:
+            for path in sorted(folder.glob(pattern)):
+                remove(path)
 
     remove_all(layout.backups, "eva.db.bak-*")
     kept: list[str] = []
     if all([remove(layout.root / name) for name in DATABASE_FILES]):
-        remove_all(layout.keys, "dek.v*")
+        # The recovery wrap goes before the key it opens; the count of wrong codes goes last.
+        remove_all(layout.keys, "recovery.*", "dek.*", "attempts.*")
     else:
         kept.append("keys")
     remove_all(layout.logs, "eva.log*")

@@ -21,9 +21,11 @@ class EvaTray(QSystemTrayIcon):
         on_open: Callable[[], None],
         on_quick_ask: Callable[[], None],
         on_quit: Callable[[], None],
+        on_unlock: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(app_icon())
         self._controller = controller
+        self._on_unlock = on_unlock or controller.unlock
         self._menu = QMenu()
         self._open = QAction("Open Eva", self._menu)
         self._ask = QAction("Quick ask", self._menu)
@@ -61,12 +63,13 @@ class EvaTray(QSystemTrayIcon):
 
     def _toggle_lock(self) -> None:
         if self._controller.locked:
-            self._controller.unlock()
+            self._on_unlock()
         else:
             self._controller.lock()
 
     def _presence(self, state: OrbState) -> None:
-        self.setToolTip(f"Eva: {state.label}")
+        demo = " (demo)" if self._controller.demo else ""
+        self.setToolTip(f"Eva{demo}: {state.label}")
         # Locked shows the resting icon: the tray is visible to anyone at the PC.
         self.setIcon(app_icon(OrbState.READY if state is OrbState.LOCKED else state))
 
@@ -74,7 +77,8 @@ class EvaTray(QSystemTrayIcon):
         paused, locked = self._controller.paused, self._controller.locked
         self._pause.setText("Resume" if paused else "Pause everything")
         self._pause.setVisible(not (paused and locked))  # resuming needs an unlock first
-        self._lock.setText("Unlock (local demo)" if self._controller.locked else "Lock")
+        self._ask.setVisible(not self._controller.lockdown)
+        self._lock.setText("Unlock" if self._controller.locked else "Lock")
 
     def notify_reminder(self) -> None:
         self.showMessage("Eva", REMINDER_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)

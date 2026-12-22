@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import os
@@ -14,6 +15,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 MAGIC = b"EVAK1"
 KEY_FILE = "dek.v1.bin"
+NEXT_KEY_FILE = "dek.next.bin"  # exists only while the data key is being changed
 
 
 class KeyProtector(Protocol):
@@ -41,6 +43,11 @@ class KeyRing:
     def __init__(self, dek: bytes) -> None:
         if len(dek) != 32:
             raise ValueError("DEK must be 256 bits")
+        self.adopt(dek)
+
+    def adopt(self, dek: bytes) -> None:
+        """Use another data key from now on. Every seal is computed with the current one."""
+        self.dek = dek
         self.field_key = _derive(dek, b"eva:v1:field")
         self.audit_key = _derive(dek, b"eva:v1:audit")
         self._check_key = _derive(dek, b"eva:v1:key-check")
@@ -60,24 +67,38 @@ class KeyRing:
         database already exists) a missing key is an error: a new key could not read the data."""
         path = key_dir / KEY_FILE
         if path.exists():
-            blob = path.read_bytes()
-            if not blob.startswith(MAGIC):
-                raise KeyUnavailableError("key file has an unknown format")
-            try:
-                dek = protector.unprotect(blob[len(MAGIC) :])
-            except Exception as exc:
-                raise KeyUnavailableError("key file cannot be unwrapped") from exc
-            if len(dek) != 32:
-                raise KeyUnavailableError("key file holds a key of the wrong size")
-            return cls(dek)
+            return cls(read_key(path, protector))
         if require_existing:
             raise KeyMissingError("the key file is missing")
         key_dir.mkdir(parents=True, exist_ok=True)
         dek = secrets.token_bytes(32)
-        tmp = path.with_suffix(".tmp")
-        with tmp.open("wb") as file:
-            file.write(MAGIC + protector.protect(dek))
-            file.flush()
-            os.fsync(file.fileno())  # the only copy: a power cut must not lose it
-        os.replace(tmp, path)
+        write_durably(path, MAGIC + protector.protect(dek))
         return cls(dek)
+
+
+def read_key(path: Path, protector: KeyProtector) -> bytes:
+    blob = path.read_bytes()
+    if not blob.startswith(MAGIC):
+        raise KeyUnavailableError("key file has an unknown format")
+    try:
+        dek = protector.unprotect(blob[len(MAGIC) :])
+    except Exception as exc:
+        raise KeyUnavailableError("key file cannot be unwrapped") from exc
+    if len(dek) != 32:
+        raise KeyUnavailableError("key file holds a key of the wrong size")
+    return dek
+
+
+def write_durably(path: Path, data: bytes) -> None:
+    """Whole and on the disk, or not there at all: a power cut must not lose a key."""
+    tmp = path.with_suffix(".tmp")
+    try:
+        with tmp.open("wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise

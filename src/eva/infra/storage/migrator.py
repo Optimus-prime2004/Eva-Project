@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from importlib import resources
 from pathlib import Path
@@ -36,8 +36,10 @@ def migrate(
     *,
     clock_now: datetime,
     extra_migrations: Sequence[tuple[int, str]] = (),
+    after: Mapping[int, Callable[[], None]] | None = None,
 ) -> int:
-    """Apply pending migrations. Returns the resulting schema version."""
+    """Apply pending migrations. Returns the resulting schema version. ``after`` holds work that
+    belongs to a version and needs the data key; it commits with it or not at all."""
     migrations = sorted([*bundled_migrations(), *extra_migrations])
     known = {v: sql for v, sql in migrations}
     conn.execute(
@@ -69,10 +71,16 @@ def migrate(
                 "INSERT INTO schema_migrations VALUES (?, ?, ?)",
                 (version, _checksum(sql), utc_iso(clock_now)),
             )
+            if after is not None and version in after:
+                after[version]()
             conn.execute("COMMIT")
         except sqlite3.Error as exc:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
             raise MigrationError(f"migration v{version} failed") from exc
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
         current = version
     return current

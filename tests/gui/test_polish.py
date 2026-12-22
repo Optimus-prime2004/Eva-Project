@@ -178,7 +178,7 @@ def test_approval_window_leads_with_what_and_when(ui: Ui, qtbot: QtBot) -> None:
     # Every row the core sent is still on the window, in full.
     view = ui.core.request_view(approval.request_id)
     assert view is not None and approval.shown_rows() == list(view.rows)
-    assert "Demo confirmation" in approval.verification_label.text()
+    assert "no real authentication" in approval.verification_label.text()
 
 
 def test_cancel_request_leads_with_its_effect(ui: Ui, qtbot: QtBot) -> None:

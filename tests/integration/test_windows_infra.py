@@ -97,8 +97,8 @@ def test_event_filter_passes_on_changes_to_windows_settings_and_time() -> None:
         0x7E51,
         lambda: calls.append("hotkey"),
         on_message={
-            WM_SETTINGCHANGE: lambda: calls.append("setting"),
-            WM_TIMECHANGE: lambda: calls.append("time"),
+            WM_SETTINGCHANGE: lambda _: calls.append("setting"),
+            WM_TIMECHANGE: lambda _: calls.append("time"),
         },
     )
     msg = wintypes.MSG()

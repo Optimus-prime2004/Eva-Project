@@ -46,7 +46,7 @@ class PreviewV1(_Contract):
 class ApprovalDecisionV1(_Contract):
     request_id: Identifier
     decision: Literal["approve", "deny"]
-    method: Literal["local_demo", "windows_hello", "android_keystore"]
+    method: Literal["local_demo", "windows_hello", "android_keystore", "none"]
     digest_seen: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     decided_at: UtcTimestamp
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -198,9 +198,10 @@ class Decision(StrEnum):
 
 
 class ApprovalMethod(StrEnum):
-    LOCAL_DEMO = "local_demo"
-    WINDOWS_HELLO = "windows_hello"  # E1
+    LOCAL_DEMO = "local_demo"  # only in a demo folder
+    WINDOWS_HELLO = "windows_hello"
     ANDROID_KEYSTORE = "android_keystore"  # E3
+    NONE = "none"  # denying needs no proof, so none is claimed
 
 
 @dataclass(frozen=True)
@@ -213,3 +214,19 @@ class Approval:
     decided_at: datetime
     evidence: bytes | None = None
     consumed_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Credential:
+    """The owner's Windows Hello key, as Eva knows it: a name and a public key. The private key
+    never leaves Windows."""
+
+    id: str
+    kind: str
+    name: str
+    public_key: bytes
+    created_at: datetime
+    revoked_at: datetime | None = None
+
+    def revoked(self, at: datetime) -> Credential:
+        return replace(self, revoked_at=at)

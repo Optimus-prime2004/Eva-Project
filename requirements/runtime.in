@@ -1,6 +1,16 @@
-# Eva E0 runtime dependencies. Compile with scripts/lock.ps1; never install from this file directly.
+# Eva runtime dependencies. Compile with scripts/lock.ps1; never install from this file directly.
 # PySide6-Essentials (not the full PySide6 metapackage): QtCore/QtGui/QtWidgets only, smaller attack surface.
 PySide6-Essentials~=6.12
 pydantic~=2.14
 cryptography~=51.0
 tzdata
+# Windows Hello (E1a). Exact versions: these are the ones measured in A1. The other five are what
+# winrt needs to load the credential classes; Eva imports nothing else from them.
+winrt-runtime==4.2.1; sys_platform == "win32"
+winrt-Windows.Security.Credentials==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Security.Cryptography.Core==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Storage.Streams==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.Foundation.Metadata==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.UI==4!10.0.28000.3231; sys_platform == "win32"

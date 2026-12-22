@@ -12,6 +12,7 @@ from PySide6.QtCore import QTimeZone
 SPI_GETHIGHCONTRAST = 0x0042
 SPI_GETCLIENTAREAANIMATION = 0x1042
 HCF_HIGHCONTRASTON = 0x0001
+WDA_EXCLUDEFROMCAPTURE = 0x11
 
 # Older IANA names that Windows-to-IANA mappings still return.
 _ALIASES = {
@@ -56,6 +57,15 @@ def high_contrast_enabled() -> bool:
     if not _spi()(SPI_GETHIGHCONTRAST, info.cbSize, ctypes.byref(info), 0):
         return False
     return bool(info.dwFlags & HCF_HIGHCONTRASTON)
+
+
+def hide_from_capture(window: int) -> bool:
+    """Leave a window out of screenshots, screen sharing and Windows Recall. For the recovery
+    code; the owner still sees it on the screen."""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SetWindowDisplayAffinity.argtypes = (wintypes.HWND, wintypes.DWORD)
+    user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+    return bool(user32.SetWindowDisplayAffinity(wintypes.HWND(window), WDA_EXCLUDEFROMCAPTURE))
 
 
 def normalise_zone(raw: str) -> str:

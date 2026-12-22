@@ -76,7 +76,7 @@ class Overlay(QWidget):
         self._on_open = on_open
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAccessibleName("Eva quick ask")
-        self.setWindowTitle("Eva quick ask")
+        self.setWindowTitle("Eva quick ask (demo)" if controller.demo else "Eva quick ask")
         self.setFixedWidth(WIDTH + 2 * MARGIN)
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade.setDuration(FADE_MS)
@@ -121,7 +121,8 @@ class Overlay(QWidget):
         self.reply_label.command_chosen.connect(self._choose)
         self.reply_label.setVisible(False)
 
-        self.state_label = label(controller.presence.label, role="caption")
+        self._demo = "Demo. " if controller.demo else ""
+        self.state_label = label(self._demo + controller.presence.label, role="caption")
         self.state_label.setAccessibleName("Eva status")
         self.stop_button = button("Stop", name="Stop pending requests", kind="ghost")
         self.pause_button = IconButton(
@@ -185,6 +186,8 @@ class Overlay(QWidget):
     def toggle(self) -> None:
         if self.isVisible() and not self._closing:
             self.dismiss()
+            return
+        if self._controller.lockdown:
             return
         if self._controller.locked:
             self._on_open()  # the lock screen, not a quick-ask box that can do nothing
@@ -264,7 +267,7 @@ class Overlay(QWidget):
 
     def _presence(self, state: OrbState) -> None:
         self.mark.set_state(state)
-        self.state_label.setText(state.label)
+        self.state_label.setText(self._demo + state.label)
 
     def _sync_pause(self) -> None:
         paused = self._controller.paused

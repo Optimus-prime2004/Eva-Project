@@ -3,6 +3,9 @@
 Deleting history removes every row and stores the last removed row's MAC as the new anchor,
 with its own MAC tag, so the remaining chain still verifies and a forged anchor does not.
 Retention removes the oldest prefix the same way once entries are older than RETENTION.
+
+An end mark, sealed the same way and written with every entry, holds the newest entry's number
+and MAC, so entries cut off the end are noticed too.
 """
 
 from __future__ import annotations
@@ -15,9 +18,11 @@ from eva.core.audit.events import (
     GENESIS,
     UNREADABLE_EVENT,
     ActivityEvent,
+    ChainedEvent,
     ChainResult,
     MacFn,
     chain,
+    event_mac,
     verify_chain,
 )
 from eva.core.clock import Clock
@@ -25,8 +30,10 @@ from eva.core.domain.models import JsonValue
 from eva.core.ports import Store, Tx
 
 ANCHOR_KEY = "activity.anchor"
+END_KEY = "activity.end"
 RETENTION = timedelta(days=90)  # ARCHITECTURE.md §14 D9
 _ANCHOR_CONTEXT = b"eva:v1:activity-anchor:"
+_END_CONTEXT = b"eva:v1:activity-end:"
 
 
 def _anchor_value(mac: MacFn, anchor: bytes) -> dict[str, JsonValue]:
@@ -43,6 +50,47 @@ def _read_anchor(raw: JsonValue) -> tuple[bytes, bytes] | None:
         return bytes.fromhex(mac_hex), bytes.fromhex(tag_hex)
     except ValueError:
         return None
+
+
+def _end_value(mac: MacFn, seq: int, row_mac: bytes) -> dict[str, JsonValue]:
+    tag = mac(_END_CONTEXT + str(seq).encode() + b":" + row_mac)
+    return {"seq": seq, "mac": row_mac.hex(), "tag": tag.hex()}
+
+
+def seal_end(tx: Tx, mac: MacFn) -> None:
+    """Write the end mark for the entries as they are now."""
+    rows = tx.activity_rows()
+    seq, last = (rows[-1].seq or 0, rows[-1].row_mac) if rows else (0, GENESIS)
+    tx.set_setting(END_KEY, _end_value(mac, seq, last))
+
+
+def _end_holds(raw: JsonValue, rows: list[ChainedEvent], mac: MacFn) -> bool:
+    seq, last = (rows[-1].seq or 0, rows[-1].row_mac) if rows else (0, GENESIS)
+    if not isinstance(raw, dict) or not isinstance(raw.get("tag"), str):
+        return False
+    wanted = _end_value(mac, seq, last)
+    same = raw.get("seq") == wanted["seq"] and raw.get("mac") == wanted["mac"]
+    return same and hmac.compare_digest(str(raw["tag"]).encode(), str(wanted["tag"]).encode())
+
+
+def reseal_activity(tx: Tx, old: MacFn, new: MacFn) -> None:
+    """Carry the history over to a new data key. An entry, anchor or end mark that was not
+    genuine under the old key is not made genuine: Verify still reports it."""
+    rows = tx.activity_rows()
+    end_held = _end_holds(tx.get_setting(END_KEY), rows, old)
+    raw = tx.get_setting(ANCHOR_KEY)
+    stored = _read_anchor(raw)
+    old_prev = new_prev = GENESIS if raw is None or stored is None else stored[0]
+    if stored is not None and hmac.compare_digest(stored[1], old(_ANCHOR_CONTEXT + stored[0])):
+        tx.set_setting(ANCHOR_KEY, _anchor_value(new, stored[0]))
+    for row in rows:
+        good = verify_chain([row], old_prev, old).ok
+        old_prev = row.row_mac
+        row_mac = event_mac(row.event, new_prev, new) if good else row.row_mac
+        tx.set_activity_macs(row.seq or 0, new_prev if good else row.prev_mac, row_mac)
+        new_prev = row_mac
+    if end_held:
+        seal_end(tx, new)
 
 
 class ActivityRecorder:
@@ -71,7 +119,10 @@ class ActivityRecorder:
             ts, self._device_id, category, action_type, decision, outcome, receipt_id, error_code
         )
         prev = tx.last_activity_mac() or self.anchor(tx)
-        return tx.append_activity(chain(event, prev, self._mac))
+        row = chain(event, prev, self._mac)
+        seq = tx.append_activity(row)
+        tx.set_setting(END_KEY, _end_value(self._mac, seq, row.row_mac))
+        return seq
 
 
 @dataclass(frozen=True)
@@ -103,6 +154,7 @@ class ActivityService:
         with self._store.transaction() as tx:
             rows = tx.activity_rows()
             raw = tx.get_setting(ANCHOR_KEY)
+            end = tx.get_setting(END_KEY)
         if raw is None:
             anchor = GENESIS
         else:
@@ -112,7 +164,10 @@ class ActivityService:
             ):
                 return ChainResult(False, 0, 0)
             anchor = stored[0]
-        return verify_chain(rows, anchor, self._mac)
+        result = verify_chain(rows, anchor, self._mac)
+        if result.ok and not _end_holds(end, rows, self._mac):
+            return ChainResult(False, len(rows), len(rows))  # the newest entries are missing
+        return result
 
     def delete_all(self, action: str = "history.delete") -> int:
         """Delete every row, keep the chain verifiable, and record that history was deleted."""
@@ -181,6 +236,18 @@ _SECURITY = {
     "control.resume": "Eva resumed",
     "control.lock": "Eva locked",
     "control.unlock": "Eva unlocked",
+    "control.lock_windows": "Eva locked with Windows",
+    "control.private_on": "Private mode switched on",
+    "control.private_off": "Private mode switched off",
+    "control.lockdown_on": "Lockdown started",
+    "control.lockdown_off": "Lockdown ended",
+    "identity.enrolled": "Windows Hello set up",
+    "identity.replaced": "Windows Hello set up again",
+    "identity.code_created": "Recovery code created",
+    "identity.code_replaced": "Recovery code replaced",
+    "identity.code_used": "Recovery code used",
+    "identity.code_wrong": "Wrong recovery code entered",
+    "session.not_watched": "Windows did not report screen locks to Eva",
     "history.delete": "Activity history deleted",
     "history.retention": "Old activity history removed",
     "data.retention": "Old reminders and requests removed",

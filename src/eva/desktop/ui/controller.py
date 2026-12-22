@@ -1,34 +1,61 @@
 """DesktopController: the one object the views talk to. It calls EvaCore and emits Qt signals.
 
 Views never call the core directly, and the controller never builds widgets.
+
+Whatever needs the owner goes through ``_with_owner``: it asks the core what to sign, asks
+Windows Hello, and hands the answer back to the core, which decides. The answer comes later, so
+those methods report through ``done(result, problem)``: a result, or None and what to tell the
+owner. In a demo folder nothing is asked, and the result is also returned at once.
 """
 
 from __future__ import annotations
 
 import math
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from eva.core.application import (
+    CLEAR_PERSONAL,
+    CONFIRM_CLOCK,
+    DELETE_HISTORY,
+    DELETE_REMINDERS,
+    ENROL_AGAIN,
+    FACTORY_RESET,
+    LEAVE_PRIVATE,
+    NEW_RECOVERY_CODE,
+    RESUME,
     ActivityEntry,
     ApproveOutcome,
     Capability,
     ChainResult,
     ClearReport,
+    CodeCheck,
     Delivered,
     EvaCore,
+    HelloReply,
+    HelloStatus,
+    IdentityState,
     LockedError,
+    NotVerifiedError,
+    OwnerVerifier,
+    Proof,
+    Protected,
     ReminderView,
     RequestView,
     RetentionPreview,
     RetentionResult,
     RetentionStatus,
     SettingError,
+    SetupNeededError,
     Turn,
+    approval_of,
+    setting_change,
 )
 from eva.core.domain.models import JsonValue
+from eva.core.domain.states import RequestState
 from eva.desktop.ui.orb import OrbState
 
 FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
@@ -52,7 +79,59 @@ _FAILURE_TEXT = {
     ),
     "resource_changed": "The reminder changed before the cancel ran, so nothing was canceled.",
     "execution_error": "Something went wrong while doing that. Nothing was changed.",
+    "not_verified": "Eva could not verify that it was you, so nothing was changed.",
+    "verification_expired": (
+        "The Windows Hello answer came after the request expired. Nothing was changed."
+    ),
+    "setup_needed": "Set up Windows Hello before you approve requests.",
 }  # fmt: skip
+
+LOCKED_PROBLEM = "Eva is locked, so nothing was changed. Unlock it and try again."
+SETUP_PROBLEM = "Set up Windows Hello first, so Eva can check that it is you."
+# Why nothing happened, by the core's or Windows' answer. Each says what to do next.
+_PROBLEMS = {
+    "not_verified": "Eva could not verify that it was you, so nothing was changed. Try again.",
+    "verification_expired": (
+        "Windows Hello was answered too late, so nothing was changed. Try again."
+    ),
+    "expired": "That request expired. Nothing was changed.",
+    "setup_needed": SETUP_PROBLEM,
+    "recovery_needed": (
+        "Eva's record of your Windows Hello is missing or was changed. Use your recovery code to "
+        "set it up again."
+    ),
+    "bad_key": "This PC's Windows Hello uses a key that Eva can't check. Nothing was changed.",
+    "no_recovery": "A demo folder has no recovery code.",
+    HelloStatus.CANCELED: "Windows Hello was canceled, so nothing was changed.",
+    HelloStatus.NOT_FOUND: (
+        "Windows no longer has the Hello key that Eva uses. This happens after a PIN reset or on "
+        "another PC. Lock Eva, then use your recovery code to set up Windows Hello again."
+    ),
+    HelloStatus.UNAVAILABLE: (
+        "Windows Hello is not available. Check Settings > Accounts > Sign-in options in Windows."
+    ),
+    HelloStatus.BLOCKED: (
+        "Windows has blocked Hello for now, usually after several wrong PINs. Lock Windows, sign "
+        "in with your PIN, and try again."
+    ),
+    HelloStatus.BUSY: (
+        "Answer or cancel the Windows Hello prompt that is still open, then try again."
+    ),
+    HelloStatus.FAILED: "Windows Hello reported a problem, so nothing was changed. Try again.",
+}
+WAITING = "waiting"  # approve(): Windows Hello is asking; the answer comes through ``done``
+BUSY = "busy"  # approve(): another prompt is open; the request still waits
+NOT_VERIFIED = "not_verified"  # approve(): no yes from Windows Hello; the request is canceled
+
+type Done[T] = Callable[[T | None, str], None]
+
+
+def _ignore(_result: object, _problem: str) -> None:
+    pass
+
+
+def problem_text(code: str) -> str:
+    return _PROBLEMS.get(code, _PROBLEMS["not_verified"])
 
 
 @dataclass(frozen=True)
@@ -80,12 +159,24 @@ class DesktopController(QObject):
     motion_changed = Signal()  # reduce_motion has a new value
     retention_changed = Signal()
     ticked = Signal()
+    identity_changed = Signal()  # Windows Hello or the recovery code was set up or replaced
+    asking_changed = Signal(bool)  # a Windows Hello prompt is open
+    fresh_start_requested = Signal()  # the app closes, then sets its data folder aside
 
-    def __init__(self, core: EvaCore, *, reduce_motion: bool | Callable[[], bool]) -> None:
+    def __init__(
+        self,
+        core: EvaCore,
+        *,
+        reduce_motion: bool | Callable[[], bool],
+        hello: OwnerVerifier | None = None,
+    ) -> None:
         """``reduce_motion`` is what Windows asks for: a value, or a way to read it again. The
         owner's own choice in Settings comes first."""
         super().__init__()
         self._core = core
+        self._hello = hello
+        self.prompt_window: Callable[[], int] = lambda: 0  # which window a prompt belongs to
+        self.hide_from_capture: Callable[[int], object] = lambda _window: None
         self._windows_reduces = reduce_motion if callable(reduce_motion) else lambda: reduce_motion
         self.reduce_motion = self._motion_wanted()
         self.messages: list[ChatMessage] = []
@@ -221,6 +312,201 @@ class DesktopController(QObject):
             self.reduce_motion = reduce
             self.motion_changed.emit()
 
+    # -- the owner ------------------------------------------------------------------------
+
+    def _ask(
+        self, action: Protected, got: Callable[[Proof], None], failed: Callable[[str], None]
+    ) -> None:
+        """Ask Windows Hello about exactly this action. One of the two is called, once."""
+        name = self._core.credential_name
+        if self._hello is None:
+            failed(HelloStatus.UNAVAILABLE)
+            return
+        if self._hello.busy:  # before a challenge is made: the open prompt may be for one
+            failed(HelloStatus.BUSY)
+            return
+        try:
+            challenge = self._core.ask_owner(action)
+        except NotVerifiedError as refused:
+            failed(refused.code)
+            return
+
+        def answered(reply: HelloReply) -> None:
+            if self._closed:
+                return  # Eva is shutting down; the database may be closed
+            self.asking_changed.emit(False)
+            if reply.status is HelloStatus.OK:
+                got(Proof(challenge.id, reply.data))
+            else:
+                failed(reply.status)
+
+        self.asking_changed.emit(True)
+        self._hello.sign(name or "", challenge.message, self.prompt_window(), answered)
+
+    def _with_owner[T](
+        self,
+        action: Protected,
+        work: Callable[[Proof | None], T],
+        done: Done[T],
+        *,
+        while_locked: bool = False,
+    ) -> T | None:
+        def answered(proof: Proof) -> None:
+            carry_out(proof)
+
+        def carry_out(proof: Proof | None) -> T | None:
+            try:
+                result = work(proof)
+            except SetupNeededError:
+                done(None, SETUP_PROBLEM)
+            except LockedError:
+                done(None, LOCKED_PROBLEM)
+            except NotVerifiedError as refused:
+                done(None, problem_text(refused.code))
+            else:
+                done(result, "")
+                return result
+            return None
+
+        if not self._core.needs_proof(action):
+            return carry_out(None)
+        if self._core.locked and not while_locked:  # don't ask for a PIN that can't help
+            done(None, LOCKED_PROBLEM)
+            return None
+        self._ask(action, answered, lambda code: done(None, problem_text(code)))
+        return None
+
+    @property
+    def asking(self) -> bool:
+        return self._hello is not None and self._hello.busy
+
+    @property
+    def demo(self) -> bool:
+        return self._core.demo
+
+    @property
+    def identity(self) -> IdentityState:
+        return self._core.identity
+
+    @property
+    def needs_setup(self) -> bool:
+        return self._core.needs_setup
+
+    def hello_available(self) -> bool:
+        return self._hello is not None and self._hello.available()
+
+    def enrol(self, done: Done[bool]) -> None:
+        """Make a new Windows Hello credential for Eva and check that it signs. Windows asks
+        twice: once to create it, once to prove it works. Only then does it replace the old."""
+        hello = self._hello
+        if hello is None or hello.busy or not self._core.may_enrol:
+            code = HelloStatus.UNAVAILABLE if hello is None else HelloStatus.BUSY
+            done(None, problem_text(code if hello is None or hello.busy else "not_verified"))
+            return
+        name = f"Eva.Owner.{secrets.token_hex(8)}"
+
+        def failed(code: str) -> None:
+            hello.forget(name)
+            self.asking_changed.emit(False)
+            done(None, problem_text(code))
+
+        def created(reply: HelloReply) -> None:
+            if self._closed:
+                hello.forget(name)
+                return
+            if reply.status is not HelloStatus.OK:
+                failed(reply.status)
+                return
+            try:
+                challenge = self._core.enrolment_challenge(reply.data)
+            except NotVerifiedError as refused:
+                failed(refused.code)
+                return
+
+            def signed(answer: HelloReply) -> None:
+                if self._closed:
+                    hello.forget(name)
+                    return
+                if answer.status is not HelloStatus.OK:
+                    failed(answer.status)
+                    return
+                try:
+                    proof = Proof(challenge.id, answer.data)
+                    old = self._core.finish_enrolment(name, reply.data, proof)
+                except NotVerifiedError as refused:
+                    failed(refused.code)
+                    return
+                except Exception:
+                    failed("not_verified")
+                    raise
+                if old is not None:
+                    hello.forget(old)
+                self.asking_changed.emit(False)
+                self._after_unlock()
+                done(True, "")
+
+            hello.sign(name, challenge.message, self.prompt_window(), signed)
+
+        self.asking_changed.emit(True)
+        hello.create(name, self.prompt_window(), created)
+
+    def allow_enrolment(self, done: Done[bool]) -> None:
+        def allow(proof: Proof | None) -> bool:
+            self._core.allow_enrolment(proof)
+            return True
+
+        self._with_owner(ENROL_AGAIN, allow, done)
+
+    def new_recovery_code(self) -> str | None:
+        try:
+            return self._core.new_recovery_code()
+        except LockedError, NotVerifiedError:
+            return None
+
+    def recovery_code_copied(self, typed: str, code: str) -> bool:
+        return self._core.recovery_code_copied(typed, code)
+
+    def confirm_recovery_code(self, code: str, done: Done[bool]) -> None:
+        """The first code just starts to work. One that replaces another needs Windows Hello."""
+
+        def confirm(proof: Proof | None) -> bool:
+            self._core.confirm_recovery_code(code, proof)
+            self.identity_changed.emit()
+            self.activity_changed.emit()
+            return True
+
+        if self._core.identity is not IdentityState.UNFINISHED:
+            self._with_owner(NEW_RECOVERY_CODE, confirm, done)
+            return
+        try:
+            confirm(None)
+        except LockedError:
+            done(None, LOCKED_PROBLEM)
+            return
+        done(True, "")
+
+    def use_recovery_code(self, code: str) -> CodeCheck:
+        return self._core.use_recovery_code(code)
+
+    def recovery_wait(self) -> int:
+        return self._core.recovery_wait()
+
+    def upgrade_copies(self) -> int:
+        return self._core.upgrade_copies()
+
+    def delete_upgrade_copies(self) -> bool:
+        try:
+            return self._core.delete_upgrade_copies()
+        except LockedError:
+            return False
+
+    def request_fresh_start(self) -> None:
+        """Cancel everything waiting, then ask the app to close and set its folder aside. This
+        needs no proof, for an owner who has none left: it opens and deletes nothing."""
+        self._core.stop()
+        self._after_control()
+        self.fresh_start_requested.emit()
+
     # -- state ----------------------------------------------------------------------------
 
     @property
@@ -325,22 +611,73 @@ class DesktopController(QObject):
         except LockedError:
             return None
 
-    def approve(self, request_id: str, digest: bytes) -> ApproveOutcome:
-        self._set_presence(OrbState.PROCESSING)
+    def approve(
+        self,
+        request_id: str,
+        digest: bytes,
+        done: Callable[[ApproveOutcome], None] = lambda _outcome: None,
+    ) -> ApproveOutcome:
+        """Approve one request. When Windows Hello has to ask first, the outcome is WAITING and
+        the final one comes through ``done``; BUSY means nothing was asked and it still waits."""
         view = self.request_view(request_id)
-        outcome = self._core.approve(request_id, digest)
+        action = approval_of(request_id, digest)
+        can_ask = not (self._core.locked or self._core.paused or self._core.needs_setup)
+        if not (can_ask and self._core.needs_proof(action)):
+            return self._decided(view, self._core.approve(request_id, digest))
+        if self.asking:
+            return ApproveOutcome(False, BUSY)
+        settled: list[ApproveOutcome] = []  # Windows could not even ask: no need to wait
+        waiting = False
+
+        def finish(outcome: ApproveOutcome) -> None:
+            if waiting:
+                done(outcome)
+            else:
+                settled.append(outcome)
+
+        def got(proof: Proof) -> None:
+            if not self._still_pending(request_id):
+                return  # denied, canceled or expired while Windows was asking
+            finish(self._decided(view, self._core.approve(request_id, digest, proof)))
+
+        def failed(code: str) -> None:
+            if not self._still_pending(request_id):
+                return
+            self._core.cancel_request(request_id, "not_verified")
+            self._refused(f"{problem_text(code)} The request was canceled.")
+            finish(ApproveOutcome(False, NOT_VERIFIED))
+
+        self._ask(action, got, failed)
+        if settled:
+            return settled[0]
+        waiting = True
+        return ApproveOutcome(False, WAITING)
+
+    def _still_pending(self, request_id: str) -> bool:
+        view = self.request_view(request_id)
+        return view is not None and view.state is RequestState.PENDING_APPROVAL
+
+    def _decided(self, view: RequestView | None, outcome: ApproveOutcome) -> ApproveOutcome:
+        self._set_presence(OrbState.PROCESSING)
         if outcome.ok:
             self._say(_approved_text(view), done=True)
             self._set_presence(OrbState.SUCCESS)
             self._settle.start(SUCCESS_SETTLE_MS)
+            self._approvals_moved()
         else:
-            self._say(_FAILURE_TEXT.get(outcome.code, "That request could not be completed."))
-            self._set_presence(OrbState.ERROR)
-            self._settle.start(ERROR_SETTLE_MS)
+            self._refused(_FAILURE_TEXT.get(outcome.code, "That request could not be completed."))
+        return outcome
+
+    def _refused(self, text: str) -> None:
+        self._say(text)
+        self._set_presence(OrbState.ERROR)
+        self._settle.start(ERROR_SETTLE_MS)
+        self._approvals_moved()
+
+    def _approvals_moved(self) -> None:
         self.approvals_changed.emit()
         self.reminders_changed.emit()
         self.activity_changed.emit()
-        return outcome
 
     def cancel_request(self, request_id: str) -> bool:
         """The approval window was closed without a decision: cancel the request."""
@@ -406,14 +743,13 @@ class DesktopController(QObject):
         except LockedError:
             return None
 
-    def delete_history(self) -> int | None:
-        """None while locked: nothing was deleted."""
-        try:
-            removed = self._core.delete_history()
-        except LockedError:
-            return None
-        self.activity_changed.emit()
-        return removed
+    def delete_history(self, done: Done[int] = _ignore) -> int | None:
+        def delete(proof: Proof | None) -> int:
+            removed = self._core.delete_history(proof)
+            self.activity_changed.emit()
+            return removed
+
+        return self._with_owner(DELETE_HISTORY, delete, done)
 
     def capabilities(self) -> tuple[Capability, ...]:
         return self._core.capabilities()
@@ -421,16 +757,22 @@ class DesktopController(QObject):
     def setting(self, key: str) -> JsonValue:
         return self._core.settings.get(key)
 
-    def set_setting(self, key: str, value: JsonValue) -> bool:
-        """Save a preference. False while locked or for a value Eva does not accept."""
+    def set_setting(self, key: str, value: JsonValue, done: Done[bool] = _ignore) -> bool:
+        """Save a preference. False while locked, for a value Eva does not accept, or while
+        Windows Hello is still asking (then ``done`` reports)."""
+
+        def save(proof: Proof | None) -> bool:
+            self._core.settings.set(key, value, proof)
+            self.settings_changed.emit(key)
+            if key.startswith("retention."):
+                self.retention_changed.emit()
+            return True
+
         try:
-            self._core.settings.set(key, value)
-        except LockedError, SettingError:
+            return bool(self._with_owner(setting_change(key, value), save, done))
+        except SettingError:
+            done(None, "Eva does not accept that value.")
             return False
-        self.settings_changed.emit(key)
-        if key.startswith("retention."):
-            self.retention_changed.emit()
-        return True
 
     def display_name(self) -> str | None:
         try:
@@ -457,48 +799,57 @@ class DesktopController(QObject):
         except LockedError:
             return None
 
-    def run_retention(self, *, confirm_clock: bool = False) -> RetentionResult | None:
+    def run_retention(self) -> RetentionResult | None:
+        """Clean up what is due anyway. None while locked."""
         try:
-            result = self._core.run_retention(confirm_clock=confirm_clock)
+            result = self._core.run_retention()
         except LockedError:
             return None
         self._after_data_change()
         return result
 
-    def delete_reminder_history(self) -> int | None:
-        """None while locked: nothing was deleted."""
-        try:
-            removed = self._core.delete_reminder_history()
-        except LockedError:
-            return None
-        self._after_data_change()
-        return removed
+    def confirm_clock(self, done: Done[RetentionResult] = _ignore) -> RetentionResult | None:
+        def confirm(proof: Proof | None) -> RetentionResult:
+            result = self._core.run_retention(confirm_clock=True, proof=proof)
+            self._after_data_change()
+            return result
 
-    def clear_personal_data(self) -> ClearReport | None:
-        """None while locked. Screens are cleared even after a partial failure: whatever went
-        must not stay on display."""
-        try:
-            report = self._core.clear_personal_data()
-        except LockedError:
-            return None
-        self.messages.clear()
-        self.conversation_changed.emit()
-        self.conversation_reset.emit()
-        self._after_data_change()
-        self.data_deleted.emit()
-        self.settings_changed.emit("*")
-        return report
+        return self._with_owner(CONFIRM_CLOCK, confirm, done)
 
-    def request_factory_reset(self) -> bool:
-        """Cancel everything waiting and ask the app to close and remove Eva's files.
-        False while locked."""
-        try:
-            self._core.begin_factory_reset()
-        except LockedError:
-            return False
-        self._after_data_change()
-        self.factory_reset_requested.emit()
-        return True
+    def delete_reminder_history(self, done: Done[int] = _ignore) -> int | None:
+        def delete(proof: Proof | None) -> int:
+            removed = self._core.delete_reminder_history(proof)
+            self._after_data_change()
+            return removed
+
+        return self._with_owner(DELETE_REMINDERS, delete, done)
+
+    def clear_personal_data(self, done: Done[ClearReport] = _ignore) -> ClearReport | None:
+        """Screens are cleared even after a partial failure: whatever went must not stay on
+        display."""
+
+        def clear(proof: Proof | None) -> ClearReport:
+            report = self._core.clear_personal_data(proof)
+            self.messages.clear()
+            self.conversation_changed.emit()
+            self.conversation_reset.emit()
+            self._after_data_change()
+            self.data_deleted.emit()
+            self.settings_changed.emit("*")
+            return report
+
+        return self._with_owner(CLEAR_PERSONAL, clear, done)
+
+    def request_factory_reset(self, done: Done[bool] = _ignore) -> bool:
+        """Cancel everything waiting and ask the app to close and remove Eva's files."""
+
+        def begin(proof: Proof | None) -> bool:
+            self._core.begin_factory_reset(proof)
+            self._after_data_change()
+            self.factory_reset_requested.emit()
+            return True
+
+        return bool(self._with_owner(FACTORY_RESET, begin, done))
 
     def _after_data_change(self) -> None:
         self.reminders_changed.emit()
@@ -511,20 +862,22 @@ class DesktopController(QObject):
 
     def toggle_pause(self) -> None:
         if self._core.paused:
-            try:
-                self._core.resume()
-            except LockedError:
-                self._say("Eva is locked. Unlock it, then resume.")
-                return
-            self._say("Eva resumed. New requests are allowed again.")
-        else:
-            canceled = self._core.pause()
-            suffix = (
-                f" {canceled} pending request{'s' if canceled != 1 else ''} canceled."
-                if canceled
-                else ""
-            )
-            self._say(f"Eva is paused. New requests are blocked.{suffix}")
+            self._with_owner(RESUME, self._core.resume, self._resumed)
+            return
+        canceled = self._core.pause()
+        suffix = (
+            f" {canceled} pending request{'s' if canceled != 1 else ''} canceled."
+            if canceled
+            else ""
+        )
+        self._say(f"Eva is paused. New requests are blocked.{suffix}")
+        self._after_control()
+
+    def _resumed(self, _result: None, problem: str) -> None:
+        if self._core.paused:
+            self._say("Eva is locked. Unlock it, then resume." if self.locked else problem)
+            return
+        self._say("Eva resumed. New requests are allowed again.")
         self._after_control()
 
     def stop(self) -> None:
@@ -540,8 +893,60 @@ class DesktopController(QObject):
         self._core.lock()
         self._after_control()
 
-    def unlock(self) -> None:
-        self._core.unlock()
+    def lock_with_windows(self) -> None:
+        """Windows locked, switched user or went to sleep. The screen follows even if saving
+        the lock failed: the core is closed either way."""
+        if self._closed:
+            return
+        try:
+            self._core.lock(by_windows=True)
+        finally:
+            self._after_control()
+
+    def unlock(self, done: Done[None] = _ignore) -> None:
+        def unlock(proof: Proof | None) -> None:
+            self._core.unlock(proof)
+            self._after_unlock()
+
+        self._with_owner(self._core.unlock_action(), unlock, done, while_locked=True)
+
+    def _after_unlock(self) -> None:
+        self.identity_changed.emit()
+        self._after_control()
+        wrong = self._core.take_recovery_warnings()
+        if wrong:
+            times = (
+                "A wrong recovery code was" if wrong == 1 else f"{wrong} wrong recovery codes were"
+            )
+            self._say(
+                f"{times} entered since you last unlocked Eva. If that wasn't you, someone else "
+                "has been at this PC. Your data stayed closed."
+            )
+            self.activity_changed.emit()
+
+    @property
+    def private(self) -> bool:
+        return self._core.private
+
+    @property
+    def lockdown(self) -> bool:
+        return self._core.lockdown
+
+    def set_private(self, on: bool, done: Done[None] = _ignore) -> None:
+        def change(proof: Proof | None) -> None:
+            self._core.set_private(on, proof)
+            self._after_control()
+            self.reminders_changed.emit()
+            self.settings_changed.emit("profile.display_name")
+
+        if on:  # never needs the owner: it only hides more
+            change(None)
+            done(None, "")
+            return
+        self._with_owner(LEAVE_PRIVATE, change, done)
+
+    def start_lockdown(self) -> None:
+        self._core.start_lockdown()
         self._after_control()
 
     def _after_control(self) -> None:

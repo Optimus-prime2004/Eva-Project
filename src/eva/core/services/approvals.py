@@ -117,7 +117,9 @@ class ApprovalService:
         executors: Mapping[str, Executor],
         *,
         ttl: timedelta = LOCAL_TTL,
+        demo: bool = False,
     ) -> None:
+        """``demo``: this folder is a demo folder, where approving needs no proof."""
         self._store = store
         self._clock = clock
         self._policy = policy
@@ -125,6 +127,7 @@ class ApprovalService:
         self._device_id = device_id
         self._executors = executors
         self._ttl = ttl
+        self._demo = demo
         self._deadlines: dict[str, float] = {}  # request id -> monotonic deadline
         self._wall_ref = clock.now()
         self._mono_ref = clock.monotonic()
@@ -213,7 +216,18 @@ class ApprovalService:
 
     # -- owner decisions -------------------------------------------------------------------
 
-    def approve(self, request_id: str, digest_seen: bytes, ctx: PolicyContext) -> ApprovalResult:
+    def approve(
+        self,
+        request_id: str,
+        digest_seen: bytes,
+        ctx: PolicyContext,
+        *,
+        evidence: bytes | None = None,
+    ) -> ApprovalResult:
+        """``evidence`` is what the identity service returned for exactly this request. Without
+        it nothing is approved, except in a demo folder."""
+        if evidence is None and not self._demo:
+            return ApprovalResult(False, "not_verified")
         now, mono = self._clock.now(), self._clock.monotonic()
         with self._store.transaction() as tx:
             request = tx.get_request(request_id)
@@ -226,18 +240,20 @@ class ApprovalService:
                 return ApprovalResult(False, "expired")
             if ctx.origin is not request.origin:
                 return ApprovalResult(False, "origin_not_allowed")
-            if ctx.paused or ctx.locked:
-                return ApprovalResult(False, "paused" if ctx.paused else "locked")
+            if ctx.paused or ctx.locked or ctx.needs_setup:
+                code = "paused" if ctx.paused else "locked" if ctx.locked else "setup_needed"
+                return ApprovalResult(False, code)
             if not digest_matches(request, digest_seen):
                 self._close(tx, request, RequestState.CANCELED, now, "canceled", "digest_mismatch")
                 return ApprovalResult(False, "digest_mismatch")
             approval = Approval(
                 request_id,
                 Decision.APPROVE,
-                ApprovalMethod.LOCAL_DEMO,
+                ApprovalMethod.LOCAL_DEMO if evidence is None else ApprovalMethod.WINDOWS_HELLO,
                 self._device_id,
                 digest_seen,
                 now,
+                evidence,
             )
             if not tx.insert_approval(approval):
                 return ApprovalResult(False, "already_decided")
@@ -263,7 +279,7 @@ class ApprovalService:
             approval = Approval(
                 request_id,
                 Decision.DENY,
-                ApprovalMethod.LOCAL_DEMO,
+                ApprovalMethod.NONE,
                 self._device_id,
                 request.content_digest,
                 now,

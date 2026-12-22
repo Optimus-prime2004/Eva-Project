@@ -5,10 +5,11 @@ synthetic data in a throwaway data folder, on the real Windows platform.
     .venv\\Scripts\\python.exe scripts\\capture_screenshots.py C:\\path\\to\\empty-folder --scaling
 
 The first form walks through every screen in the dark and the light theme and writes
-docs/screenshots/e0.2/{dark,light}/. The second renders the main and approval windows at
+docs/screenshots/e1a/{dark,light}/. The second renders the main and approval windows at
 100, 125, 150, 175 and 200 % for 1366x768, 1920x1080 and 2560x1440 screens and checks the
 layout of each. The folder must be empty or missing and must not be Eva's real data folder.
-Every step checks what it expects; the script exits non-zero if any check fails.
+Every step checks what it expects; the script exits non-zero if any check fails. Windows Hello
+is the tests' software stand-in: this script never shows a Windows prompt.
 """
 
 from __future__ import annotations
@@ -18,12 +19,13 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 from PySide6.QtCore import QCoreApplication, QPoint, QRect  # noqa: E402
 from PySide6.QtGui import QColor, QPixmap, QRegion  # noqa: E402
@@ -34,10 +36,13 @@ from PySide6.QtWidgets import (  # noqa: E402
     QScrollArea,
     QWidget,
 )
+from tests.owner import FakeHello  # noqa: E402
 
-from eva.app import Composition, compose  # noqa: E402
+from eva.app import KEY_MISSING_TEXT, WITH_CODE_TEXT, Composition, compose, seed_demo  # noqa: E402
+from eva.core.application import CodeCheck, HelloStatus  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.desktop.ui.dialogs import ConfirmDialog  # noqa: E402
+from eva.desktop.ui.identity_dialogs import RecoveryDialog, SetupDialog, Step  # noqa: E402
 from eva.desktop.ui.main_window import MainWindow  # noqa: E402
 from eva.desktop.ui.onboarding import OnboardingDialog  # noqa: E402
 from eva.desktop.ui.pages.privacy import FACTORY_RESET  # noqa: E402
@@ -45,7 +50,7 @@ from eva.desktop.ui.theme import ThemeManager, active_tokens  # noqa: E402
 from eva.infra.paths import data_dir, ensure_layout  # noqa: E402
 from eva.infra.security.dpapi import DpapiKeyProtector  # noqa: E402
 
-OUT = ROOT / "docs" / "screenshots" / "e0.2"
+OUT = ROOT / "docs" / "screenshots" / "e1a"
 START = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)  # 08:30 in Asia/Kolkata
 ZONE = "Asia/Kolkata"
 SYNTHETIC_NAME = "Asha"  # a made-up name for the greeting
@@ -118,11 +123,25 @@ def approve_next(c: Composition) -> None:
     pump()
 
 
-def open_composition(app: QApplication, data: Path, clock: ManualClock) -> Composition:
+def open_composition(
+    app: QApplication, data: Path, clock: ManualClock, hello: FakeHello | None
+) -> Composition:
+    """A normal folder with the stand-in for Windows Hello, or, without one, a demo folder."""
     return compose(
         app, ensure_layout(data), protector=DpapiKeyProtector(), clock=clock, zone=ZONE,
-        reduce_motion=True, use_tray=False, use_hotkey=False,
+        reduce_motion=True, use_tray=False, use_hotkey=False, hello=hello, demo=hello is None,
     )  # fmt: skip
+
+
+def set_up(c: Composition) -> SetupDialog:
+    """Windows Hello and the recovery code, up to the last page."""
+    dialog = c.window.show_setup()
+    dialog.main_button.click()
+    code = dialog.code_label.text()
+    dialog.main_button.click()
+    dialog.copy_input.setText(code)
+    dialog.main_button.click()
+    return dialog
 
 
 # -- the walkthrough --------------------------------------------------------------------------
@@ -132,14 +151,107 @@ def walkthrough(app: QApplication, data: Path, mode: str) -> None:
     folder = OUT / mode
     folder.mkdir(parents=True, exist_ok=True)
     clock = ManualClock(START)
-    c = open_composition(app, data, clock)
+    hello = FakeHello()
+    c = open_composition(app, data, clock, hello)
     try:
-        _walk(c, clock, folder, mode)
+        _walk(c, clock, hello, folder, mode)
     finally:
         c.shutdown()
+    demo = open_composition(app, data.with_name(f"{mode}-demo"), ManualClock(START), None)
+    try:
+        _walk_demo(demo, folder, mode)
+    finally:
+        demo.shutdown()
 
 
-def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
+def _walk_demo(c: Composition, folder: Path, mode: str) -> None:
+    window, controller = c.window, c.controller
+    seed_demo(c.core)
+    controller.set_setting("ui.theme", mode)
+    controller.set_setting("ui.onboarded", True)
+    window.resize(1280, 800)
+    window.show()
+    controller.startup()
+    pump(0.4)
+    check(window.demo_strip.isVisible(), f"[{mode}] a demo folder says it is one")
+    save(window, folder, "30-demo-home.png")
+    say(c, "remind me to stretch in 5 minutes")
+    save(window.approval_windows()[0], folder, "31-demo-approval.png")
+    window.lock_button.click()
+    save(window, folder, "32-demo-locked.png")
+    window.unlock_button.click()
+
+
+def _walk_setup(c: Composition, folder: Path, mode: str) -> None:
+    window = c.window
+    check(isinstance(window._identity_dialog, SetupDialog), f"[{mode}] setup follows the tour")
+    window.close_all_popups()
+    save(window, folder, "04-home-before-setup.png")
+    window.show_page(window.reminders_page)
+    save(window, folder, "05-reminders-before-setup.png")
+    window.show_page(window.home)
+    dialog = window.show_setup()
+    save(dialog, folder, "06-setup-hello.png")
+    dialog.main_button.click()
+    check(dialog.step() is Step.CODE, f"[{mode}] the recovery code follows Windows Hello")
+    save(dialog, folder, "07-setup-code.png")
+    code = dialog.code_label.text()
+    dialog.main_button.click()
+    save(dialog, folder, "08-setup-copy.png")
+    dialog.copy_input.setText(code)
+    dialog.main_button.click()
+    check(dialog.step() is Step.DONE, f"[{mode}] setup ends")
+    save(dialog, folder, "09-setup-done.png")
+    dialog.main_button.click()
+    c.controller.set_display_name(SYNTHETIC_NAME)
+    pump()
+
+
+def _walk_identity(
+    c: Composition, clock: ManualClock, hello: FakeHello, folder: Path, mode: str
+) -> None:
+    window, controller = c.window, c.controller
+    window.show_page(window.home)
+    controller.new_conversation()
+    controller.set_private(True)
+    pump()
+    check(window.private_banner.isVisible(), f"[{mode}] Private mode says it is on")
+    save(window, folder, "33-private-mode.png")
+    window.show_page(window.privacy_page)
+    save(window, folder, "34-privacy-private-mode.png")
+    controller.set_private(False)
+    controller.start_lockdown()
+    save(window, folder, "35-lockdown.png")
+    hello.answer = HelloStatus.CANCELED
+    window.unlock_button.click()
+    check(controller.locked, f"[{mode}] a canceled prompt unlocks nothing")
+    save(window, folder, "36-unlock-canceled.png")
+    dialog = window.show_recovery()
+    save(dialog, folder, "37-recovery.png")
+    for _ in range(5):
+        dialog.input.setText("AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA")
+        dialog.continue_button.click()
+    check(not dialog.continue_button.isEnabled(), f"[{mode}] five wrong codes make it wait")
+    save(dialog, folder, "38-recovery-wait.png")
+    dialog.reject()
+    hello.answer = HelloStatus.OK
+    window.unlock_button.click()
+    check(not controller.locked, f"[{mode}] Windows Hello ends Lockdown")
+    window.show_page(window.home)
+    check("wrong recovery codes" in controller.messages[-1].text, f"[{mode}] wrong codes told")
+    save(window, folder, "39-wrong-codes-reported.png")
+    lost = RecoveryDialog(
+        None,
+        title="Eva can't open your data",
+        lead=KEY_MISSING_TEXT + WITH_CODE_TEXT,
+        check=lambda _code: CodeCheck(False),
+    )
+    lost.show()
+    save(lost, folder, "40-key-missing.png")
+    lost.close()
+
+
+def _walk(c: Composition, clock: ManualClock, hello: FakeHello, folder: Path, mode: str) -> None:
     window, controller = c.window, c.controller
     manager = ThemeManager.instance()
     if manager is None:
@@ -157,19 +269,18 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
         return
     save(tour, folder, "01-welcome-1.png")
     tour.next_button.click()
-    tour.name_input.setText(SYNTHETIC_NAME)
     save(tour, folder, "02-welcome-2.png")
     tour.next_button.click()
     save(tour, folder, "03-welcome-3.png")
     tour.next_button.click()
     pump()
-    check(controller.display_name() == SYNTHETIC_NAME, f"[{mode}] the tour saves the name")
+    _walk_setup(c, folder, mode)
     check(window.maybe_onboard() is None, f"[{mode}] the tour does not open twice")
 
     check(window.home.greeting_label.text().endswith(SYNTHETIC_NAME), f"[{mode}] greeting")
-    save(window, folder, "04-home.png")
+    save(window, folder, "10-home.png")
     window.show_page(window.reminders_page)
-    save(window, folder, "05-reminders-empty.png")
+    save(window, folder, "11-reminders-empty.png")
     window.show_page(window.home)
 
     say(c, "what can you do?")
@@ -180,14 +291,19 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
     check(not approval.approve_button.isEnabled(), f"[{mode}] Approve starts disabled")
     check(approval.focusWidget() is approval.deny_button, f"[{mode}] Deny has the focus")
     check(window.home.pending_strip.isVisible(), f"[{mode}] the waiting request is shown")
-    save(window, folder, "06-home-waiting.png")
+    save(window, folder, "12-home-waiting.png")
     pump(1.2)
     check(approval.approve_button.isEnabled(), f"[{mode}] Approve arms after one second")
-    save(approval, folder, "07-approval.png")
+    save(approval, folder, "13-approval.png")
+    hello.hold = True
     approval.approve_button.click()
+    check(not c.core.reminders(), f"[{mode}] nothing is created while Windows Hello asks")
+    save(approval, folder, "14-approval-hello.png")
+    hello.answer_now()
+    hello.hold = False
     pump()
     check(controller.messages[-1].text.startswith("Approved once."), f"[{mode}] approved once")
-    save(window, folder, "08-conversation.png")
+    save(window, folder, "15-conversation.png")
 
     say(c, "remind me to stretch in 2 minutes")
     approve_next(c)
@@ -196,30 +312,30 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
     pump()
     check(window.reminder_popup.isVisible(), f"[{mode}] a due reminder opens its card")
     check(window.reminder_popup.title_label.text() == "Stretch", f"[{mode}] card shows it")
-    save_floating(window.reminder_popup, folder, "09-reminder-card.png")
+    save_floating(window.reminder_popup, folder, "16-reminder-card.png")
     window.reminder_popup.dismiss_button.click()
 
     window.show_page(window.reminders_page)
     check(window.reminders_page.upcoming_titles() == ["Call the plumber"], f"[{mode}] listed")
-    save(window, folder, "10-reminders.png")
+    save(window, folder, "17-reminders.png")
     window.show_page(window.activity_page)
     window.activity_page.verify_button.click()
     check(
         window.activity_page.verify_label.text().startswith("History verified"),
         f"[{mode}] activity history verifies",
     )
-    save(window, folder, "11-activity.png")
+    save(window, folder, "18-activity.png")
     window.show_page(window.privacy_page)
-    save(window, folder, "12-privacy.png")
-    save_full_page(window.privacy_page, folder, "12-privacy-full.png")
+    save(window, folder, "19-privacy.png")
+    save_full_page(window.privacy_page, folder, "19-privacy-full.png")
     window.show_page(window.settings_page)
-    save(window, folder, "13-settings.png")
-    save_full_page(window.settings_page, folder, "13-settings-full.png")
+    save(window, folder, "20-settings.png")
+    save_full_page(window.settings_page, folder, "20-settings-full.png")
 
     dialog = ConfirmDialog(window, FACTORY_RESET)
     dialog.show()
     check(not dialog.confirm_button.isEnabled(), f"[{mode}] delete-all waits for the word")
-    save(dialog, folder, "14-factory-reset.png")
+    save(dialog, folder, "21-factory-reset.png")
     dialog.reject()
 
     window.show_page(window.home)
@@ -229,33 +345,36 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
     window.overlay.send_button.click()
     pump()
     check(window.overlay.reply_label.text() != "", f"[{mode}] quick ask answers")
-    save_floating(window.overlay, folder, "15-quick-ask.png")
+    save_floating(window.overlay, folder, "22-quick-ask.png")
     window.overlay.hide()
 
     window.pause_button.click()
     say(c, "remind me to stretch in 5 minutes")
     check(window.paused_banner.isVisible(), f"[{mode}] the paused notice shows")
     check(not window.approval_windows(), f"[{mode}] paused Eva opens no approval window")
-    save(window, folder, "16-paused.png")
+    save(window, folder, "23-paused.png")
     window.pause_button.click()
 
     window.lock_button.click()
     check(window.is_content_hidden(), f"[{mode}] lock hides every page")
-    save(window, folder, "17-locked.png")
+    save(window, folder, "24-locked.png")
     window.unlock_button.click()
 
     controller.report_error()
     pump()
     check(window.error_banner.isVisible(), f"[{mode}] an unexpected error shows a notice")
-    save(window, folder, "18-error-notice.png")
-    window.error_banner.hide()
+    save(window, folder, "25-error-notice.png")
+    next(b for b in window.error_banner.findChildren(QAbstractButton)).click()
+    check(not window.error_banner.isVisible(), f"[{mode}] the notice can be dismissed")
     pump(4.3)  # the error look settles back to Ready after four seconds
 
     window.resize(600, 680)
     pump(0.3)
     check(window.sidebar.is_collapsed(), f"[{mode}] the sidebar folds to icons below 900 px")
-    save(window, folder, "19-narrow.png")
+    save(window, folder, "26-narrow.png")
     window.resize(1280, 800)
+
+    _walk_identity(c, clock, hello, folder, mode)
 
     # A clock that jumps a year ahead puts clean-up on hold instead of deleting history.
     clock.set_wall(START + timedelta(days=400))
@@ -263,7 +382,7 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
     pump()
     check(window.retention_banner.isVisible(), f"[{mode}] a clock jump holds clean-up")
     window.show_page(window.privacy_page)
-    save(window, folder, "20-clean-up-on-hold.png")
+    save(window, folder, "27-clean-up-on-hold.png")
 
 
 # -- the scaling matrix -----------------------------------------------------------------------
@@ -302,12 +421,24 @@ def _confirm(window: MainWindow) -> tuple[Any, list[QWidget]]:
     return dialog, [dialog.cancel_button, dialog.confirm_button]
 
 
+def _code(window: MainWindow, c: Composition) -> tuple[Any, list[QWidget]]:
+    dialog = SetupDialog(c.controller, window, start=Step.CODE)
+    return dialog, [dialog.main_button, dialog.second_button]
+
+
+def _recovery(window: MainWindow) -> tuple[Any, list[QWidget]]:
+    dialog = RecoveryDialog(
+        window, lead=KEY_MISSING_TEXT + WITH_CODE_TEXT, check=lambda _code: CodeCheck(False)
+    )
+    return dialog, [dialog.fresh_button, dialog.cancel_button, dialog.continue_button]
+
+
 def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale: float) -> int:
     width, height = logical_size(screen, scale)
     tag = f"{screen[0]}x{screen[1]}-{round(scale * 100)}"
     folder = OUT / "scaling"
     folder.mkdir(parents=True, exist_ok=True)
-    c = open_composition(app, data, ManualClock(START))
+    c = open_composition(app, data, ManualClock(START), FakeHello())
     result: dict[str, object] = {
         "screen": tag,
         "logical": f"{width}x{height}",
@@ -325,6 +456,7 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
         window.show()
         c.controller.startup()
         pump(0.4)
+        set_up(c).close()
         say(c, "remind me to call the plumber at 5 pm")
         pump(0.3)
         result["scale"] = window.devicePixelRatioF()
@@ -379,6 +511,8 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
         for name, dialog, buttons in (
             ("welcome", *_welcome(window, c)),
             ("factory reset", *_confirm(window)),
+            ("recovery code", *_code(window, c)),
+            ("recovery", *_recovery(window)),
         ):
             dialog.show()
             pump(0.1)
@@ -402,40 +536,47 @@ def physical_screen() -> tuple[int, int]:
     """This PC's primary screen in physical pixels."""
     import ctypes
 
-    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    user32 = ctypes.windll.user32
     user32.SetProcessDPIAware()
     return int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
 
 
+def _render(data: Path, screen: tuple[int, int], scale: float, larger: bool) -> dict[str, Any]:
+    env = dict(os.environ, QT_ENABLE_HIGHDPI_SCALING="0", QT_SCALE_FACTOR=str(scale))
+    if larger:
+        env["QT_QPA_PLATFORM"] = "offscreen"
+    size = f"{screen[0]}x{screen[1]}"
+    folder = data / f"{size}-{round(scale * 100)}"
+    done = subprocess.run(
+        [sys.executable, __file__, str(folder), "--child", size, str(scale)],
+        env=env, capture_output=True, text=True, check=False, timeout=180,
+    )  # fmt: skip
+    lines = [ln for ln in done.stdout.splitlines() if ln.startswith("RESULT ")]
+    if not lines:
+        raise SystemExit(f"no result for {screen} at {scale}\n{done.stdout}\n{done.stderr}"[-3000:])
+    row: dict[str, Any] = json.loads(lines[-1].removeprefix("RESULT "))
+    row["failed"] = done.returncode != 0
+    return row
+
+
 def scaling_matrix(data: Path) -> int:
-    rows, failed = [], 0
     here = physical_screen()
     print(f"this PC's screen: {here[0]}x{here[1]}")
-    for screen in SCREENS:
+
+    def render(case: tuple[tuple[int, int], float]) -> dict[str, Any]:
+        screen, scale = case
         # Windows keeps a window within the screen, so a larger screen is rendered offscreen.
-        larger = screen[0] > here[0] or screen[1] > here[1]
-        for scale in SCALES:
-            env = dict(os.environ, QT_ENABLE_HIGHDPI_SCALING="0", QT_SCALE_FACTOR=str(scale))
-            if larger:
-                env["QT_QPA_PLATFORM"] = "offscreen"
-            folder = data / f"{screen[0]}x{screen[1]}-{round(scale * 100)}"
-            done = subprocess.run(
-                [sys.executable, __file__, str(folder), "--child", f"{screen[0]}x{screen[1]}",
-                 str(scale)],
-                env=env, capture_output=True, text=True, check=False, timeout=180,
-            )  # fmt: skip
-            lines = [ln for ln in done.stdout.splitlines() if ln.startswith("RESULT ")]
-            if not lines:
-                print(done.stdout[-2000:], done.stderr[-2000:])
-                raise SystemExit(f"no result for {screen} at {scale}")
-            row = json.loads(lines[-1].removeprefix("RESULT "))
-            rows.append(row)
-            failed += done.returncode != 0
-            if not row["supported"]:
-                verdict = f"smaller than Eva's minimum window ({row['minimum']}): not supported"
-            else:
-                verdict = "ok" if not row["problems"] else "; ".join(row["problems"])
-            print(f"{row['screen']:>15}  {row['platform']:>9}  {row['logical']:>10}  {verdict}")
+        return _render(data, screen, scale, screen[0] > here[0] or screen[1] > here[1])
+
+    with ThreadPoolExecutor(4) as pool:  # each size is a process of its own
+        rows = list(pool.map(render, [(screen, scale) for screen in SCREENS for scale in SCALES]))
+    failed = sum(row.pop("failed") for row in rows)
+    for row in rows:
+        if not row["supported"]:
+            verdict = f"smaller than Eva's minimum window ({row['minimum']}): not supported"
+        else:
+            verdict = "ok" if not row["problems"] else "; ".join(row["problems"])
+        print(f"{row['screen']:>15}  {row['platform']:>9}  {row['logical']:>10}  {verdict}")
     (OUT / "scaling" / "results.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     return 1 if failed else 0
 

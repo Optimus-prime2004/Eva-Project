@@ -345,6 +345,7 @@ typing-extensions==4.16.0 \
     #   pydantic
     #   pydantic-core
     #   typing-inspection
+    #   winrt-runtime
 typing-inspection==0.4.5 \
     --hash=sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7 \
     --hash=sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
@@ -352,4 +353,77 @@ typing-inspection==0.4.5 \
 tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
+    # via -r requirements/runtime.in
+winrt-runtime==4.2.1 ; sys_platform == "win32" \
+    --hash=sha256:1537eb3fcc6b806e763dccba799c5a02766385db6e19aa2a8dec60be0675ff6c \
+    --hash=sha256:250f1ce8627f218fd7a450f04426d9c4ab2972237e0b47cf552fdce483b8d505 \
+    --hash=sha256:27d0b45adbcddeb3949b5f19ac3b1533664a5b3748dd4a8ca2fd5cebebf5830f \
+    --hash=sha256:2fb89c1378b11a1e7688f3cab6b89b4a6dae3084a3201e799c74c15563875c1b \
+    --hash=sha256:47fbf015d6582e78c60ca2017d53c12d4bff2beb70c59b75c55ed51d72155048 \
+    --hash=sha256:5bd607fe329d4823fe3278105eedc4194efd60bd1eaba18103a93b3b2c90fe4d \
+    --hash=sha256:63c1105fd84c96e5db9757364333645d4f5cfe56907d40538a1bb3b19394c32c \
+    --hash=sha256:7d513c7d6913640204dfb722a48333c0270f4d662baa3d548ce7f1f7714c3bbf \
+    --hash=sha256:7f1032ed4563a954520cda22510d5ad2c5be0e4223be1cff0f658010435106b6 \
+    --hash=sha256:8125fbc026783f8aa251e1bbeba54999b6a23e69dc4cedda2e97a9c43541b803 \
+    --hash=sha256:85ba6203ac77d553af16d2f1b49291c68455d0f82368398062773dc32dcebceb \
+    --hash=sha256:8f85ca1f370477581c0084239d8a0d62c3ce36015a05a40c0c125846141f0124 \
+    --hash=sha256:9fc72129a9f2000fefe3aeaa03432c60631a7a5a766fb53a4ba1f3bf1b8179ac \
+    --hash=sha256:a098bbf9aa226427213cb65c2271a7973ea6e630acba191cbda5ade48be74caa \
+    --hash=sha256:a74e160e7d6dce4f526fd8f8e9b1caef89c4bbd85635c86380900f09c604a701 \
+    --hash=sha256:b190496cde441d80b238878f760d958f7f65a21173a4faafc589b199f7b6b088 \
+    --hash=sha256:b3d19ff89d585088b28835302e32fff4d41c8f05a3aedb393ca119a1caf5f0d2 \
+    --hash=sha256:c2546d082c071cbf5d8eac6faf2189a4124b84b8d03efe5b2355aeb0eeaa5fca \
+    --hash=sha256:c4c82b8aace86435f833059d583679e5dfb55260328609ddb8a8ba26bd79036c \
+    --hash=sha256:c538be372db10a2864775acc5becb8e00c296d27a7e164ae6c3f2c11cd546697 \
+    --hash=sha256:da9b2e9629fda87d85fe6182329e9198237f40c6f355bc830072db853c27ee15 \
+    --hash=sha256:ea34b6b9a19409225b0f798e16201a08c1eb48b132a18fb80b0b952ac4c0548e
+    # via
+    #   -r requirements/runtime.in
+    #   winrt-windows-foundation
+    #   winrt-windows-foundation-collections
+    #   winrt-windows-foundation-metadata
+    #   winrt-windows-security-credentials
+    #   winrt-windows-security-cryptography-core
+    #   winrt-windows-storage-streams
+    #   winrt-windows-ui
+winrt-windows-foundation==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:6ea26d3eba0a2ca7652f7aabb86d4d6887506a5ea2daad9c5784ee0359d4097d \
+    --hash=sha256:c981f6d12d4cdaf0883a79973acc8cb3e7ad5be81b2d35efb4d0551a87f8f861
+    # via
+    #   -r requirements/runtime.in
+    #   winrt-windows-foundation-collections
+    #   winrt-windows-security-credentials
+    #   winrt-windows-security-cryptography-core
+    #   winrt-windows-storage-streams
+winrt-windows-foundation-collections==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:17a3e919d23d6ad35fd2ecb81b2a0ef54e52a1095b4e80b364ef9b98a2f48510 \
+    --hash=sha256:a4bf6ec4f714c7feb00edb2bb3bd04231828eb81ae7a21ae50c19e3ad703f5a7
+    # via
+    #   -r requirements/runtime.in
+    #   winrt-windows-foundation
+    #   winrt-windows-security-credentials
+    #   winrt-windows-security-cryptography-core
+    #   winrt-windows-storage-streams
+winrt-windows-foundation-metadata==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:11a94e419d2a36e574d23d9e2b92da10b089e889bfd882639da23a41f5038463 \
+    --hash=sha256:ff9a1bc4437d5ad6ad7df2e881ceadb05042acb8da802d913018fc215b162552
+    # via -r requirements/runtime.in
+winrt-windows-security-credentials==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:ad1fe5a079e96a998b34d1b9606d9137bd79f4aa4cdacb1ac32c45bcefd03a5c \
+    --hash=sha256:f80dbabb1a336ea5f360c903ebb7d0dc29ca70e0eb9e3786f8b4856e3a26b23a
+    # via -r requirements/runtime.in
+winrt-windows-security-cryptography-core==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:a34bd72b71506a452d96ae6c6f4729fecc9292dc8373866aac52eda297331564 \
+    --hash=sha256:cc3147ee51438c964fb27b6461b5f4287a01041228bc0b3bedb85878e6c944d4
+    # via -r requirements/runtime.in
+winrt-windows-storage-streams==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:b6ac387a83520ee3c4f27ee728612c108751fcbeaa1af7cddc75e786ec8fe7c3 \
+    --hash=sha256:e50fe31d3e4613ebacb1247e6f9b26483ed0220a7fe900fa363c908066707fbc
+    # via
+    #   -r requirements/runtime.in
+    #   winrt-windows-security-credentials
+    #   winrt-windows-security-cryptography-core
+winrt-windows-ui==4!10.0.28000.3231 ; sys_platform == "win32" \
+    --hash=sha256:598f38670eb9e255c7406d95a7ec6dd8506507ab1b24848a013a24782c72679e \
+    --hash=sha256:796db00aaa8d6b671ab196b0244e51d210c6b77f8678355421e9a64343410e30
     # via -r requirements/runtime.in

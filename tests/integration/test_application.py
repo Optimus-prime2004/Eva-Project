@@ -89,7 +89,7 @@ def test_request_view_shows_preview_and_demo_label(env: Env, clock: ManualClock)
     assert view.title == "Create a reminder?"
     assert ("Reminder", "Call the bank") in view.rows
     assert view.approval_label == (
-        "Demo confirmation. Device verification with Windows Hello comes in milestone E1."
+        "Demo: synthetic data only, no real authentication. Anyone can approve this."
     )
     assert view.seconds_left == 120
     clock.advance(30)

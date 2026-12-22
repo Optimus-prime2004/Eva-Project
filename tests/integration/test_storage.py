@@ -36,7 +36,7 @@ def test_fresh_database_is_migrated_once(tmp_path: Path) -> None:
     env = make_env(tmp_path)
     env = reopen(env)
     rows = env.store.connection.execute("SELECT version FROM schema_migrations").fetchall()
-    assert rows == [(1,), (2,)]  # v1 (E0) and v2 private settings (E0.1)
+    assert rows == [(1,), (2,), (3,)]  # E0, private settings (E0.1), identity (E1a)
 
 
 def test_modified_migration_checksum_refuses_startup(tmp_path: Path) -> None:
@@ -61,12 +61,12 @@ def test_upgrade_takes_backup_first(tmp_path: Path) -> None:
     env = make_env(tmp_path)
     env.store.close()
     conn = open_database(tmp_path / "eva.db")
-    extra = [(3, "CREATE TABLE extra_test (id INTEGER PRIMARY KEY) STRICT;")]
+    extra = [(4, "CREATE TABLE extra_test (id INTEGER PRIMARY KEY) STRICT;")]
     try:
         migrate(conn, tmp_path / "backups", extra_migrations=extra, clock_now=T0)
     finally:
         conn.close()
-    assert list((tmp_path / "backups").glob("eva.db.bak-v2*"))
+    assert list((tmp_path / "backups").glob("eva.db.bak-v3*"))
 
 
 def test_request_round_trip_with_tamil(tmp_path: Path) -> None:

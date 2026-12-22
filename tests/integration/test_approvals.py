@@ -32,7 +32,7 @@ from eva.core.services.execution import (
     default_executors,
 )
 from eva.core.timeutil import utc_iso
-from tests.helpers import MARKER, T0, ZONE, Env, make_env, reopen, tamper_params
+from tests.helpers import MARKER, T0, ZONE, Env, is_demo, make_env, reopen, tamper_params
 
 S = RequestState
 SESSION = "S" * 26
@@ -86,8 +86,8 @@ def build(env: Env, clock: ManualClock, executors: Mapping[str, Executor] | None
     executors = executors or default_executors()
     policy = PolicyEngine(default_registry())
     recorder = ActivityRecorder(env.keyring.audit_mac, DEVICE)
-    approvals = ApprovalService(env.store, clock, policy, recorder, DEVICE, executors)
-    execution = ExecutionService(env.store, clock, policy, recorder, executors)
+    approvals = ApprovalService(env.store, clock, policy, recorder, DEVICE, executors, demo=True)
+    execution = ExecutionService(env.store, clock, policy, recorder, executors, authentic=is_demo)
     return Svc(env, clock, approvals, execution)
 
 

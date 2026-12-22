@@ -23,7 +23,8 @@
       "enum": [
         "local_demo",
         "windows_hello",
-        "android_keystore"
+        "android_keystore",
+        "none"
       ],
       "title": "Method",
       "type": "string"

@@ -5,13 +5,19 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from eva.core.audit.events import GENESIS, UNREADABLE_EVENT, ActivityEvent, ChainedEvent
+from eva.core.audit.events import (
+    GENESIS,
+    UNREADABLE_EVENT,
+    ActivityEvent,
+    ChainedEvent,
+    MacFn,
+)
 from eva.core.canonical import canonical_json
 from eva.core.domain.models import (
     UNREADABLE_TITLE,
@@ -19,6 +25,7 @@ from eva.core.domain.models import (
     Approval,
     ApprovalMethod,
     Cost,
+    Credential,
     Decision,
     JsonValue,
     Lateness,
@@ -31,6 +38,9 @@ from eva.core.domain.models import (
     RequestLifecycle,
 )
 from eva.core.domain.states import RequestState
+from eva.core.ports import Tx
+from eva.core.services.activity import seal_end
+from eva.core.services.identity import KIND_KEY, demo_mark, is_demo_mark
 from eva.core.timeutil import parse_utc_iso, utc_iso
 from eva.infra.files import remove_file
 from eva.infra.security.cipher import DecryptionError, FieldCipher
@@ -56,28 +66,89 @@ def open_database(path: Path) -> sqlite3.Connection:
 
 
 def open_store(
-    path: Path, keyring: KeyRing, *, backup_dir: Path, now: datetime | None = None
+    path: Path,
+    keyring: KeyRing,
+    *,
+    backup_dir: Path,
+    now: datetime | None = None,
+    demo: bool = False,
 ) -> SqliteStore:
+    """Open the database, or create it. ``demo`` must match what the folder is: a new database
+    becomes one or the other here, for good."""
     conn = open_database(path)
+    store = SqliteStore(conn, FieldCipher(keyring.field_key), backup_dir)
     try:
         _check_key(conn, keyring)
-        migrate(conn, backup_dir, clock_now=now or datetime.now(UTC))
+        fresh = _check_kind(conn, keyring, demo)
+        tx = SqliteTx(conn, FieldCipher(keyring.field_key))
+        migrate(
+            conn,
+            backup_dir,
+            clock_now=now or datetime.now(UTC),
+            after={
+                1: lambda: (
+                    tx.set_setting(KIND_KEY, demo_mark(keyring.audit_mac))
+                    if demo and fresh
+                    else None
+                ),
+                3: lambda: seal_end(tx, keyring.audit_mac),
+            },
+        )
         _record_key(conn, keyring)
     except BaseException:
         conn.close()
         raise
-    return SqliteStore(conn, FieldCipher(keyring.field_key), backup_dir)
+    return store
+
+
+class FolderKindError(Exception):
+    """A demo start on a normal folder, or the reverse. Nothing in the folder was changed."""
+
+
+def _check_kind(conn: sqlite3.Connection, keyring: KeyRing, demo: bool) -> bool:
+    """Before anything is written: is this folder of the kind Eva was started for? Every folder
+    without a genuine demo mark is normal. True for a database that is still new."""
+    if not _has_settings(conn):
+        return True
+    row = conn.execute("SELECT value_json FROM settings WHERE key=?", (KIND_KEY,)).fetchone()
+    if is_demo_mark(None if row is None else json.loads(row[0]), keyring.audit_mac) != demo:
+        raise FolderKindError("demo" if not demo else "normal")
+    return False
+
+
+def _has_settings(conn: sqlite3.Connection) -> bool:
+    found = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'")
+    return found.fetchone() is not None
 
 
 KEY_CHECK = "crypto.key_check"
+# Every encrypted column: table, key column, encrypted column.
+ENCRYPTED = (
+    ("devices", "id", "name_enc"),
+    ("action_requests", "id", "params_enc"),
+    ("action_requests", "id", "preview_enc"),
+    ("reminders", "id", "title_enc"),
+    ("private_settings", "key", "value_enc"),
+)
+
+
+def stored_key_check(path: Path) -> str | None:
+    """Which data key the database at ``path`` needs, without opening it for Eva."""
+    if not path.exists():
+        return None
+    conn = open_database(path)
+    try:
+        if not _has_settings(conn):
+            return None
+        row = conn.execute("SELECT value_json FROM settings WHERE key=?", (KEY_CHECK,)).fetchone()
+        return None if row is None else str(json.loads(row[0]))
+    finally:
+        conn.close()
 
 
 def _check_key(conn: sqlite3.Connection, keyring: KeyRing) -> None:
     """Refuse a key that belongs to another database, before anything is written."""
-    has_settings = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'"
-    ).fetchone()
-    if has_settings is None:
+    if not _has_settings(conn):
         return  # a new database
     row = conn.execute("SELECT value_json FROM settings WHERE key=?", (KEY_CHECK,)).fetchone()
     if row is not None and json.loads(row[0]) != keyring.key_check():
@@ -191,7 +262,30 @@ class SqliteStore:
             conn.execute("ROLLBACK")
             raise
         else:
-            conn.execute("COMMIT")
+            try:
+                conn.execute("COMMIT")
+            except sqlite3.Error:
+                if conn.in_transaction:  # left open, it would block every later change
+                    conn.execute("ROLLBACK")
+                raise
+
+    def rekey(self, old: KeyRing, new: KeyRing, reseal: Callable[[Tx, MacFn, MacFn], None]) -> None:
+        """Move every encrypted field and every seal to another data key, in one transaction.
+        The stored key check changes with it, so the database itself says which key it needs.
+        Once it does, call use_key."""
+        cipher = FieldCipher(new.field_key)
+        with self.transaction() as tx:
+            tx.reencrypt(cipher)
+            reseal(tx, old.audit_mac, new.audit_mac)
+            tx.set_setting(KEY_CHECK, new.key_check())
+
+    def use_key(self, keyring: KeyRing) -> None:
+        self._cipher = FieldCipher(keyring.field_key)
+
+    def key_check(self) -> str | None:
+        with self.transaction() as tx:
+            value = tx.get_setting(KEY_CHECK)
+        return value if isinstance(value, str) else None
 
     def close(self) -> None:
         self.connection.close()
@@ -209,6 +303,21 @@ class SqliteTx:
     def _dec(self, table: str, column: str, row_id: str, blob: bytes) -> Any:
         raw = self._cipher.decrypt(blob, f"eva:v1:{table}:{column}:{row_id}")
         return json.loads(raw.decode("utf-8"))
+
+    def reencrypt(self, cipher: FieldCipher) -> None:
+        """Every encrypted field under another key. One that can't be read stays as it is."""
+        for table, key, column in ENCRYPTED:
+            rows = self._c.execute(f"SELECT {key}, {column} FROM {table}").fetchall()  # noqa: S608
+            for row_id, blob in rows:
+                aad = f"eva:v1:{table}:{column}:{row_id}"
+                try:
+                    plain = self._cipher.decrypt(blob, aad)
+                except DecryptionError:
+                    continue
+                self._c.execute(
+                    f"UPDATE {table} SET {column}=? WHERE {key}=?",  # noqa: S608 - fixed names
+                    (cipher.encrypt(plain, aad), row_id),
+                )
 
     # -- action requests ------------------------------------------------------------------
     def insert_request(self, request: ActionRequest) -> None:
@@ -468,6 +577,48 @@ class SqliteTx:
         finally:
             self._c.execute("DELETE FROM audit_purge_guard")
         return cur.rowcount
+
+    def set_activity_macs(self, seq: int, prev_mac: bytes, row_mac: bytes) -> None:
+        self._c.execute("INSERT INTO audit_purge_guard (active) VALUES (1)")
+        try:
+            self._c.execute(
+                "UPDATE activity_log SET prev_mac=?, row_mac=? WHERE seq=?",
+                (prev_mac, row_mac, seq),
+            )
+        finally:
+            self._c.execute("DELETE FROM audit_purge_guard")
+
+    # -- the owner's credential -------------------------------------------------------------
+    def credentials(self) -> list[tuple[Credential, bytes]]:
+        rows = self._c.execute(
+            "SELECT id, kind, name, public_key, created_at, revoked_at, mac FROM auth_credentials"
+            " ORDER BY created_at"
+        ).fetchall()
+        out: list[tuple[Credential, bytes]] = []
+        for cid, kind, name, public_key, created, revoked, mac in rows:
+            try:
+                times = _req_dt(created), _dt(revoked)
+            except ValueError:  # changed outside Eva: its seal can't match either
+                times = datetime(1970, 1, 1, tzinfo=UTC), None
+            out.append((Credential(cid, kind, name, public_key, *times), _mac_bytes(mac)))
+        return out
+
+    def insert_credential(self, credential: Credential, mac: bytes) -> None:
+        c = credential
+        self._c.execute(
+            "INSERT INTO auth_credentials (id, kind, name, public_key, created_at, revoked_at,"
+            " mac) VALUES (?,?,?,?,?,?,?)",
+            (c.id, c.kind, c.name, c.public_key, _ts(c.created_at), _ts(c.revoked_at), mac),
+        )
+
+    def revoke_credential(self, credential_id: str, at: datetime, mac: bytes) -> None:
+        self._c.execute(
+            "UPDATE auth_credentials SET revoked_at=?, mac=? WHERE id=?",
+            (_ts(at), mac, credential_id),
+        )
+
+    def set_credential_mac(self, credential_id: str, mac: bytes) -> None:
+        self._c.execute("UPDATE auth_credentials SET mac=? WHERE id=?", (mac, credential_id))
 
     # -- retention and deletion -------------------------------------------------------------
     def reminder_lifecycles(self) -> list[ReminderLifecycle]:
