@@ -77,8 +77,9 @@ DELETE_REMINDERS = Confirmation(
 )
 DELETE_ALL = Confirmation(
     "Delete all local data?",
-    "Eva removes every reminder, request and activity entry, and resets your preferences "
-    "and name. The encryption key stays, so Eva keeps working. This cannot be undone.",
+    "Eva removes every reminder, request and activity entry and the copies kept from "
+    "before upgrades, and resets your preferences and name. The encryption key stays, so "
+    "Eva keeps working. This cannot be undone.",
     "Delete everything",
     typed_word="delete",
 )
@@ -214,7 +215,8 @@ class PrivacyPage(QWidget):
         deletion.add_row(
             SettingRow(
                 "All local data",
-                "Every reminder, request and activity entry, plus your preferences and name.",
+                "Every reminder, request and activity entry, the copies kept from before upgrades, "
+                "plus your preferences and name.",
                 self.delete_all_button,
             )
         )

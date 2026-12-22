@@ -237,3 +237,42 @@ def test_delete_all_data_returns_eva_to_a_fresh_start(env: Env, clock: ManualClo
     assert core.settings.get("ui.onboarded") is False
     assert [e.summary for e in core.activity()] == ["All local data deleted"]
     assert core.verify_history().ok
+
+
+def _backup(env: Env, at: timedelta, name: str = "eva.db.bak-v1-{}") -> Path:
+    """A migration backup written `at` before T0 (the migrator stamps names in UTC)."""
+    folder = env.data_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    path = folder / name.format((T0 - at).strftime("%Y%m%dT%H%M%S"))
+    path.write_bytes(b"an older copy of the database")
+    return path
+
+
+def test_delete_all_data_removes_migration_backups(env: Env, clock: ManualClock) -> None:
+    # A backup is a full copy of the database from before an upgrade: deleting all local
+    # data must take it too.
+    core = core_for(env, clock)
+    old, recent = _backup(env, timedelta(days=30)), _backup(env, timedelta(hours=1))
+    other = env.data_dir / "backups" / "notes.txt"  # not Eva's: left alone
+    other.write_bytes(b"x")
+    core.delete_all_data()
+    assert not old.exists() and not recent.exists()
+    assert other.exists()
+
+
+def test_clean_up_removes_migration_backups_after_seven_days(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    old, recent = _backup(env, timedelta(days=8)), _backup(env, timedelta(days=2))
+    core.run_retention()
+    assert not old.exists()
+    assert recent.exists()
+
+
+def test_held_clean_up_keeps_migration_backups(env: Env, clock: ManualClock) -> None:
+    core = core_for(env, clock)
+    core.run_retention()
+    clock.advance(40 * DAY)  # the clock jumps: nothing is removed until the owner checks it
+    later = core_for(reopen(env), clock)
+    old = _backup(env, timedelta(days=-30))  # 10 days old by the jumped clock
+    assert later.run_retention().held
+    assert old.exists()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -30,7 +31,7 @@ from eva.core.domain.models import (
 )
 from eva.core.domain.states import RequestState
 from eva.core.timeutil import parse_utc_iso, utc_iso
-from eva.infra.security.cipher import FieldCipher
+from eva.infra.security.cipher import DecryptionError, FieldCipher
 from eva.infra.security.keyring import KeyMismatchError, KeyRing
 from eva.infra.storage.migrator import migrate
 
@@ -63,7 +64,7 @@ def open_store(
     except BaseException:
         conn.close()
         raise
-    return SqliteStore(conn, FieldCipher(keyring.field_key))
+    return SqliteStore(conn, FieldCipher(keyring.field_key), backup_dir)
 
 
 KEY_CHECK = "crypto.key_check"
@@ -79,6 +80,35 @@ def _check_key(conn: sqlite3.Connection, keyring: KeyRing) -> None:
     row = conn.execute("SELECT value_json FROM settings WHERE key=?", (KEY_CHECK,)).fetchone()
     if row is not None and json.loads(row[0]) != keyring.key_check():
         raise KeyMismatchError("the key does not belong to this database")
+    if row is None and not _key_opens_old_rows(conn, keyring):
+        # A database from before E0.1: prove the key on a row it already holds before
+        # _record_key trusts it, or a wrong key would be recorded and the right one refused.
+        raise KeyMismatchError("the key does not open this database's rows")
+
+
+# One encrypted column per table that every older database may hold, tried in order.
+_KEY_PROBES = (
+    ("SELECT id, name_enc FROM devices LIMIT 1", "devices", "name_enc"),
+    ("SELECT id, title_enc FROM reminders LIMIT 1", "reminders", "title_enc"),
+    ("SELECT id, params_enc FROM action_requests LIMIT 1", "action_requests", "params_enc"),
+)
+
+
+def _key_opens_old_rows(conn: sqlite3.Connection, keyring: KeyRing) -> bool:
+    cipher = FieldCipher(keyring.field_key)
+    for query, table, column in _KEY_PROBES:
+        try:
+            found = conn.execute(query).fetchone()
+        except sqlite3.OperationalError:  # the table does not exist yet
+            continue
+        if found is None:
+            continue
+        try:
+            cipher.decrypt(found[1], f"eva:v1:{table}:{column}:{found[0]}")
+        except DecryptionError:
+            return False
+        return True
+    return True  # nothing encrypted yet: any key is right
 
 
 def _record_key(conn: sqlite3.Connection, keyring: KeyRing) -> None:
@@ -102,10 +132,35 @@ def _req_dt(text: str) -> datetime:
     return parse_utc_iso(text)
 
 
+# The migrator names each backup eva.db.bak-v<old version>-<UTC time>.
+_BACKUP_NAME = re.compile(r"eva\.db\.bak-v\d+-(\d{8}T\d{6})")
+
+
 class SqliteStore:
-    def __init__(self, conn: sqlite3.Connection, cipher: FieldCipher) -> None:
+    def __init__(
+        self, conn: sqlite3.Connection, cipher: FieldCipher, backup_dir: Path | None = None
+    ) -> None:
         self.connection = conn
         self._cipher = cipher
+        self._backup_dir = backup_dir
+
+    def delete_backups(self, older_than: datetime | None = None) -> int:
+        if self._backup_dir is None or not self._backup_dir.is_dir():
+            return 0
+        removed = 0
+        for path in self._backup_dir.iterdir():
+            if not path.name.startswith("eva.db.bak-") or not path.is_file():
+                continue  # not one of Eva's backups
+            if older_than is not None:
+                found = _BACKUP_NAME.fullmatch(path.name)
+                if found is None:
+                    continue  # a leftover journal or a renamed copy: only delete-all takes it
+                taken = datetime.strptime(found.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=UTC)
+                if taken >= older_than:
+                    continue
+            path.unlink(missing_ok=True)
+            removed += 1
+        return removed
 
     @contextmanager
     def transaction(self) -> Iterator[SqliteTx]:

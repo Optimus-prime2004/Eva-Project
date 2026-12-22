@@ -51,6 +51,7 @@ SUGGESTIONS = (
 SUBLINE = "I set reminders on this PC and ask before I act. Nothing you type leaves this computer."
 SHORTCUT_HINT = "Enter to send. Shift+Enter for a new line."
 PAUSED_PLACEHOLDER = "Eva is paused. Resume to make new requests."
+HIDDEN_CONVERSATION = "Earlier messages are hidden while Eva is paused. Resume to see them."
 HIDDEN_TITLE = "Hidden while Eva is paused"
 
 
@@ -184,6 +185,7 @@ class ConversationPage(QWidget):
         super().__init__()
         self._controller = controller
         self._shown = 0
+        self._hidden_upto: int | None = None  # rows before this index are hidden (paused)
 
         # Transcript: a centred reading column inside a scroll area.
         self.transcript = QWidget()
@@ -194,6 +196,10 @@ class ConversationPage(QWidget):
         column.setSpacing(18)
         self.hero = self._build_hero()
         column.addWidget(self.hero)
+        self.hidden_note = label(HIDDEN_CONVERSATION, role="small")
+        self.hidden_note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.hidden_note.hide()
+        column.addWidget(self.hidden_note)
         self._lines = QVBoxLayout()
         self._lines.setSpacing(18)
         column.addLayout(self._lines)
@@ -355,7 +361,23 @@ class ConversationPage(QWidget):
     def _sync_controls(self) -> None:
         paused = self._controller.paused
         self.input.setPlaceholderText(PAUSED_PLACEHOLDER if paused else "Ask Eva")
+        # The conversation can hold reminder text, so what was said before the pause is
+        # hidden until Resume; anything said while paused stays visible.
+        if paused and self._hidden_upto is None:
+            self._hidden_upto = self._shown
+        elif not paused:
+            self._hidden_upto = None
+        self._apply_hiding()
         self._refresh_coming_up()
+
+    def _apply_hiding(self) -> None:
+        upto = self._hidden_upto or 0
+        for index in range(self._lines.count()):
+            item = self._lines.itemAt(index)
+            row = item.widget() if item is not None else None
+            if row is not None:
+                row.setVisible(index >= upto)
+        self.hidden_note.setVisible(upto > 0)
 
     def _refresh_pending(self) -> None:
         self.pending_strip.show_views(self._controller.pending())
@@ -388,6 +410,9 @@ class ConversationPage(QWidget):
         if len(messages) < self._shown:  # a new conversation
             clear_layout(self._lines)
             self._shown = 0
+            if self._hidden_upto is not None:
+                self._hidden_upto = 0
+            self._apply_hiding()
         self.hero.setVisible(not messages)
         if not messages:
             self.refresh_greeting()

@@ -27,6 +27,9 @@ from eva.core.timeutil import parse_utc_iso, utc_iso
 HIGH_WATER_KEY = "clock.high_water"
 HOLD_AHEAD = timedelta(days=7)
 JUMP_TOLERANCE = timedelta(hours=1)
+# A copy taken before an upgrade is for undoing a failed upgrade; kept longer, it would
+# hold records that clean-up already removed. Seven days is the shortest period.
+BACKUP_KEEP = timedelta(days=7)
 
 _CLOSED_REQUESTS = frozenset(
     {RequestState.EXPIRED, RequestState.DENIED, RequestState.CANCELED, RequestState.FAILED}
@@ -207,6 +210,7 @@ class RetentionService:
         removed[Category.ACTIVITY.value] = self._activity.apply_retention(
             now, self.periods()[Category.ACTIVITY]
         )
+        self._store.delete_backups(older_than=now - BACKUP_KEEP)
         return RetentionResult(removed)
 
 

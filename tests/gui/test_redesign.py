@@ -305,19 +305,59 @@ def test_paused_banner_offers_resume(ui: Ui, qtbot: QtBot) -> None:
 
 
 def test_paused_hides_reminder_text_everywhere(ui: Ui, qtbot: QtBot) -> None:
+    # Case-insensitive on purpose: the transcript keeps what was typed ("water the plants"),
+    # cards and lists show the title ("Water the plants").
     _approve(ui, qtbot, "remind me to water the plants in 10 minutes")
+    ui.window.overlay.toggle()
+    ui.window.overlay.input.setText("remind me to call the bank at 5 pm")
+    qtbot.keyClick(ui.window.overlay.input, Qt.Key.Key_Return)  # an approval window is open
+    assert ui.window.approval_windows()
     ui.controller.toggle_pause()
+    qtbot.wait(20)
+    assert not ui.window.approval_windows()
     page = ui.window.reminders_page
     ui.window.show_page(page)
-    assert "Water the plants" not in _visible_text(page)
     assert "Hidden while Eva is paused" in _visible_text(page)
-    assert "Water the plants" not in _visible_text(ui.window.home)
+    surfaces = (page, ui.window.home, ui.window.overlay)
+    for surface in surfaces:
+        text = _visible_text(surface).lower()
+        assert "plants" not in text and "bank" not in text, type(surface).__name__
+    assert "hidden while eva is paused" in _visible_text(ui.window.home).lower()
     ui.clock.advance(600)
     ui.controller.tick()
     popup = ui.window.reminder_popup
-    assert popup.isVisible() and "Water the plants" not in _visible_text(popup)
+    assert popup.isVisible() and "plants" not in _visible_text(popup).lower()
     ui.controller.toggle_pause()
     assert "Water the plants" in _visible_text(popup)
+    assert "water the plants" in _visible_text(ui.window.home)
+
+
+def test_deleting_data_clears_reminder_text_from_screen(ui: Ui, qtbot: QtBot) -> None:
+    # The card kept a deleted reminder's title, even after a later pause, and an open
+    # approval window stayed armed with the deleted text.
+    _approve(ui, qtbot, "remind me to water the plants in 10 minutes")
+    ui.clock.advance(600)
+    ui.controller.tick()
+    popup = ui.window.reminder_popup
+    assert "Water the plants" in _visible_text(popup)
+    ui.say(qtbot, "remind me to call the bank at 5 pm")
+    assert ui.window.approval_windows()
+    assert ui.controller.delete_all_data()
+    qtbot.wait(20)
+    assert not popup.isVisible()
+    assert not ui.window.approval_windows()
+    ui.controller.toggle_pause()
+    assert not popup.isVisible()
+
+
+def test_deleting_reminder_history_removes_its_card(ui: Ui, qtbot: QtBot) -> None:
+    _approve(ui, qtbot, "remind me to water the plants in 10 minutes")
+    ui.clock.advance(600)
+    ui.controller.tick()
+    popup = ui.window.reminder_popup
+    assert popup.isVisible()
+    assert ui.controller.delete_reminder_history() == 1
+    assert not popup.isVisible()
 
 
 def test_locked_window_shows_no_private_text(ui: Ui, qtbot: QtBot) -> None:
@@ -613,3 +653,37 @@ def test_building_eva_shows_no_stray_windows(ui: Ui, qtbot: QtBot) -> None:
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert built == []
     assert [name for name in spy.shown if name != "ApprovalWindow"] == []
+
+
+def test_resume_is_not_offered_while_locked(ui: Ui) -> None:
+    # Resume while locked is refused by the core; offering it raised "Something went wrong".
+    from eva.desktop.ui.tray import EvaTray
+
+    tray = EvaTray(ui.controller, lambda: None, lambda: None, lambda: None)
+    try:
+        ui.controller.toggle_pause()
+        ui.controller.lock()
+        assert ui.window.topbar.pause_button.isHidden()
+        offered = [a.text() for a in tray.contextMenu().actions() if a.isVisible()]
+        assert "Resume" not in offered
+        ui.controller.toggle_pause()  # e.g. from a menu opened just before the lock
+        assert ui.core.paused
+        assert ui.controller.presence is not OrbState.ERROR
+        ui.controller.unlock()
+        assert not ui.window.topbar.pause_button.isHidden()
+    finally:
+        tray.hide()
+        tray.deleteLater()
+
+
+def test_history_actions_while_locked_explain_instead_of_failing(ui: Ui, qtbot: QtBot) -> None:
+    ui.say(qtbot, "remind me to stretch in 10 minutes")
+    page = ui.window.activity_page
+    page.ask = lambda _c: True  # the dialog was answered just as Eva was locked
+    ui.controller.lock()
+    page.verify()
+    assert "Unlock Eva" in page.verify_label.text()
+    qtbot.mouseClick(page.delete_button, Qt.MouseButton.LeftButton)
+    assert "Unlock Eva" in page.verify_label.text()
+    ui.controller.unlock()
+    assert len(ui.core.activity()) > 1  # nothing was deleted

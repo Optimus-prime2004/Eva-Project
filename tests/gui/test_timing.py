@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from PySide6.QtCore import Qt
 from pytestqt.qtbot import QtBot
 
@@ -46,5 +47,46 @@ def test_started_timer_follows_the_schedule(ui: Ui, qtbot: QtBot) -> None:
         assert ui.controller.timer_interval() == 1000
         ui.controller.deny(ui.core.pending()[0].id)
         assert ui.controller.timer_interval() == IDLE_TICK_MS
+    finally:
+        ui.controller.shutdown()
+
+
+def _fails_once(real, calls: list[int]):  # type: ignore[no-untyped-def]
+    def call():  # type: ignore[no-untyped-def]
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("disk busy")
+        return real()
+
+    return call
+
+
+def test_a_failing_tick_does_not_stop_the_timer(
+    ui: Ui, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The timer is single-shot and re-armed by each tick; one storage error used to leave it
+    # unarmed, so reminders and expiries stopped until something else changed.
+    ui.say(qtbot, "remind me to call the bank at 5 pm")  # a waiting request: 1 s ticks
+    calls: list[int] = []
+    monkeypatch.setattr(ui.core, "tick", _fails_once(ui.core.tick, calls))
+    ui.controller.start_timer()
+    try:
+        with qtbot.captureExceptions() as raised:  # the first tick, fired by the timer, fails
+            qtbot.waitUntil(lambda: len(calls) >= 2, timeout=4000)
+    finally:
+        ui.controller.shutdown()
+    assert [type(error) for _, error, _ in raised] == [OSError]
+
+
+def test_an_unreadable_schedule_still_arms_the_timer(
+    ui: Ui, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+    monkeypatch.setattr(ui.core, "next_wakeup", _fails_once(ui.core.next_wakeup, calls))
+    try:
+        with pytest.raises(OSError):
+            ui.controller.start_timer()
+        with qtbot.waitSignal(ui.controller.ticked, timeout=3000):
+            pass
     finally:
         ui.controller.shutdown()

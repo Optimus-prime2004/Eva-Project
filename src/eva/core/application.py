@@ -268,8 +268,9 @@ class EvaCore:
         return len(gone)
 
     def delete_all_data(self) -> None:
-        """Delete every reminder, request, preference, the display name and the activity
-        history, leaving one entry saying so. The encryption key and device id stay."""
+        """Delete every reminder, request, preference, the display name, the activity
+        history and the copies taken before upgrades, leaving one entry saying so. The
+        encryption key and device id stay."""
         self._controls.require_unlocked()
         self._commands.reset()
         self._approvals.cancel_all_pending("data_deleted")
@@ -280,6 +281,7 @@ class EvaCore:
             for request in tx.request_lifecycles():
                 tx.delete_request(request.id)
         self._activity.delete_all("data.delete_all")
+        self._store.delete_backups()
 
     # -- personal settings ----------------------------------------------------------------------
 

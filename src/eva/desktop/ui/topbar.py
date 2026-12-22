@@ -84,6 +84,7 @@ class TopBar(QWidget):
         row.addWidget(self.pause_button)
         row.addWidget(self.lock_button)
         self._paused = False
+        self._locked = False
         self._compact = 0
         # The bar takes the width the window gives it and fits its contents to that, so its
         # own minimum never pushes the window wider.
@@ -117,6 +118,7 @@ class TopBar(QWidget):
 
     def set_paused(self, paused: bool) -> None:
         self._paused = paused
+        self._show_pause()
         button = self.pause_button
         button.setProperty("kind", "primary" if paused else "warning")
         button.set_icon_name("play" if paused else "pause", "on_accent" if paused else "warning")
@@ -131,9 +133,15 @@ class TopBar(QWidget):
         self.fit()
 
     def set_locked(self, locked: bool) -> None:
+        self._locked = locked
+        self._show_pause()
         self.lock_button.setVisible(not locked)
         self.theme_button.setVisible(not locked)  # a theme change is a settings change
         self.fit()
+
+    def _show_pause(self) -> None:
+        # Pausing is allowed while locked; resuming is not, so Resume is not offered then.
+        self.pause_button.setVisible(not (self._paused and self._locked))
 
     def fit(self) -> None:
         """The fullest form that fits the bar: chip words go first, then the status words and

@@ -92,3 +92,7 @@ class Tx(Protocol):
 
 class Store(Protocol):
     def transaction(self) -> AbstractContextManager[Tx]: ...
+    def delete_backups(self, older_than: datetime | None = None) -> int:
+        """Remove the copies taken before upgrades (all, or those taken before older_than);
+        returns how many went."""
+        ...

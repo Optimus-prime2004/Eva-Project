@@ -72,7 +72,9 @@ class EvaTray(QSystemTrayIcon):
         self.setIcon(app_icon(OrbState.READY if state is OrbState.LOCKED else state))
 
     def _sync(self) -> None:
-        self._pause.setText("Resume" if self._controller.paused else "Pause everything")
+        paused, locked = self._controller.paused, self._controller.locked
+        self._pause.setText("Resume" if paused else "Pause everything")
+        self._pause.setVisible(not (paused and locked))  # resuming needs an unlock first
         self._lock.setText("Unlock (local demo)" if self._controller.locked else "Lock")
 
     def notify_reminder(self) -> None:

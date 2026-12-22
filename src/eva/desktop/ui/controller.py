@@ -140,11 +140,25 @@ class DesktopController(QObject):
     def _reschedule(self) -> None:
         if not self._running:
             return
-        interval, kind = self._schedule()
+        try:
+            interval, kind = self._schedule()
+        except Exception:
+            # Keep ticking even when the schedule can't be read; the error still surfaces.
+            self._timer.setTimerType(Qt.TimerType.CoarseTimer)
+            self._timer.start(FAST_TICK_MS)
+            raise
         self._timer.setTimerType(kind)
         self._timer.start(interval)
 
     def tick(self) -> None:
+        # The timer is single-shot: re-arm it even if this tick fails, or reminders and
+        # expiries would stop until something else changed.
+        try:
+            self._tick()
+        finally:
+            self._reschedule()
+
+    def _tick(self) -> None:
         report = self._core.tick()
         if report.expired or report.clock_canceled:
             self.approvals_changed.emit()
@@ -159,7 +173,6 @@ class DesktopController(QObject):
             self._held = held
             self.retention_changed.emit()
         self.ticked.emit()
-        self._reschedule()
 
     # -- state ----------------------------------------------------------------------------
 
@@ -337,11 +350,19 @@ class DesktopController(QObject):
         except LockedError:
             return []
 
-    def verify_history(self) -> ChainResult:
-        return self._core.verify_history()
+    def verify_history(self) -> ChainResult | None:
+        """None while locked."""
+        try:
+            return self._core.verify_history()
+        except LockedError:
+            return None
 
-    def delete_history(self) -> int:
-        removed = self._core.delete_history()
+    def delete_history(self) -> int | None:
+        """None while locked: nothing was deleted."""
+        try:
+            removed = self._core.delete_history()
+        except LockedError:
+            return None
         self.activity_changed.emit()
         return removed
 
@@ -426,7 +447,11 @@ class DesktopController(QObject):
 
     def toggle_pause(self) -> None:
         if self._core.paused:
-            self._core.resume()
+            try:
+                self._core.resume()
+            except LockedError:
+                self._say("Eva is locked. Unlock it, then resume.")
+                return
             self._say("Eva resumed. New requests are allowed again.")
         else:
             canceled = self._core.pause()

@@ -37,6 +37,7 @@ INTRO = (
     "Eva records what happened and when, never what was said. Each entry is chained to the "
     "one before it, so a change made outside Eva can be detected."
 )
+LOCKED_TEXT = "Unlock Eva to see or change its history."
 DELETE = Confirmation(
     "Delete activity history?",
     "Every activity entry on this PC is removed. Reminders are not affected. "
@@ -139,7 +140,10 @@ class ActivityPage(QWidget):
 
     def verify(self) -> None:
         result = self._controller.verify_history()
-        if result.ok:
+        if result is None:
+            self.verify_label.setText(LOCKED_TEXT)
+            self.verify_label.setProperty("tone", None)
+        elif result.ok:
             entries = "entry" if result.count == 1 else "entries"
             self.verify_label.setText(f"History verified: {result.count} {entries} intact.")
             self.verify_label.setProperty("tone", "success")
@@ -157,6 +161,9 @@ class ActivityPage(QWidget):
             return
         removed = self._controller.delete_history()
         self.verify_label.setProperty("tone", None)
+        if removed is None:
+            self.verify_label.setText(LOCKED_TEXT)
+            return
         self.verify_label.setText(f"Deleted {removed} {'entry' if removed == 1 else 'entries'}.")
 
 

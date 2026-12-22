@@ -230,6 +230,9 @@ class Overlay(QWidget):
             "play" if paused else "pause", "on_accent" if paused else "warning"
         )
         restyle(self.pause_button)
+        if paused:  # an earlier reply can mention a reminder
+            self.reply_label.clear()
+            self.reply_label.setVisible(False)
         if self._controller.locked:
             self.hide()
 

@@ -93,7 +93,12 @@ class ReminderPopup(QWidget):
         outer.addWidget(self.card)
 
         controller.reminder_delivered.connect(self.add)
-        controller.controls_changed.connect(self._controls_changed)
+        for signal in (
+            controller.controls_changed,
+            controller.reminders_changed,
+            controller.data_deleted,
+        ):
+            signal.connect(self._resync)
 
     def add(self, cards: list[Delivered]) -> None:
         known = {c.occurrence_id for c in self._queue}
@@ -104,14 +109,12 @@ class ReminderPopup(QWidget):
             self.show()
             self.raise_()
 
-    def _controls_changed(self) -> None:
-        # Cards delivered while locked or paused carry no text; fetch them again once Eva may
-        # show it. The core decides what may be shown.
-        if self._queue and not self._controller.locked:
-            known = {c.occurrence_id for c in self._queue}
-            fresh = [c for c in self._controller.undismissed_cards() if c.occurrence_id in known]
-            if fresh:
-                self._queue = fresh
+    def _resync(self) -> None:
+        """Show the queued cards as the core has them now: masked while locked or paused, and
+        gone once their reminder was dismissed or deleted. The core decides what may show."""
+        if self._queue:
+            fresh = {c.occurrence_id: c for c in self._controller.undismissed_cards()}
+            self._queue = [fresh[c.occurrence_id] for c in self._queue if c.occurrence_id in fresh]
         self._render()
 
     def _render(self) -> None:

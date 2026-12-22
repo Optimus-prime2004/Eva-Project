@@ -386,6 +386,9 @@ class MainWindow(QMainWindow):
         self.paused_banner.setVisible(paused and not locked)
         self._space_notices()
         self.sidebar.setVisible(not locked)
+        if paused and not locked:  # pausing canceled them; their details leave the screen too
+            for request_id in list(self._approvals):
+                self._close_approval(request_id)
         if locked:
             self._stack.setCurrentWidget(self._lock_page)
             self.topbar.title_label.setText("Locked")
@@ -413,10 +416,18 @@ class MainWindow(QMainWindow):
     def _refresh_approval_windows(self) -> None:
         for request_id, window in list(self._approvals.items()):
             view = self._controller.request_view(request_id)
+            if view is None and not self._controller.locked:
+                self._close_approval(request_id)  # deleted with Eva's data
+                continue
             window.refresh(view)
             if not window.isVisible() and (view is None or view.seconds_left == 0):
                 window.deleteLater()
                 del self._approvals[request_id]
+
+    def _close_approval(self, request_id: str) -> None:
+        window = self._approvals.pop(request_id)
+        window.hide()  # hide, not close: closing would cancel, and the request is settled
+        window.deleteLater()
 
     def _apply_responsive(self, width: int) -> None:
         self.sidebar.set_collapsed(self._user_collapsed or width < AUTO_COLLAPSE_WIDTH)

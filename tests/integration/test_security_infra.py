@@ -120,3 +120,37 @@ def test_store_detects_a_different_key(tmp_path: Path) -> None:
     assert (tmp_path / "eva.db").read_bytes() == before  # nothing was changed
     reopened = open_store(tmp_path / "eva.db", first, backup_dir=tmp_path / "backups")
     reopened.close()
+
+
+def test_first_open_of_an_older_database_proves_the_key_before_trusting_it(
+    tmp_path: Path,
+) -> None:
+    # A database from before E0.1 has no key check value. Recording whichever key opened it
+    # first trusted a wrong key (left by E0 when its keys folder was deleted) and then
+    # refused the right one.
+    import sqlite3
+
+    from eva.core.application import EvaCore
+    from eva.core.clock import ManualClock
+    from eva.infra.security.keyring import KeyMismatchError
+    from eva.infra.storage.store import KEY_CHECK, open_store
+    from tests.helpers import T0
+
+    right = KeyRing.load_or_create(tmp_path / "keys", FakeProtector())
+    store = open_store(tmp_path / "eva.db", right, backup_dir=tmp_path / "backups")
+    EvaCore.create(store, ManualClock(T0), right.audit_mac, "UTC")  # writes an encrypted row
+    store.close()
+    with sqlite3.connect(tmp_path / "eva.db") as conn:  # as an E0 database
+        conn.execute("DELETE FROM settings WHERE key=?", (KEY_CHECK,))
+    conn.close()
+    wrong = KeyRing.load_or_create(tmp_path / "wrong-keys", FakeProtector())
+    with pytest.raises(KeyMismatchError):
+        open_store(tmp_path / "eva.db", wrong, backup_dir=tmp_path / "backups")
+    with sqlite3.connect(tmp_path / "eva.db") as conn:
+        recorded = conn.execute("SELECT 1 FROM settings WHERE key=?", (KEY_CHECK,)).fetchone()
+    conn.close()
+    assert recorded is None  # nothing learned from the wrong key
+    reopened = open_store(tmp_path / "eva.db", right, backup_dir=tmp_path / "backups")
+    reopened.close()
+    with pytest.raises(KeyMismatchError):  # the right key is now on record
+        open_store(tmp_path / "eva.db", wrong, backup_dir=tmp_path / "backups")

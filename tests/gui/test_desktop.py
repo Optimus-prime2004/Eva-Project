@@ -111,7 +111,9 @@ def test_pause_everything_cancels_pending_and_shows_paused(ui: Ui, qtbot: QtBot)
     assert not approval.approve_button.isEnabled()
     ui.say(qtbot, "remind me to call the bank at 6 pm")
     assert "paused" in last_eva_text(ui).lower()
-    assert len(ui.window.approval_windows()) == 1  # no new window for a refused request
+    # The canceled window closed with the pause (it showed reminder text), and a refused
+    # request opens no window.
+    assert ui.window.approval_windows() == []
 
 
 def test_typed_approval_word_does_nothing(ui: Ui, qtbot: QtBot) -> None:
