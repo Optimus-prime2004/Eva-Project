@@ -193,6 +193,19 @@ class EvaCore:
         self._retention_check()
         return TickReport(self._mask(delivered), expired, clock_canceled)
 
+    def now(self) -> datetime:
+        return self._clock.now()
+
+    def next_wakeup(self) -> datetime | None:
+        """When Eva next has something to do: the earliest approval expiry or reminder due
+        time. Holds no personal text, so it is available while locked."""
+        with self._store.transaction() as tx:
+            pending = tx.requests_in_states([RequestState.PENDING_APPROVAL])
+            reminders = tx.reminder_lifecycles()
+        times = [r.expires_at for r in pending]
+        times += [r.due_at_utc for r in reminders if r.state is ReminderState.SCHEDULED]
+        return min(times, default=None)
+
     def undismissed_cards(self) -> list[Delivered]:
         """Reminder cards still on screen, with their text withheld while locked or paused."""
         return self._mask(self._scheduler.undismissed())

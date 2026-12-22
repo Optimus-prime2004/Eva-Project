@@ -5,9 +5,10 @@ Views never call the core directly, and the controller never builds widgets.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from eva.core.application import (
     ActivityEntry,
@@ -22,7 +23,8 @@ from eva.core.application import (
 )
 from eva.desktop.ui.presence import PresenceState
 
-TICK_MS = 1000
+FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
+IDLE_TICK_MS = 30_000  # otherwise; a precise wake-up covers the next reminder
 
 _FAILURE_TEXT = {
     "expired": "That request expired before it was approved. Nothing was changed.",
@@ -67,8 +69,11 @@ class DesktopController(QObject):
         self.messages: list[ChatMessage] = []
         self._presence = PresenceState.READY
         self._timer = QTimer(self)
-        self._timer.setInterval(TICK_MS)
+        self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.tick)
+        self._running = False
+        for signal in (self.approvals_changed, self.reminders_changed, self.controls_changed):
+            signal.connect(self._reschedule)
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
         self._settle.setInterval(1500)
@@ -84,12 +89,41 @@ class DesktopController(QObject):
             self.reminder_delivered.emit(cards)
 
     def start_timer(self) -> None:
-        self._timer.start()
+        self._running = True
+        self._reschedule()
 
     def shutdown(self) -> None:
         """Stop every timer; call before the store closes."""
+        self._running = False
         self._timer.stop()
         self._settle.stop()
+
+    def next_interval_ms(self) -> int:
+        return self._schedule()[0]
+
+    def timer_type(self) -> Qt.TimerType:
+        return self._schedule()[1]
+
+    def timer_interval(self) -> int:
+        return self._timer.interval()
+
+    def _schedule(self) -> tuple[int, Qt.TimerType]:
+        if self.pending():
+            return FAST_TICK_MS, Qt.TimerType.CoarseTimer
+        wake = self._core.next_wakeup()
+        if wake is None:
+            return IDLE_TICK_MS, Qt.TimerType.VeryCoarseTimer
+        until = math.ceil((wake - self._core.now()).total_seconds() * 1000)
+        if until >= IDLE_TICK_MS:
+            return IDLE_TICK_MS, Qt.TimerType.VeryCoarseTimer
+        return max(0, until), Qt.TimerType.PreciseTimer
+
+    def _reschedule(self) -> None:
+        if not self._running:
+            return
+        interval, kind = self._schedule()
+        self._timer.setTimerType(kind)
+        self._timer.start(interval)
 
     def tick(self) -> None:
         report = self._core.tick()
@@ -102,6 +136,7 @@ class DesktopController(QObject):
             self.activity_changed.emit()
             self.reminder_delivered.emit(list(report.delivered))
         self.ticked.emit()
+        self._reschedule()
 
     # -- state ----------------------------------------------------------------------------
 
