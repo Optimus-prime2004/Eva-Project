@@ -1,6 +1,6 @@
 # EVA — Status
 
-Snapshot: 2026-12-22. Branch `feature/e0-foundation` (pushed to GitHub, not merged into `main`). Milestone **E0 plus the E0.1 refinement built; waiting for the owner's final review**. E1 has not started.
+Snapshot: 2026-12-22. Branch `Vallidev` (pushed to GitHub, not merged into `main`). Milestone **E0 plus the E0.1 refinement built; waiting for the owner's final review**. E1 has not started.
 
 ## Works now (tested)
 
@@ -41,7 +41,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 
 1. Owner reviews E0.1, including the screenshots in `docs/screenshots/e0.1/` (dark, light, scaling) against `docs/screenshots/e0/`.
 2. Owner runs `docs/manual-test-checklist-windows.md` (real Win+Alt+E press, tray, Tamil shaping by eye, keyboard order, wall-clock reminder, restart with lock on, high contrast, themes, clean-up).
-3. Owner decides whether to merge `feature/e0-foundation` (already on GitHub) into `main`, and answers the open questions in `IMPLEMENTATION_PLAN.md` §10.
+3. Owner decides whether to merge `Vallidev` (already on GitHub) into `main`, and answers the open questions in `IMPLEMENTATION_PLAN.md` §10.
 
 ## Known limitations
 

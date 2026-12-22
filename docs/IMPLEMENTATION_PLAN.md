@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner for **E0 only** on 2026-12-21. E0 and the E0.1 refinement are implemented on branch `feature/e0-foundation`, pushed to GitHub on 2026-12-22 and not merged into `main`; they stop for owner review. E1 does not start without the owner's approval. |
+| Status | Approved by the owner for **E0 only** on 2026-12-21. E0 and the E0.1 refinement are implemented on branch `Vallidev` (named `feature/e0-foundation` until 2026-12-22), pushed to GitHub and not merged into `main`; they stop for owner review. E1 does not start without the owner's approval. |
 | Date | 2026-12-21, updated 2026-12-22 |
 | Inputs | `Eva-Standalone-Plan.md` v1.1, `ARCHITECTURE.md`, `SECURITY.md`, a read-only inventory of this PC's runtimes and hardware |
 

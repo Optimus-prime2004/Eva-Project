@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner for E0 on 2026-12-21. **E0 and the E0.1 refinement are implemented** on branch `feature/e0-foundation` and await owner review; sections describing E1+ are still design. |
+| Status | Approved by the owner for E0 on 2026-12-21. **E0 and the E0.1 refinement are implemented** on branch `Vallidev` and await owner review; sections describing E1+ are still design. |
 | Date | 2026-12-21, updated 2026-12-22 for the E0 build and for E0.1 (§5.1, §6.4, §6.7, §8, §9, §13, §14) |
 | Source of truth | `Eva-Standalone-Plan.md` v1.1 (the "spec"). Where this document and the spec disagree, the spec wins until the owner approves the change. Every deviation is listed in §14. |
 | Companion documents | `SECURITY.md` (threat model, permissions, crypto), `IMPLEMENTATION_PLAN.md` (requirements, milestones, checklists), `PROGRESS.md`, `TEST_REPORT.md`, `../CHANGELOG.md` |

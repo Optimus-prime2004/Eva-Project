@@ -2,7 +2,7 @@
 
 ## Current state
 
-**Phase:** E0 plus the E0.1 refinement, built on branch `feature/e0-foundation` (pushed to GitHub on 2026-12-22, not merged into `main`). Waiting for the owner's final review of E0.1 and the manual checklist.
+**Phase:** E0 plus the E0.1 refinement, built on branch `Vallidev` (pushed to GitHub, not merged into `main`). Waiting for the owner's final review of E0.1 and the manual checklist.
 **Automated checks:** see the latest E0.1 run in `TEST_REPORT.md` (821 tests offscreen; the 266 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
 **Next step:** owner review of E0.1. Merging into `main`, a pull request and E1 (Windows Hello, voice activation) each wait for the owner's approval.
 
@@ -70,3 +70,4 @@ See `IMPLEMENTATION_PLAN.md` §10. Q1 approved. Q7 (retention) was decided by th
 ### 2026-12-22 — Branch pushed
 
 - At the owner's request, pushed `feature/e0-foundation` (E0 and E0.1) to `origin` (GitHub, Optimus-prime2004/Eva-Project). Before the push: no database, key or log files tracked, and no Windows account name in code, docs or screenshots. `main` is unchanged; no pull request was opened.
+- The owner renamed the branch to `Vallidev`, locally and on GitHub; `feature/e0-foundation` no longer exists. New work is done on `Vallidev` and merged into `main` once it works and is checked.
