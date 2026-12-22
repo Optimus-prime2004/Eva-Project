@@ -57,13 +57,16 @@ def app_icon(state: OrbState = OrbState.READY) -> QIcon:
 def mark_pixmap(
     size: int, state: OrbState = OrbState.READY, dpr: float = 1.0, tokens: Tokens | None = None
 ) -> QPixmap:
-    """The orb alone, on a transparent ground: for the sidebar and Eva's messages."""
+    """The orb alone, on a transparent ground: for the sidebar and Eva's messages. Without
+    ``tokens`` it follows the theme, and is a flat system-coloured disc under high contrast."""
     pixmap = QPixmap(round(size * dpr), round(size * dpr))
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     side = pixmap.width() * 1.3
     painter.translate(QPointF((pixmap.width() - side) / 2, (pixmap.height() - side) / 2))
-    Orb.paint_state(painter, side, state, 0.0, tokens or theme.active_tokens())
+    if tokens is None and not theme.high_contrast_active():
+        tokens = theme.active_tokens()
+    Orb.paint_state(painter, side, state, 0.0, tokens)
     painter.end()
     pixmap.setDevicePixelRatio(dpr)
     return pixmap

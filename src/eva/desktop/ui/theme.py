@@ -300,6 +300,9 @@ class ThemeManager(QObject):
         self._tokens: Tokens = DARK
         self._applying = False
         app.styleHints().colorSchemeChanged.connect(self.system_scheme_changed)
+        app.styleHints().accessibility().contrastPreferenceChanged.connect(
+            self.system_contrast_changed
+        )
 
     @classmethod
     def instance(cls) -> ThemeManager | None:
@@ -342,6 +345,13 @@ class ThemeManager(QObject):
         tokens = self._resolve()
         if tokens is not self._tokens:
             self._tokens = tokens
+            self._restyle()
+
+    def system_contrast_changed(self, preference: Qt.ContrastPreference) -> None:
+        """Windows high contrast was switched on or off while Eva runs."""
+        high = preference == Qt.ContrastPreference.HighContrast
+        if high != self._high_contrast:
+            self._high_contrast = high
             self._restyle()
 
     def _resolve(self) -> Tokens:

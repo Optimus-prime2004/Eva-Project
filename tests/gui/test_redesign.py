@@ -687,3 +687,22 @@ def test_history_actions_while_locked_explain_instead_of_failing(ui: Ui, qtbot: 
     assert "Unlock Eva" in page.verify_label.text()
     ui.controller.unlock()
     assert len(ui.core.activity()) > 1  # nothing was deleted
+
+
+def test_eva_avatars_follow_high_contrast(ui: Ui, qtbot: QtBot) -> None:
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    from eva.desktop.ui.theme import install_theme
+
+    ui.say(qtbot, "hello")
+    avatars = ui.window.home.findChildren(QLabel, "evaAvatar")
+    assert avatars
+    before = avatars[-1].pixmap().toImage()
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    try:
+        install_theme(app, ui.fonts, high_contrast=True)
+        assert avatars[-1].pixmap().toImage() != before  # a flat system-coloured disc
+    finally:
+        install_theme(app, ui.fonts, mode="dark")
+    assert avatars[-1].pixmap().toImage() == before

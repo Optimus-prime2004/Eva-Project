@@ -18,7 +18,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QPixmap
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -71,6 +71,31 @@ def tone_colour(tokens: Tokens, role: str) -> str:
     return colour
 
 
+# Under Windows high contrast a custom-painted part takes the system colour that plays the
+# same part: accents become the selection colour, everything else the window text.
+_SYSTEM_ROLES = {
+    "accent": QPalette.ColorRole.Highlight,
+    "accent_text": QPalette.ColorRole.Highlight,
+    "accent_strong": QPalette.ColorRole.Highlight,
+    "accent_hover": QPalette.ColorRole.Highlight,
+    "cyan": QPalette.ColorRole.Highlight,
+    "cyan_text": QPalette.ColorRole.Highlight,
+    "focus": QPalette.ColorRole.Highlight,
+    "on_accent": QPalette.ColorRole.HighlightedText,
+}
+
+
+def ink(role: str) -> QColor:
+    """The colour for token ``role`` in custom painting: the theme's, or the system's under
+    Windows high contrast."""
+    if not theme.high_contrast_active():
+        return QColor(tone_colour(theme.active_tokens(), role))
+    palette = QApplication.palette()
+    if role == "text_faint":
+        return palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText)
+    return palette.color(_SYSTEM_ROLES.get(role, QPalette.ColorRole.WindowText))
+
+
 def button(text: str, *, name: str | None = None, kind: str | None = None) -> QPushButton:
     widget = QPushButton(text)
     widget.setAccessibleName(name or text)
@@ -117,14 +142,13 @@ class IconButton(QPushButton):
         self._retint()
 
     def _retint(self) -> None:
-        tokens = theme.active_tokens()
         # Disabled, every button's icon takes the theme's faint text colour: a white icon on a
         # primary button would vanish on the light theme's white disabled background.
-        shape = icon(self._icon_name, tone_colour(tokens, self._role), disabled=tokens.text_faint)
+        shape = icon(self._icon_name, ink(self._role), disabled=ink("text_faint"))
         if self._checked_role:
             from PySide6.QtGui import QIcon
 
-            on = icon(self._icon_name, tone_colour(tokens, self._checked_role))
+            on = icon(self._icon_name, ink(self._checked_role))
             for size in (16, 20, 24, 32, 40):
                 shape.addPixmap(on.pixmap(size, size), QIcon.Mode.Normal, QIcon.State.On)
         self.setIcon(shape)
@@ -148,9 +172,9 @@ class IconLabel(QLabel):
         self._retint()
 
     def _retint(self) -> None:
-        colour = tone_colour(theme.active_tokens(), self._role)
         ratio = self.devicePixelRatioF() or 1.0
-        self.setPixmap(icon(self._icon_name, colour).pixmap(QSize(self._px, self._px), ratio))
+        shape = icon(self._icon_name, ink(self._role))
+        self.setPixmap(shape.pixmap(QSize(self._px, self._px), ratio))
 
 
 def label(text: str = "", **properties: object) -> QLabel:
@@ -329,8 +353,12 @@ class _ShadowUnderlay(QWidget):
         self.hide()
         target.installEventFilter(self)
         target.destroyed.connect(self.deleteLater)
-        on_theme_change(self, self.update)
+        on_theme_change(self, self._restyled)
         self._follow()
+
+    def _restyled(self) -> None:
+        self._follow()  # high contrast hides it
+        self.update()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
         if watched is self._target:
@@ -354,7 +382,8 @@ class _ShadowUnderlay(QWidget):
             return
         pad = self._blur
         self.setGeometry(target.geometry().adjusted(-pad, -pad, pad, pad))
-        self.setVisible(target.isVisibleTo(parent))
+        # Windows high contrast draws no depth: surfaces keep their system borders instead.
+        self.setVisible(target.isVisibleTo(parent) and not theme.high_contrast_active())
         self.stackUnder(target)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
@@ -402,26 +431,25 @@ class Toggle(QAbstractButton):
         return QSize(52, TARGET)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
-        t = theme.active_tokens()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(5, (self.height() - 24) / 2, 42, 24)
         on, enabled = self.isChecked(), self.isEnabled()
         if self.hasFocus():
-            painter.setPen(QPen(QColor(t.focus), 2))
+            painter.setPen(QPen(ink("focus"), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(track.adjusted(-3, -3, 3, 3), 15, 15)
         if on:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(t.accent_strong if enabled else t.text_faint))
+            painter.setBrush(ink("accent_strong" if enabled else "text_faint"))
         else:
-            painter.setPen(QPen(QColor(t.control_border if enabled else t.text_faint), 1.5))
+            painter.setPen(QPen(ink("control_border" if enabled else "text_faint"), 1.5))
             painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(track.adjusted(0.75, 0.75, -0.75, -0.75), 11.25, 11.25)
         knob = 16 if on else 12
         x = track.right() - 4 - knob if on else track.left() + 6
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(t.on_accent if on else t.text_muted))
+        painter.setBrush(ink("on_accent" if on else "text_muted"))
         painter.drawEllipse(QRectF(x, track.center().y() - knob / 2, knob, knob))
         painter.end()
 

@@ -8,10 +8,10 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from eva.desktop.ui.icons import icon
 from eva.desktop.ui.orb import Orb, OrbState
-from eva.desktop.ui.theme import active_tokens
 from eva.desktop.ui.widgets import (
     Chip,
     IconButton,
+    ink,
     label,
     on_theme_change,
     popup_menu,
@@ -106,7 +106,7 @@ class TopBar(QWidget):
         self.theme_button.setAccessibleName("Theme")
 
     def _open_menu(self) -> None:
-        colour = active_tokens().text_muted
+        colour = ink("text_muted")
         for action in self._actions.values():
             action.setIcon(icon(str(action.data()), colour))
         self._menu.popup(self.theme_button.mapToGlobal(self.theme_button.rect().bottomLeft()))

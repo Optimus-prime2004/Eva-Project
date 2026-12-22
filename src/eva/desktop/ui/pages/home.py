@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
 
 from eva.core.application import RequestView
 from eva.core.domain.models import ReminderState
-from eva.desktop.ui import theme
 from eva.desktop.ui.brand import mark_pixmap
 from eva.desktop.ui.controller import ChatMessage, DesktopController
 from eva.desktop.ui.orb import Orb
@@ -33,6 +32,7 @@ from eva.desktop.ui.widgets import (
     clear_layout,
     clock_text,
     label,
+    on_theme_change,
     restyle,
     shadow,
     wrapped,
@@ -433,6 +433,21 @@ class ConversationPage(QWidget):
         self._follow = False  # reading back through the chat: stay where the person put it
 
 
+def _avatar() -> QLabel:
+    """Eva's mark beside its messages; redrawn when the theme or high contrast changes."""
+    avatar = QLabel()
+    avatar.setObjectName("evaAvatar")
+    avatar.setTextFormat(Qt.TextFormat.PlainText)
+    avatar.setFixedSize(26, 26)
+
+    def paint() -> None:
+        avatar.setPixmap(mark_pixmap(26, dpr=avatar.devicePixelRatioF() or 1.0))
+
+    paint()
+    on_theme_change(avatar, paint)
+    return avatar
+
+
 def _line(message: ChatMessage) -> QWidget:
     row = QWidget()
     layout = QHBoxLayout(row)
@@ -451,12 +466,7 @@ def _line(message: ChatMessage) -> QWidget:
         layout.addStretch(1)
         layout.addWidget(bubble)
         return row
-    avatar = QLabel()
-    avatar.setTextFormat(Qt.TextFormat.PlainText)
-    avatar.setFixedSize(26, 26)
-    ratio = row.devicePixelRatioF() or 1.0
-    avatar.setPixmap(mark_pixmap(26, dpr=ratio, tokens=theme.active_tokens()))
-    layout.addWidget(avatar, 0, Qt.AlignmentFlag.AlignTop)
+    layout.addWidget(_avatar(), 0, Qt.AlignmentFlag.AlignTop)
     body = QVBoxLayout()
     body.setSpacing(4)
     body.addWidget(label("Eva", author="eva"))

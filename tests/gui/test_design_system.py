@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QWidget
 from pytestqt.qtbot import QtBot
 
 from eva.desktop.ui import controller as controller_module
-from eva.desktop.ui.brand import app_icon, logo_pixmap
+from eva.desktop.ui.brand import app_icon, logo_pixmap, mark_pixmap
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.icons import ICON_NAMES, icon
 from eva.desktop.ui.orb import FUTURE_STATES, Orb, OrbState
@@ -22,6 +22,7 @@ from eva.desktop.ui.theme import ThemeManager, install_theme, stylesheet
 from eva.desktop.ui.tokens import DARK, LIGHT, Tokens, contrast
 from eva.desktop.ui.widgets import (
     IconButton,
+    IconLabel,
     SegmentedControl,
     Toggle,
     shadow,
@@ -375,6 +376,92 @@ def test_custom_painted_widgets_follow_the_theme(manager: ThemeManager, qtbot: Q
     manager.apply("light")
     light = toggle.grab().toImage()
     assert dark != light
+
+
+# --- Windows high contrast ------------------------------------------------------------
+
+
+@pytest.fixture
+def high_contrast(manager: ThemeManager) -> Iterator[QPalette]:
+    """Windows high contrast on; yields the system palette Eva must paint with."""
+    install_theme(_app(), load_fonts(), high_contrast=True)
+    yield _app().palette()
+    install_theme(_app(), load_fonts(), mode="dark")
+
+
+def _opaque_colours(image: QImage) -> set[str]:
+    return {
+        image.pixelColor(x, y).name()
+        for x in range(image.width())
+        for y in range(image.height())
+        if image.pixelColor(x, y).alpha() == 255
+    }
+
+
+def _ink(palette: QPalette, role: QPalette.ColorRole) -> str:
+    return palette.color(role).name()
+
+
+def test_high_contrast_icons_take_the_system_text_colour(
+    manager: ThemeManager, qtbot: QtBot
+) -> None:
+    before = IconButton("trash", "Delete")  # made first: it must follow the switch
+    qtbot.addWidget(before)
+    install_theme(_app(), load_fonts(), high_contrast=True)
+    try:
+        text = _ink(_app().palette(), QPalette.ColorRole.WindowText)
+        after = IconLabel("lock")
+        qtbot.addWidget(after)
+        for image in (before.icon().pixmap(40, 40).toImage(), after.pixmap().toImage()):
+            colours = _opaque_colours(image)
+            assert text in colours
+            assert DARK.text_muted.lower() not in colours
+    finally:
+        install_theme(_app(), load_fonts(), mode="dark")
+
+
+def test_high_contrast_toggle_uses_system_colours(high_contrast: QPalette, qtbot: QtBot) -> None:
+    toggle = Toggle("Reduce motion")
+    qtbot.addWidget(toggle)
+    toggle.setChecked(True)
+    colours = _opaque_colours(toggle.grab().toImage())
+    assert _ink(high_contrast, QPalette.ColorRole.Highlight) in colours
+    assert DARK.accent_strong.lower() not in colours
+
+
+def test_high_contrast_draws_no_shadows(manager: ThemeManager, qtbot: QtBot) -> None:
+    window = QWidget()
+    qtbot.addWidget(window)
+    panel = QFrame(window)
+    panel.setGeometry(40, 40, 120, 80)
+    shadow(panel)
+    window.resize(240, 200)
+    window.show()
+    underlay = panel.property("shadowUnderlay")
+    assert isinstance(underlay, QWidget) and underlay.isVisible()
+    install_theme(_app(), load_fonts(), high_contrast=True)
+    try:
+        assert not underlay.isVisible()
+    finally:
+        install_theme(_app(), load_fonts(), mode="dark")
+    assert underlay.isVisible()
+
+
+def test_high_contrast_marks_are_flat_system_discs(high_contrast: QPalette) -> None:
+    colours = _opaque_colours(mark_pixmap(26, dpr=2.0).toImage())
+    assert _ink(high_contrast, QPalette.ColorRole.Highlight) in colours
+
+
+def test_theme_follows_windows_high_contrast_while_running(manager: ThemeManager) -> None:
+    hints = _app().styleHints().accessibility()
+    hints.contrastPreferenceChanged.emit(Qt.ContrastPreference.HighContrast)
+    try:
+        assert manager.high_contrast
+        assert _app().styleSheet() == ""
+    finally:
+        hints.contrastPreferenceChanged.emit(Qt.ContrastPreference.NoPreference)
+    assert not manager.high_contrast
+    assert _app().styleSheet() != ""
 
 
 # --- controls -------------------------------------------------------------------------
