@@ -5,7 +5,7 @@ The UI never touches the store, the policy engine or the services directly.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -24,7 +24,7 @@ from eva.core.policy.registry import default_registry
 from eva.core.ports import Store
 from eva.core.services.activity import ActivityEntry, ActivityRecorder, ActivityService
 from eva.core.services.approvals import ApprovalResult, ApprovalService, Submitted
-from eva.core.services.controls import ControlState
+from eva.core.services.controls import ControlState, LockedError
 from eva.core.services.execution import ExecutionService, ReconcileReport, default_executors
 from eva.core.services.scheduler import Delivered, ReminderScheduler
 from eva.core.services.settings import DEFAULT_HOTKEY, HOTKEY_CHOICES, SettingError, SettingsService
@@ -68,6 +68,7 @@ class ReminderView:
     zone: str
     when_text: str
     state: ReminderState
+    hidden: bool = False  # title withheld while Eva is paused
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,7 @@ class EvaCore:
         self._activity = ActivityService(store, clock, recorder, audit_mac)
         self._retention_day: date | None = None
         self._controls = ControlState(store, clock, recorder)
-        self._settings = SettingsService(store)
+        self._settings = SettingsService(store, self._controls.require_unlocked)
         self._commands = CommandService(
             RuleInterpreter(), self._approvals, self.context, self._on_control
         )
@@ -166,14 +167,26 @@ class EvaCore:
         reconciled = self._execution.reconcile_on_startup()
         report = self._scheduler.startup()
         self._retention_check()
-        return AppStartup(reconciled, report.missed, report.undismissed)
+        return AppStartup(reconciled, self._mask(report.missed), self._mask(report.undismissed))
 
     def tick(self) -> TickReport:
         clock_canceled = self._approvals.check_clock()
         expired = self._approvals.expire_due()
         delivered = self._scheduler.tick()
         self._retention_check()
-        return TickReport(delivered, expired, clock_canceled)
+        return TickReport(self._mask(delivered), expired, clock_canceled)
+
+    def undismissed_cards(self) -> list[Delivered]:
+        """Reminder cards still on screen, with their text withheld while locked or paused."""
+        return self._mask(self._scheduler.undismissed())
+
+    def _private_hidden(self) -> bool:
+        return self._controls.locked or self._controls.paused
+
+    def _mask(self, cards: list[Delivered]) -> list[Delivered]:
+        if not self._private_hidden():
+            return cards
+        return [replace(card, title="", hidden=True) for card in cards]
 
     def _retention_check(self) -> None:
         """Apply activity retention at startup and then once per UTC day while running."""
@@ -190,9 +203,11 @@ class EvaCore:
         return self._commands.handle(text)
 
     def pending(self) -> list[RequestView]:
+        self._controls.require_unlocked()
         return [self._view(r) for r in self._approvals.pending()]
 
     def request_view(self, request_id: str) -> RequestView | None:
+        self._controls.require_unlocked()
         request = self._approvals.get(request_id)
         return None if request is None else self._view(request)
 
@@ -208,6 +223,14 @@ class EvaCore:
 
     def deny(self, request_id: str) -> ApprovalResult:
         return self._approvals.deny(request_id)
+
+    def cancel_request(self, request_id: str, code: str = "closed") -> bool:
+        """Cancel a request still waiting for approval (its window was closed). Allowed while
+        locked: it only reduces what Eva may do."""
+        request = self._approvals.get(request_id)
+        if request is None or request.state is not RequestState.PENDING_APPROVAL:
+            return False
+        return self._approvals.cancel(request_id, code)
 
     def request_cancel_reminder(self, reminder_id: str) -> Turn:
         if self._controls.locked:
@@ -231,6 +254,8 @@ class EvaCore:
     # -- reminders ----------------------------------------------------------------------------
 
     def reminders(self) -> list[ReminderView]:
+        self._controls.require_unlocked()
+        hidden = self._controls.paused
         now = self._clock.now()
         with self._store.transaction() as tx:
             items = tx.reminders_in_states(list(ReminderState))
@@ -244,23 +269,33 @@ class EvaCore:
         )
         return [
             ReminderView(
-                r.id, r.title, r.due_at_utc, r.zone, format_when(r.due_at_utc, r.zone, now), r.state
+                id=r.id,
+                title="" if hidden else r.title,
+                due_at_utc=r.due_at_utc,
+                zone=r.zone,
+                when_text=format_when(r.due_at_utc, r.zone, now),
+                state=r.state,
+                hidden=hidden,
             )
             for r in (*upcoming, *past)
         ]
 
     def dismiss(self, occurrence_id: str) -> bool:
+        self._controls.require_unlocked()
         return self._scheduler.dismiss(occurrence_id)
 
     # -- activity -----------------------------------------------------------------------------
 
     def activity(self, limit: int = 200) -> list[ActivityEntry]:
+        self._controls.require_unlocked()
         return self._activity.entries(limit)
 
     def verify_history(self) -> ChainResult:
+        self._controls.require_unlocked()
         return self._activity.verify()
 
     def delete_history(self) -> int:
+        self._controls.require_unlocked()
         return self._activity.delete_all()
 
     # -- controls -----------------------------------------------------------------------------
@@ -272,6 +307,7 @@ class EvaCore:
         return self._approvals.cancel_all_pending("paused")
 
     def resume(self) -> None:
+        self._controls.require_unlocked()
         self._controls.set_paused(False)
 
     def lock(self) -> int:
@@ -331,6 +367,7 @@ __all__ = [
     "Delivered",
     "Deny",
     "EvaCore",
+    "LockedError",
     "ReminderView",
     "RequestView",
     "SettingError",

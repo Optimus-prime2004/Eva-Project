@@ -25,8 +25,9 @@ class SettingError(ValueError):
 
 
 class SettingsService:
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, guard: Callable[[], None] = lambda: None) -> None:
         self._store = store
+        self._guard = guard  # raises while Eva is locked
 
     def get(self, key: str) -> JsonValue:
         if key not in _VALIDATORS:
@@ -43,5 +44,6 @@ class SettingsService:
             raise SettingError(f"unknown setting {key!r}")
         if not validator(value):
             raise SettingError(f"invalid value for {key!r}")
+        self._guard()
         with self._store.transaction() as tx:
             tx.set_setting(key, value)

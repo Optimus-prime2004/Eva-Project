@@ -30,6 +30,7 @@ class Delivered:
     due_at_utc: datetime
     zone: str
     lateness: Lateness
+    hidden: bool = False  # title withheld while Eva is locked or paused
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,11 @@ class ReminderScheduler:
                 if card is not None:
                     delivered.append(card)
         return delivered
+
+    def undismissed(self) -> list[Delivered]:
+        """Cards delivered earlier and not yet dismissed, oldest first."""
+        with self._store.transaction() as tx:
+            return [_card(o, r) for o, r in tx.undismissed_occurrences()]
 
     def dismiss(self, occurrence_id: str) -> bool:
         with self._store.transaction() as tx:

@@ -15,6 +15,7 @@ from eva.core.application import (
     Capability,
     ChainResult,
     EvaCore,
+    LockedError,
     ReminderView,
     RequestView,
     Turn,
@@ -130,7 +131,7 @@ class DesktopController(QObject):
             self._set_presence(PresenceState.LOCKED)
         elif self._core.paused:
             self._set_presence(PresenceState.PAUSED)
-        elif self._core.pending():
+        elif self.pending():
             self._set_presence(PresenceState.WAITING)
         else:
             self._set_presence(PresenceState.READY)
@@ -163,15 +164,22 @@ class DesktopController(QObject):
 
     # -- approvals ------------------------------------------------------------------------
 
+    # While locked the core refuses private reads; views then show nothing private.
     def pending(self) -> list[RequestView]:
-        return self._core.pending()
+        try:
+            return self._core.pending()
+        except LockedError:
+            return []
 
     def request_view(self, request_id: str) -> RequestView | None:
-        return self._core.request_view(request_id)
+        try:
+            return self._core.request_view(request_id)
+        except LockedError:
+            return None
 
     def approve(self, request_id: str, digest: bytes) -> ApproveOutcome:
         self._set_presence(PresenceState.EXECUTING)
-        view = self._core.request_view(request_id)
+        view = self.request_view(request_id)
         outcome = self._core.approve(request_id, digest)
         if outcome.ok:
             self._say(_approved_text(view))
@@ -199,7 +207,10 @@ class DesktopController(QObject):
     # -- reminders ------------------------------------------------------------------------
 
     def reminders(self) -> list[ReminderView]:
-        return self._core.reminders()
+        try:
+            return self._core.reminders()
+        except LockedError:
+            return []
 
     def request_cancel_reminder(self, reminder_id: str) -> None:
         turn = self._core.request_cancel_reminder(reminder_id)
@@ -216,7 +227,10 @@ class DesktopController(QObject):
     # -- activity, privacy, settings -------------------------------------------------------
 
     def activity(self, limit: int = 200) -> list[ActivityEntry]:
-        return self._core.activity(limit)
+        try:
+            return self._core.activity(limit)
+        except LockedError:
+            return []
 
     def verify_history(self) -> ChainResult:
         return self._core.verify_history()
