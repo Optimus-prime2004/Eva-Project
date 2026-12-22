@@ -2,9 +2,9 @@
 
 ## Current state
 
-**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1 is planned, not started.
+**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a is authorized (2026-12-22) and at task A1.
 **Automated checks:** see the correction pass run in `TEST_REPORT.md` (978 tests offscreen; the 389 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
-**Next step:** the owner's authorization of E1a (Windows Hello, recovery code, Windows session lock). Until then: no E1 code, installs, Hello enrolment or microphone.
+**Next step:** the part of A1 that needs the owner: a Windows Hello PIN and a short test with real prompts. If it fails or would force a weaker design, E1a stops there.
 
 ## Milestones
 
@@ -15,7 +15,7 @@
 | E0.1 Redesign, security hardening, retention, performance | Built; conditional approval by the owner's outside review (2026-12-22), which led to E0.2 | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
 | E0.2 Conversation reset, reliable deletion, privacy of unsent text, small screens, visual polish | Built; conditionally accepted by the owner's outside review (2026-12-22), which led to the correction pass | `IMPLEMENTATION_PLAN.md` §12, `TEST_REPORT.md`, `screenshots/e0.2/` |
 | Final correction pass: reset ownership, global shortcut, minor issues | Accepted by the owner and merged into `main` (2026-12-22) | `IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md` |
-| E1a Identity, E1b Voice | Planned; decisions recorded; not authorized | `superpowers/plans/2026-12-22-e1-proposal.md` |
+| E1a Identity, E1b Voice | E1a authorized, A1 in progress; E1b not authorized | `superpowers/plans/2026-12-22-e1-proposal.md` |
 | E2 Chat, translation, screen and code | Not started | — |
 | E3 Android app and pairing | Not started | — |
 | E4 Messaging, calls, calendar, OS controls | Not started | — |
@@ -95,3 +95,8 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - The owner ran the essential manual checks (Win+Alt+E included), had `63356af` reviewed outside, and approved the merge.
 - The checks on the merged code found one unreliable test: it looked at a layout after a fixed 20 ms, while a real desktop needs up to about 75 ms. Eva's layout was right. `main` was not pushed until the owner approved a test-only fix (`7ae2810`), and every check passed again.
 - Merged `main` back into `Vallidev`, and recorded the owner's decisions on E1-Q1 to E1-Q7 in the E1 proposal. Nothing was installed.
+
+### 2026-12-22 — E1a authorized, A1 started
+
+- The owner authorized E1a with final decisions E1a-1 to E1a-4; they are in the plan, with the guarantees of each layer, the migration of E0 installations and the fresh start.
+- A1, silent part, in an environment outside the project: packages, licences and the Windows calls are suitable. Windows Hello has no PIN on this account, so nothing with a prompt could be tested. Stopped there for the owner.

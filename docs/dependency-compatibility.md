@@ -38,6 +38,30 @@ All installed with `pip install --require-hashes --only-binary :all:` into `.ven
 
 All 48 pins have 3.14 Windows wheels. Binary ones: mypy 2.5.0, hypothesis 6.177.1, charset-normalizer 3.5.3, msgpack 1.2.4, librt 0.17.0, tomli 2.5.0 (cp314); ast-serialize 0.13.1 (abi3); ruff 0.17.8 (Python-independent). Everything else is pure Python: pytest 9.2.0, pytest-qt 4.5.0, pytest-socket 0.8.1, pip-tools 7.7.0, pip-audit 2.10.1 and their dependencies.
 
+## E1a: Windows Hello (task A1, in progress)
+
+Checked on 2026-12-22 in a separate environment outside the project. **Nothing was added to Eva's `.venv` or lock files, no prompt was shown and no credential was created.**
+
+| Package | Version | Wheel | Licence | Contents |
+|---|---|---|---|---|
+| winrt-runtime | 4.2.1 | cp314 win_amd64 | MIT | One compiled file; the only native code added |
+| winrt-Windows.Security.Credentials, .Foundation, .Foundation.Collections, .Storage.Streams, .UI, .Security.Cryptography.Core | 10.0.28000.3231 (epoch 4) | pure Python | MIT | Descriptions of the Windows interfaces |
+
+- `pip-audit`: no known vulnerabilities. No start-up hooks, and no network or process calls found in the Python files. The compiled file was not taken apart.
+- Import takes about 40 ms, so it is loaded only when needed.
+- Argon2id is part of `cryptography` 51 (OpenSSL 4.1), already used by Eva: `argon2-cffi` is not needed. Measured here: 64 MiB, 3 passes, 4 lanes in 83 ms; 128 MiB in 166 ms.
+
+| Question | Result on this PC |
+|---|---|
+| Do the Windows calls exist? | Yes: create and sign, each with and without a window, and a shared-secret call that matters for the optional enhanced privacy mode |
+| Can an unpackaged Python program ask Windows about Hello? | Yes |
+| Is Hello available for this account? | **No.** Windows reports it as not supported because no Hello PIN is set up (`NgcSet: NO`). No fingerprint reader or Hello camera was found. TPM 2.0 is present and working, and no blocking policy was found |
+| Opening a credential that does not exist | "Not found", without a prompt |
+| Deleting one that does not exist | An error (`NTE_BAD_KEYSET`), which Eva has to expect |
+| Create, sign, cancel, expiry, prompt position, signature format, access by other programs | **Not tested**: needs a Hello PIN and the owner. A test with one throwaway credential is ready and was rehearsed with a stand-in |
+
+Microsoft's page gives the signature format as RSA PSS with SHA-256. The test checks which format really comes back.
+
 ## Future AI and voice dependencies (E1/E2): known Python 3.14 issues
 
 Latest versions on PyPI as of 2026-12-21. Nothing here is installed yet.

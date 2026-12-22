@@ -1,6 +1,6 @@
 # EVA — Status
 
-Snapshot: 2026-12-22. **E0, with the E0.1 and E0.2 refinements and the final correction pass, is accepted by the owner and merged into `main`** (`7ae2810`, on GitHub). New work is done on `Vallidev`. E1 has not started: its plan and the owner's decisions are in `superpowers/plans/2026-12-22-e1-proposal.md`, and implementation is not authorized.
+Snapshot: 2026-12-22. **E0, with the E0.1 and E0.2 refinements and the final correction pass, is accepted by the owner and merged into `main`** (`7ae2810`, on GitHub). New work is done on `Vallidev`. E1a (identity) is authorized and at its first task, a compatibility check outside the app; no E1 code is in Eva yet. Plan: `superpowers/plans/2026-12-22-e1-proposal.md`.
 
 ## Works now (tested)
 
@@ -40,7 +40,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 
 ## Pending
 
-1. Owner authorizes E1a, or asks for changes to its plan.
+1. Windows Hello test (task A1): the owner sets up a Hello PIN in Windows and takes part in a two-minute test. Everything else in E1a waits for its result.
 2. The rest of `docs/manual-test-checklist-windows.md`. The owner reported the essential checks, a real Win+Alt+E press included, as passed on 2026-12-22; which other items were run was not recorded.
 3. Nothing else is open for E0. All questions in `IMPLEMENTATION_PLAN.md` §10 are answered.
 
