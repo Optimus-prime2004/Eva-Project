@@ -358,7 +358,6 @@ class ThemeManager(QObject):
             # Its tabular figures are full height and keep countdowns from jittering.
             font.setFeature(FIGURES, 1)
             font.setPixelSize(scaled(self._tokens.type.body, self._text_scale))
-            app.setFont(font)
             hints = app.styleHints()
             if self._high_contrast:
                 app.setStyleSheet("")
@@ -376,6 +375,9 @@ class ThemeManager(QObject):
                     app.setStyle("Fusion")
                 app.setPalette(palette_for(self._tokens))
                 app.setStyleSheet(stylesheet(self._tokens, self._fonts, self._text_scale))
+            # Last: each style change reloads Windows' own fonts for menus and item views
+            # (Segoe UI 9 pt); setting the application font afterwards clears them.
+            app.setFont(font)
         finally:
             self._applying = False
         self.changed.emit()

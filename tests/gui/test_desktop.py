@@ -363,6 +363,24 @@ def test_every_widget_uses_full_height_figures(ui: Ui, qtbot: QtBot) -> None:
     assert not missing
 
 
+@pytest.mark.parametrize(("mode", "text_scale"), [("dark", 100), ("light", 125)])
+def test_windows_class_fonts_give_way_to_evas_font(ui: Ui, mode: str, text_scale: int) -> None:
+    """Every style change makes Windows hand menus and item views their own font (Segoe UI
+    9 pt). Eva's font, figures and text size must win there too (EVA_GUI_REAL=1 shows it)."""
+    from PySide6.QtWidgets import QApplication
+
+    from eva.desktop.ui.theme import install_theme
+
+    install_theme(QApplication.instance(), ui.fonts, mode=mode, text_scale=text_scale)  # type: ignore[arg-type]
+    expected = QApplication.font()
+    assert expected.featureValue(QFont.Tag("tnum")) == 1
+    for name in ("QMenu", "QAbstractItemView", "QListView", "QHeaderView", "QComboBox"):
+        # PySide6 accepts only str here at run time, although its stub says bytes.
+        font = QApplication.font(name)  # type: ignore[call-overload]
+        got = (font.family(), font.pixelSize(), font.featureValue(QFont.Tag("tnum")))
+        assert got == (expected.family(), expected.pixelSize(), 1), name
+
+
 def test_table_cells_paint_full_height_figures(ui: Ui, qtbot: QtBot) -> None:
     """Windows item views drop font features when they lay out cell text (EVA_GUI_REAL=1
     shows it); the activity table paints its cells like labels do."""
