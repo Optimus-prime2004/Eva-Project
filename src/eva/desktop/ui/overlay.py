@@ -11,12 +11,14 @@ from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.drafts import HeldDraft
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.widgets import IconButton, IconLabel, button, label, restyle, shadow, wrapped
 
 WIDTH = 640
 MARGIN = 22  # room for the shadow around the floating card
 FADE_MS = 140
+HELD_PLACEHOLDER = "Paused. Your unsent text comes back when you resume."
 
 
 class DragHandle(QWidget):
@@ -73,6 +75,7 @@ class Overlay(QWidget):
         self.mark = Orb(30, reduce_motion=controller.reduce_motion)
         self.mark.set_state(controller.presence)
         self.input = QLineEdit()
+        self.draft = HeldDraft(self.input, " ")
         self.input.setPlaceholderText("Ask Eva")
         self.input.setAccessibleName("Quick message to Eva")
         self.input.setMaxLength(1000)
@@ -137,6 +140,7 @@ class Overlay(QWidget):
 
     def forget(self) -> None:
         """Drop unsent text and the last reply (a new conversation, or personal data cleared)."""
+        self.draft.drop()
         self.input.clear()
         self.reply_label.clear()
         self.reply_label.setVisible(False)
@@ -242,6 +246,11 @@ class Overlay(QWidget):
         if paused:  # an earlier reply can mention a reminder
             self.reply_label.clear()
             self.reply_label.setVisible(False)
+        if paused or self._controller.locked:
+            self.draft.hold()
+        else:
+            self.draft.release()
+        self.input.setPlaceholderText(HELD_PLACEHOLDER if self.draft.held else "Ask Eva")
         if self._controller.locked:
             self.hide()
 

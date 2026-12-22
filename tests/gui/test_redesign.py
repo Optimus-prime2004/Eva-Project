@@ -807,3 +807,94 @@ def test_new_conversation_clears_the_composer_and_the_question(ui: Ui, qtbot: Qt
     assert ui.controller.messages == []
     ui.say(qtbot, "5 pm")
     assert ui.core.pending() == []  # the old question no longer completes
+
+
+# -- E0.2: what stays on screen while locked, paused or cleared ---------------------------------
+
+
+def _type_drafts(ui: Ui) -> None:
+    ui.window.home.input.setText("remind me to call the bank at 5 pm")
+    ui.window.overlay.toggle()
+    ui.window.overlay.input.setText("remind me to pay the rent tomorrow")
+
+
+def test_unsent_text_is_hidden_while_paused_and_returns_on_resume(ui: Ui, qtbot: QtBot) -> None:
+    home, quick = ui.window.home, ui.window.overlay
+    _type_drafts(ui)
+    ui.controller.toggle_pause()
+    assert home.input.text() == "" and quick.input.text() == ""
+    assert "unsent" in home.input.placeholderText().lower()
+    assert "unsent" in quick.input.placeholderText().lower()
+    ui.controller.toggle_pause()
+    assert home.input.text() == "remind me to call the bank at 5 pm"
+    assert quick.input.text() == "remind me to pay the rent tomorrow"
+    assert "unsent" not in home.input.placeholderText().lower()
+
+
+def test_unsent_text_is_hidden_while_locked_and_returns_on_unlock(ui: Ui, qtbot: QtBot) -> None:
+    home, quick = ui.window.home, ui.window.overlay
+    _type_drafts(ui)
+    ui.controller.lock()
+    assert home.input.text() == "" and quick.input.text() == ""
+    ui.controller.unlock()
+    assert home.input.text() == "remind me to call the bank at 5 pm"
+    assert quick.input.text() == "remind me to pay the rent tomorrow"
+
+
+def test_text_typed_while_paused_is_kept_with_the_held_text(ui: Ui, qtbot: QtBot) -> None:
+    home = ui.window.home
+    home.input.setText("first thought")
+    ui.controller.toggle_pause()
+    home.input.setText("second thought")
+    ui.controller.toggle_pause()
+    assert home.input.text() == "first thought\nsecond thought"
+
+
+def test_clearing_personal_data_empties_every_open_surface(ui: Ui, qtbot: QtBot) -> None:
+    window, quick = ui.window, ui.window.overlay
+    assert ui.controller.set_display_name("Kavi")
+    _approve(ui, qtbot, "remind me to water the plants in 10 minutes")
+    ui.clock.advance(600)
+    ui.controller.tick()
+    assert window.reminder_popup.isVisible()
+    ui.say(qtbot, "remind me to call the bank at 5 pm")
+    assert window.approval_windows()
+    quick.toggle()
+    quick.input.setText("what can you do")
+    qtbot.keyClick(quick.input, Qt.Key.Key_Return)
+    assert quick.reply_label.isVisibleTo(quick)
+    quick.input.setText("remind me about the dentist")
+    window.home.input.setText("call the bank about the loan")
+    assert ui.controller.clear_personal_data() is not None
+    qtbot.wait(20)
+    assert window.home.input.text() == "" and quick.input.text() == ""
+    assert not quick.reply_label.isVisibleTo(quick) and quick.reply_label.text() == ""
+    assert ui.controller.messages == []
+    assert "Kavi" not in window.home.greeting_label.text()
+    assert window.settings_page.name_input.text() == ""
+    assert not window.reminder_popup.isVisible()
+    assert not window.approval_windows()
+    for surface in (window.home, quick, window.reminders_page, window.activity_page):
+        text = _visible_text(surface).lower()
+        for word in ("plants", "bank", "dentist", "kavi"):
+            assert word not in text, (type(surface).__name__, word)
+
+
+def test_clearing_personal_data_drops_text_held_during_pause(ui: Ui, qtbot: QtBot) -> None:
+    _type_drafts(ui)
+    ui.controller.toggle_pause()
+    assert ui.controller.clear_personal_data() is not None
+    ui.controller.toggle_pause()
+    assert ui.window.home.input.text() == "" and ui.window.overlay.input.text() == ""
+
+
+def test_reminder_due_while_paused_shows_details_after_resume(ui: Ui, qtbot: QtBot) -> None:
+    # Q8: due reminders are still tracked while paused; their details wait for Resume.
+    _approve(ui, qtbot, "remind me to water the plants in 10 minutes")
+    ui.controller.toggle_pause()
+    ui.clock.advance(600)
+    ui.controller.tick()
+    popup = ui.window.reminder_popup
+    assert popup.isVisible() and "plants" not in _visible_text(popup).lower()
+    ui.controller.toggle_pause()
+    assert "Water the plants" in _visible_text(popup)

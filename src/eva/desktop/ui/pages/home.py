@@ -23,6 +23,7 @@ from eva.core.application import RequestView
 from eva.core.domain.models import ReminderState
 from eva.desktop.ui.brand import mark_pixmap
 from eva.desktop.ui.controller import ChatMessage, DesktopController
+from eva.desktop.ui.drafts import HeldDraft
 from eva.desktop.ui.orb import Orb
 from eva.desktop.ui.widgets import (
     FlowLayout,
@@ -51,6 +52,7 @@ SUGGESTIONS = (
 SUBLINE = "I set reminders on this PC and ask before I act. Nothing you type leaves this computer."
 SHORTCUT_HINT = "Enter to send. Shift+Enter for a new line."
 PAUSED_PLACEHOLDER = "Eva is paused. Resume to make new requests."
+HELD_PLACEHOLDER = "Eva is paused. Your unsent text comes back when you resume."
 HIDDEN_CONVERSATION = "Earlier messages are hidden while Eva is paused. Resume to see them."
 HIDDEN_TITLE = "Hidden while Eva is paused"
 
@@ -224,6 +226,7 @@ class ConversationPage(QWidget):
 
         # Composer.
         self.input = PromptEdit()
+        self.draft = HeldDraft(self.input, "\n")
         self.input.submitted.connect(self._send)
         self.input.textChanged.connect(self._text_changed)
         self.input.installEventFilter(self)
@@ -274,7 +277,7 @@ class ConversationPage(QWidget):
         layout.addLayout(bottom)
 
         controller.conversation_changed.connect(self._render)
-        controller.conversation_reset.connect(self.input.clear)
+        controller.conversation_reset.connect(self._forget_draft)
         controller.approvals_changed.connect(self._refresh_pending)
         controller.ticked.connect(self._refresh_pending)
         controller.presence_changed.connect(self.hero_orb.set_state)
@@ -359,9 +362,23 @@ class ConversationPage(QWidget):
             restyle(self.composer)
         return False
 
+    def _forget_draft(self) -> None:
+        self.draft.drop()
+        self.input.clear()
+
     def _sync_controls(self) -> None:
         paused = self._controller.paused
-        self.input.setPlaceholderText(PAUSED_PLACEHOLDER if paused else "Ask Eva")
+        # Unsent text can name a reminder: out of the field until Resume or Unlock.
+        if paused or self._controller.locked:
+            self.draft.hold()
+        else:
+            self.draft.release()
+        if paused:
+            self.input.setPlaceholderText(
+                HELD_PLACEHOLDER if self.draft.held else PAUSED_PLACEHOLDER
+            )
+        else:
+            self.input.setPlaceholderText("Ask Eva")
         # The conversation can hold reminder text, so what was said before the pause is
         # hidden until Resume; anything said while paused stays visible.
         if paused and self._hidden_upto is None:
