@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QLayoutItem,
+    QLineEdit,
     QMenu,
     QPushButton,
     QStyle,
@@ -175,6 +176,28 @@ class IconLabel(QLabel):
         ratio = self.devicePixelRatioF() or 1.0
         shape = icon(self._icon_name, ink(self._role))
         self.setPixmap(shape.pixmap(QSize(self._px, self._px), ratio))
+
+
+class PathField(QLineEdit):
+    """A file path shown whole. A label can't wrap a path (it has no spaces) and would cut it
+    off; this read-only field scrolls instead, and selecting it copies the real path."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(path)
+        self.setReadOnly(True)
+        self.setFrame(False)
+        self.setProperty("role", "path")
+        self.setToolTip(path)
+        self.setCursorPosition(0)  # show where the path starts
+
+    WIDEST = 360  # beyond this the path scrolls, so the row's description keeps its room
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        width = self.fontMetrics().horizontalAdvance(self.text()) + 16
+        return QSize(min(width, self.WIDEST), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        return QSize(120, super().minimumSizeHint().height())
 
 
 def label(text: str = "", **properties: object) -> QLabel:

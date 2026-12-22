@@ -15,6 +15,7 @@ from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.widgets import (
     Panel,
+    PathField,
     SegmentedControl,
     SettingRow,
     Toggle,
@@ -204,9 +205,8 @@ class SettingsPage(QWidget):
 
         page.section("About")
         about = Panel()
-        folder = label(display_path(data_folder), role="mono")
+        folder = PathField(display_path(data_folder))
         folder.setAccessibleName("Data folder")
-        folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         about.add_row(SettingRow("Data folder", "Eva's encrypted database, key and logs.", folder))
         about.add_row(
             SettingRow(

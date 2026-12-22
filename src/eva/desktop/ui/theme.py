@@ -70,6 +70,11 @@ QLabel[role="small"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; }}
 QLabel[role="caption"] {{ font-size: {px(ty.caption)}; color: {c["text_muted"]}; }}
 QLabel[role="wordmark"] {{ font-size: {px(ty.lead + 2)}; font-weight: 600; letter-spacing: 0.6px; }}
 QLabel[role="mono"] {{ font-family: "{mono}"; font-size: {px(ty.small)}; }}
+QLineEdit[role="path"] {{
+    font-family: "{mono}"; font-size: {px(ty.small)}; background: transparent;
+    border: 1px solid transparent; padding: 0 4px;
+}}
+QLineEdit[role="path"]:focus {{ border: 2px solid {c["focus"]}; padding: 0 3px; }}
 QLabel[role="field"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; }}
 QLabel[tone="accent"] {{ color: {c["accent_text"]}; }}
 QLabel[tone="cyan"] {{ color: {c["cyan_text"]}; }}

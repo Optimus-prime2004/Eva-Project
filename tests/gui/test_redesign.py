@@ -706,3 +706,31 @@ def test_eva_avatars_follow_high_contrast(ui: Ui, qtbot: QtBot) -> None:
     finally:
         install_theme(app, ui.fonts, mode="dark")
     assert avatars[-1].pixmap().toImage() == before
+
+
+def test_a_long_data_folder_is_shown_whole_and_never_cut_off(ui: Ui, qtbot: QtBot) -> None:
+    # A path has no spaces, so a word-wrapping label can't break it: a long custom data
+    # folder (run.ps1 -DataDir) was cut off at the window's edge.
+    from PySide6.QtWidgets import QApplication, QLabel, QWidget
+
+    from eva.desktop.ui.pages.settings import SettingsPage
+
+    path = "D:\\" + "\\".join(["a-rather-long-folder-name"] * 8) + "\\Eva"
+    page = SettingsPage(ui.controller, path)
+    qtbot.addWidget(page)
+    page.resize(760, 600)
+    page.show()
+    QApplication.processEvents()
+    folder = next(w for w in page.findChildren(QWidget) if w.accessibleName() == "Data folder")
+    assert folder.text() == path  # whole, so selecting and copying it gives the real path
+    assert folder.toolTip() == path
+    assert folder.geometry().right() < page.width()
+    about = "Eva's encrypted database, key and logs."
+    detail = next(w for w in page.findChildren(QLabel) if w.text() == about)
+    assert detail.width() >= 200  # the path scrolls; it does not squeeze the row's description
+    cut_off = [
+        w.text()
+        for w in page.findChildren(QLabel)
+        if w.isVisible() and w.text() and not w.wordWrap() and w.width() + 1 < w.sizeHint().width()
+    ]
+    assert cut_off == []
