@@ -57,7 +57,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L8 | Reminders still come due while paused. Their cards say "Resume Eva to see it" instead of the text | Owner may want delivery held instead |
 | L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Revisit with E1 |
 | L10 | Resolved in E0.1: a missing or mismatched key stops Eva with a recovery message and no new key | — |
-| L11 | Resolved in E0.1, with a limit: forward time seen while Eva runs is trusted. After Eva was closed for more than 7 days, clean-up waits for one click on the Privacy page | — |
+| L11 | Resolved in E0.1, with a limit: forward time seen while Eva runs is trusted. After Eva was closed for 7 days or more, clean-up waits for one click on the Privacy page | — |
 | L12 | Resolved in E0.1: unexpected errors show a notice | — |
 | L13 | 2560x1440 was checked offscreen only (this PC's screen is 1920x1080). 1366x768 at 175 % and 200 % leaves less room than Eva's smallest window (540 x 460) and is not supported | Check on a real 1440p screen when one is available |
 | L14 | Resolved in the E0.1 review fixes: before a database from E0 learns its key check value, the key must decrypt one of its existing rows; a wrong key is refused and nothing is recorded. A database with no encrypted rows yet accepts any key (there is nothing to protect) | — |

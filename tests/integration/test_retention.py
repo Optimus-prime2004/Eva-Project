@@ -188,6 +188,28 @@ def test_long_gap_since_last_run_holds_clean_up(env: Env, clock: ManualClock) ->
     assert later.run_retention(confirm_clock=True).removed["reminders_done"] == 1
 
 
+def _held_after(env: Env, clock: ManualClock, seconds: float) -> bool:
+    """Start Eva (which marks the clock), close it, and start it again ``seconds`` later."""
+    core_for(env, clock)
+    clock.advance(seconds)
+    return core_for(reopen(env), clock).retention_status().held
+
+
+def test_clock_guard_holds_at_exactly_seven_days(env: Env, clock: ManualClock) -> None:
+    # The documented rule: a gap of 7 days or more holds clean-up until confirmed.
+    assert _held_after(env, clock, 7 * DAY)
+
+
+def test_clock_guard_does_not_hold_one_second_before_seven_days(
+    env: Env, clock: ManualClock
+) -> None:
+    assert not _held_after(env, clock, 7 * DAY - 1)
+
+
+def test_clock_guard_holds_one_second_after_seven_days(env: Env, clock: ManualClock) -> None:
+    assert _held_after(env, clock, 7 * DAY + 1)
+
+
 def test_short_gap_since_last_run_cleans_up_automatically(env: Env, clock: ManualClock) -> None:
     core = core_for(env, clock)
     delivered_and_dismissed(core, clock)

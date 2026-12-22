@@ -5,7 +5,7 @@ requests a reminder still needs are never removed. Activity history is trimmed b
 prefix with a MAC-tagged anchor, so it keeps verifying.
 
 The clock guard: a forward step the monotonic clock witnessed while Eva ran is real. At
-startup, a wall clock more than HOLD_AHEAD past the last run that cleaned up, or a jump
+startup, a wall clock HOLD_AHEAD (7 days) or more past the last run that cleaned up, or a jump
 against the monotonic clock while running, holds automatic clean-up until the owner confirms
 the clock is right. Holding only keeps data longer; it never deletes anything.
 """
@@ -165,7 +165,7 @@ class RetentionService:
             if now > expected + JUMP_TOLERANCE:
                 return RetentionStatus(True, "clock_jump", (now - expected).days)
             return RetentionStatus(False)
-        if now > high_water + HOLD_AHEAD:
+        if now >= high_water + HOLD_AHEAD:  # 7 days or more
             return RetentionStatus(True, "clock_ahead", (now - high_water).days)
         return RetentionStatus(False)
 
