@@ -3,6 +3,7 @@ and a visible focus ring; custom-painted ones repaint when the theme changes."""
 
 from __future__ import annotations
 
+import html
 import math
 from collections.abc import Callable, Sequence
 from typing import ClassVar
@@ -294,6 +295,14 @@ class WrappedLabel(QLabel):
         painter.end()
 
 
+def plain_tooltip(text: str) -> str:
+    """Qt reads a tooltip that looks like HTML as HTML, and would then load the images it
+    names, even from another computer. Escaped, any text shows as it is, and long text wraps."""
+    if not text:
+        return ""
+    return f"<div style='white-space: pre-wrap'>{html.escape(text)}</div>"
+
+
 class ElidedLabel(QLabel):
     """One line that ends in "…" when it has no room; the tooltip holds all of it."""
 
@@ -304,7 +313,7 @@ class ElidedLabel(QLabel):
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt override
         super().setText(text)
-        self.setToolTip(text)
+        self.setToolTip(plain_tooltip(text))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(self.fontMetrics().horizontalAdvance("…") * 3, super().sizeHint().height())

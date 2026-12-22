@@ -184,3 +184,21 @@ def test_the_waiting_hint_goes_when_the_question_is_dropped(
         ui.controller.stop()
     assert not ui.core.awaiting_answer
     assert ui.window.home.hint.text() == ""
+
+
+@pytest.mark.parametrize("where", ["home", "quick ask"])
+def test_stop_while_paused_leaves_the_text_being_typed(ui: Ui, where: str) -> None:
+    view = ui.window.home if where == "home" else ui.window.overlay
+    view.input.setText(BEFORE)
+    ui.controller.toggle_pause()
+    view.input.setText("half typed")
+    ui.controller.stop()
+    assert view.input.text() == "half typed"
+    ui.controller.lock()  # but a lock still hides it
+    assert view.input.text() == ""
+
+
+def test_quick_ask_keeps_a_very_long_paste_whole(ui: Ui) -> None:
+    text = "a" * 40_000  # a line edit stops at 32,767 by default
+    ui.window.overlay.input.setText(text)
+    assert ui.window.overlay.input.text() == text

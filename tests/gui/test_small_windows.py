@@ -71,7 +71,7 @@ def test_the_waiting_request_is_named_even_when_narrow(small: Ui, qtbot: QtBot) 
     # Too long for the narrowest bar at this size: it must say so with "…", not just stop.
     assert bar.status_label.text() == small.controller.presence.label
     assert isinstance(bar.status_label, ElidedLabel)
-    assert bar.status_label.toolTip() == small.controller.presence.label
+    assert small.controller.presence.label in bar.status_label.toolTip()
 
 
 def test_every_line_can_be_reached_in_a_long_message(small: Ui, qtbot: QtBot) -> None:

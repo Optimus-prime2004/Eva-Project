@@ -6,15 +6,18 @@ import sqlite3
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QKeySequence, QTextDocument
+from PySide6.QtGui import Qt as GuiQt
+from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from eva.core.application import Delivered, EvaCore
 from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.dialogs import Confirmation, ConfirmDialog
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.overlay import Overlay
 from eva.desktop.ui.pages.settings import MOTION_CHOICES
-from eva.desktop.ui.widgets import wrapped
+from eva.desktop.ui.widgets import ElidedLabel, wrapped
 from tests.gui.conftest import Ui
 from tests.gui.test_desktop import open_approval
 from tests.helpers import ZONE
@@ -101,6 +104,78 @@ def test_the_approval_window_shows_all_of_a_long_link(ui: Ui, qtbot: QtBot) -> N
     assert exact.width() <= view.width()
     assert exact.height() >= exact.heightForWidth(exact.width())
     assert exact.heightForWidth(exact.width()) >= 2 * exact.fontMetrics().lineSpacing()
+
+
+def test_the_last_character_of_a_long_word_is_painted(ui: Ui, qtbot: QtBot) -> None:
+    # What is being approved must be seen whole, not only measured: change the end, and the
+    # picture has to change.
+    pictures = []
+    for end in "XY":
+        text = wrapped(LONG_LINK + end, role="exact")
+        qtbot.addWidget(text)
+        text.resize(300, text.heightForWidth(300))
+        text.show()
+        pictures.append(text.grab().toImage())
+    assert pictures[0].size() == pictures[1].size()
+    assert pictures[0] != pictures[1]
+
+
+# -- text that looks like HTML ------------------------------------
+
+MARKUP = "<b>call</b><br><img src='file:///C:/x.png'> & <a href='x'>Sam</a>"
+
+
+def _read_as_tooltip(tip: str) -> str:
+    """The text a tooltip shows: Qt reads it as HTML when it looks like HTML."""
+    if not GuiQt.mightBeRichText(tip):
+        return tip
+    page = QTextDocument()
+    page.setHtml(tip)
+    return page.toPlainText()
+
+
+def test_a_tooltip_shows_markup_as_text(qtbot: QtBot) -> None:
+    text = ElidedLabel(MARKUP)
+    qtbot.addWidget(text)
+    assert _read_as_tooltip(text.toolTip()) == MARKUP
+    text.setText("")
+    assert text.toolTip() == ""  # an empty tooltip must not pop up
+
+
+def test_no_tooltip_loads_an_image_named_in_the_owners_text(ui: Ui) -> None:
+    home = ui.window.home
+    turn = ui.core.submit_text(f"remind me to open {MARKUP} in 10 minutes")
+    assert turn.request is not None
+    ui.core.approve(turn.request.id, turn.request.content_digest)
+    home.input.setText(f"earlier {MARKUP}")
+    ui.controller.toggle_pause()
+    home.input.setText("later")
+    ui.controller.toggle_pause()
+    assert "earlier" in home.saved_bar.text_label.text()
+    tips = [w.toolTip() for w in ui.window.findChildren(QWidget)]
+    assert sum("img" in tip for tip in tips) >= 2  # the saved text and "Coming up"
+    assert not any("<img" in tip for tip in tips)
+
+
+# -- quick ask over a question ------------------------------------
+
+
+def test_the_shortcut_does_not_open_quick_ask_over_a_question(ui: Ui, qtbot: QtBot) -> None:
+    dialog = ConfirmDialog(ui.window, Confirmation("Delete?", "This can't be undone.", "Delete"))
+    qtbot.addWidget(dialog)
+    dialog.show()  # modal: quick ask could not take the keyboard
+    assert QApplication.activeModalWidget() is dialog
+    ui.window.overlay.toggle()
+    assert not ui.window.overlay.isVisible()
+    dialog.close()
+    ui.window.overlay.toggle()
+    assert ui.window.overlay.isVisible()
+
+
+def test_a_windows_setting_change_after_shutdown_is_ignored(ui: Ui) -> None:
+    ui.controller.shutdown()
+    ui.env.store.close()
+    ui.controller.refresh_motion()  # queued before Eva closed its database
 
 
 # -- the reminder card ------------------------------------

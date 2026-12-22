@@ -378,6 +378,39 @@ def test_a_failed_start_says_so_and_deletes_nothing(tmp_path: Path, problem: str
         assert (root / "eva.db").read_bytes() == before
 
 
+@pytest.mark.parametrize("problem", ["log is a folder", "logs is a file", "data folder is a file"])
+def test_a_start_that_fails_before_the_database_says_so(tmp_path: Path, problem: str) -> None:
+    root = tmp_path / "Eva"
+    if problem == "log is a folder":  # as when another program holds eva.log: it can't be opened
+        (root / "logs" / LOG_FILE).mkdir(parents=True)
+    elif problem == "logs is a file":
+        root.mkdir()
+        (root / "logs").write_bytes(b"x")
+    else:
+        root.write_bytes(b"x")
+    outcome = _run_child(BAD_START, root, "none")
+    assert outcome["code"] == 4
+    assert len(outcome["notices"]) == 1 and str(root) in outcome["notices"][0]
+    assert not (root / "eva.lock").exists() and not (root / "eva.db").exists()
+
+
+@pytest.mark.parametrize("left", ["empty", "another PC name", "folder"])
+def test_a_leftover_lock_is_not_called_a_running_eva(tmp_path: Path, left: str) -> None:
+    root = tmp_path / "Eva"
+    root.mkdir()
+    lock = root / "eva.lock"
+    if left == "folder":
+        lock.mkdir()
+    else:
+        text = "" if left == "empty" else f"999999\neva\nOLD-PC-NAME\n{'0' * 32}\n{'0' * 32}\n"
+        lock.write_text(text, encoding="utf-8")
+    outcome = _run_child(BAD_START, root, "none")
+    assert outcome["code"] == 1
+    (notice,) = outcome["notices"]
+    assert "eva.lock" in notice and str(root) in notice and "is already running." not in notice
+    assert lock.exists() and not (root / "eva.db").exists()  # Eva never removes it itself
+
+
 FOLLOW_WINDOWS = """
 import ctypes, json, sys, time
 from datetime import timedelta

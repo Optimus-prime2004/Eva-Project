@@ -8,7 +8,14 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from eva.core.application import MAX_INPUT, message_length
 from eva.desktop.ui.controller import DesktopController
@@ -85,6 +92,7 @@ class Overlay(QWidget):
         self.mark = Orb(44, reduce_motion=controller.reduce_motion)
         self.mark.set_state(controller.presence)
         self.input = QLineEdit()
+        self.input.setMaxLength(2**31 - 1)  # never cut a paste; the limit shows as a message
         self.draft = HeldDraft(self.input)
         self.saved_bar = SavedTextBar(self.draft, self.input.setFocus)
         self.draft.changed = self._saved_changed
@@ -181,6 +189,10 @@ class Overlay(QWidget):
         if self._controller.locked:
             self._on_open()  # the lock screen, not a quick-ask box that can do nothing
             return
+        if (question := QApplication.activeModalWidget()) is not None:
+            question.raise_()  # it has the keyboard: quick ask would open and take no typing
+            question.activateWindow()
+            return
         self._closing = False
         self._fade.stop()
         self.adjustSize()
@@ -266,10 +278,7 @@ class Overlay(QWidget):
         if paused:  # an earlier reply can mention a reminder
             self.reply_label.clear()
             self.reply_label.setVisible(False)
-        if paused or self._controller.locked:
-            self.draft.hold()
-        else:
-            self.draft.release()
+        self.draft.follow(paused=paused, locked=self._controller.locked)
         self.input.setPlaceholderText(HELD_PLACEHOLDER if self.draft.held else "Ask Eva")
         if self._controller.locked:
             self.hide()

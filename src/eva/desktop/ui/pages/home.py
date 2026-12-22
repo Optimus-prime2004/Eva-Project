@@ -490,10 +490,7 @@ class ConversationPage(QWidget):
     def _sync_controls(self) -> None:
         paused = self._controller.paused
         # Unsent text can name a reminder: out of the field until Resume or Unlock.
-        if paused or self._controller.locked:
-            self.draft.hold()
-        else:
-            self.draft.release()
+        self.draft.follow(paused=paused, locked=self._controller.locked)
         if paused:
             self.input.setPlaceholderText(
                 HELD_PLACEHOLDER if self.draft.held else PAUSED_PLACEHOLDER

@@ -94,6 +94,7 @@ class DesktopController(QObject):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.tick)
         self._running = False
+        self._closed = False
         self._failures = 0  # ticks failed in a row
         self._held = False
         for signal in (self.approvals_changed, self.reminders_changed, self.controls_changed):
@@ -131,6 +132,7 @@ class DesktopController(QObject):
     def shutdown(self) -> None:
         """Stop every timer; call before the store closes."""
         self._running = False
+        self._closed = True
         self._timer.stop()
         self._settle.stop()
 
@@ -212,6 +214,8 @@ class DesktopController(QObject):
 
     def refresh_motion(self) -> None:
         """The owner's choice or the Windows setting may have changed."""
+        if self._closed:  # asked for just before Eva closed its database
+            return
         reduce = self._motion_wanted()
         if reduce != self.reduce_motion:
             self.reduce_motion = reduce

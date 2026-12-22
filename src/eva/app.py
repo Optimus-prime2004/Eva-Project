@@ -28,7 +28,7 @@ from eva.core.clock import Clock, SystemClock
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import load_fonts
-from eva.desktop.ui.instance import acquire_instance_lock
+from eva.desktop.ui.instance import LeftoverLockError, acquire_instance_lock
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.theme import install_theme
 from eva.desktop.ui.tray import EvaTray
@@ -78,6 +78,15 @@ def start_error_text(root: Path) -> str:
         "Eva could not start because of a problem with its data or with Windows. Nothing was "
         "deleted. Restart your PC and start Eva again. If this keeps happening, make a copy of "
         f"Eva's data folder before you change anything in it. Folder: {root}"
+    )
+
+
+def leftover_lock_text(root: Path) -> str:
+    return (
+        "Eva did not start, because it can't tell whether another Eva is using its data. If you "
+        "see Eva in the system tray, use that one. If not, a file was left behind: delete "
+        "eva.lock from Eva's data folder, then start Eva again. Nothing was changed. "
+        f"Folder: {root}"
     )
 
 
@@ -291,7 +300,14 @@ def run_app(argv: list[str]) -> int:
     layout = DataLayout(data_dir())
     # The lock comes before everything else in the data folder and goes after everything else.
     # A second Eva must not even open the log: Windows would then refuse to delete it.
-    lock: QLockFile | None = acquire_instance_lock(layout.instance_lock)
+    try:
+        lock: QLockFile | None = acquire_instance_lock(layout.instance_lock)
+    except LeftoverLockError:
+        _notice(leftover_lock_text(layout.root))
+        return 1
+    except OSError:  # the data folder itself can't be used
+        _notice(start_error_text(layout.root))
+        return 4
     if lock is None:
         _notice(SECOND_INSTANCE_TEXT, auto_close_ms=5000)
         return 1
@@ -309,8 +325,12 @@ def run_app(argv: list[str]) -> int:
 
 
 def _run_logged(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
-    ensure_layout(layout.root)
-    handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
+    try:
+        ensure_layout(layout.root)
+        handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
+    except OSError:  # there is no log to write to, so the notice is the only report
+        _notice(start_error_text(layout.root))
+        return 4
     qInstallMessageHandler(_qt_message)
     notifier = install_error_notifier()
     try:

@@ -30,6 +30,7 @@ class HeldDraft:
     def __init__(self, field: TextField) -> None:
         self._field = field
         self._holding = False
+        self._state = (False, False)
         self._kept: list[str] = []  # oldest first
         self.changed: Callable[[], None] = lambda: None
 
@@ -42,6 +43,17 @@ class HeldDraft:
     def offered(self) -> tuple[str, ...]:
         """Texts the owner can take back now; none while Eva is paused or locked."""
         return () if self._holding else tuple(self._kept)
+
+    def follow(self, *, paused: bool, locked: bool) -> None:
+        """Hold or release when Eva is paused, locked, resumed or unlocked. Any other change of
+        controls, such as Stop, leaves text that is being typed alone."""
+        if (paused, locked) == self._state:
+            return
+        self._state = (paused, locked)
+        if paused or locked:
+            self.hold()
+        else:
+            self.release()
 
     def hold(self) -> None:
         self._holding = True
