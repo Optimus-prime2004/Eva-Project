@@ -1,0 +1,100 @@
+"""Eva's replies as readable blocks: paragraphs, and Eva's own command list as rows that can be
+chosen. Always plain text. Only the fixed help reply becomes rows: a reply that quotes
+someone's words stays text whatever it looks like, so chat can never grow a button."""
+
+from __future__ import annotations
+
+import re
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import QBoxLayout, QFrame, QLabel, QVBoxLayout, QWidget
+
+from eva.core.application import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
+from eva.desktop.ui.widgets import button, clear_layout, wrapped
+
+NOTES_BESIDE = 560  # px: from this width a note sits beside its command, below it when narrower
+_WHAT = re.compile(r"^remind me to (.+?) (?:in|at|on|tomorrow)\b", re.IGNORECASE)
+
+
+def editable_part(command: str) -> tuple[int, int] | None:
+    """Where the words to change sit in an example command: start and length."""
+    found = _WHAT.match(command)
+    return (found.start(1), len(found.group(1))) if found else None
+
+
+class _CommandList(QFrame):
+    chosen = Signal(str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setProperty("commands", True)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(4, 4, 4, 4)
+        box.setSpacing(0)
+        self._noted: list[tuple[QBoxLayout, QLabel]] = []
+        for command, note in HELP_COMMANDS:
+            row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+            row.setContentsMargins(0, 0, 12, 0)
+            row.setSpacing(0)
+            choose = button(command, name=f"Use this command: {command}", kind="command")
+            choose.setToolTip("Put this in the message box")
+            choose.setCursor(Qt.CursorShape.PointingHandCursor)
+            choose.clicked.connect(lambda _=False, c=command: self.chosen.emit(c))
+            row.addWidget(choose, 1)
+            if note:
+                text = wrapped(note, role="small")
+                text.setContentsMargins(12, 0, 0, 0)
+                row.addWidget(text)
+                self._noted.append((row, text))
+            box.addLayout(row)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        beside = event.size().width() >= NOTES_BESIDE
+        for row, note in self._noted:
+            note.setWordWrap(not beside)
+            note.setContentsMargins(12, 0, 0, 0 if beside else 8)
+            row.setDirection(
+                QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom
+            )
+
+
+class ReplyView(QWidget):
+    command_chosen = Signal(str)
+
+    def __init__(self, text: str = "", *, name: str = "Eva said") -> None:
+        super().__init__()
+        self._name = name
+        self._text = ""
+        self._box = QVBoxLayout(self)
+        self._box.setContentsMargins(0, 0, 0, 0)
+        self._box.setSpacing(10)
+        self.setText(text)
+
+    def text(self) -> str:
+        return self._text
+
+    def clear(self) -> None:
+        self.setText("")
+
+    def setText(self, text: str) -> None:  # noqa: N802 - mirrors QLabel for callers
+        self._text = text
+        clear_layout(self._box)
+        if text == HELP_TEXT:
+            self._add_paragraph(HELP_INTRO)
+            commands = _CommandList()
+            commands.chosen.connect(self.command_chosen)
+            self._box.addWidget(commands)
+            self._add_paragraph(HELP_CLOSING)
+            return
+        for paragraph in text.split("\n\n"):
+            if paragraph:
+                self._add_paragraph(paragraph)
+
+    def _add_paragraph(self, text: str) -> None:
+        paragraph = wrapped(text)
+        paragraph.setTextFormat(Qt.TextFormat.PlainText)
+        paragraph.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        paragraph.setAccessibleName(self._name)
+        self._box.addWidget(paragraph)

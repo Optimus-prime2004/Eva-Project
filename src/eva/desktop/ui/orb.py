@@ -1,7 +1,8 @@
-"""Eva's orb: layered light with a pulli kolam line woven inside (E0.1 §3).
+"""Eva's orb: a sphere of layered light with a kolam thread woven inside (E0.1 §3, E0.2 §6).
 
-The kolam (one unbroken line looping around a 3x3 grid of dots) carries over from E0's
-presence mark, so Eva keeps one identity from the logo to the live status.
+The kolam is the sikku kind drawn at doorways in Tamil Nadu: one unbroken thread that loops
+around every dot of a five-dot diamond and passes over and under itself. It is Eva's mark from
+the logo to the live status.
 
 Every state has a text label as well as a look, so colour and motion are never the only
 signal. The orb animates only in busy states, only while it is visible and its window is not
@@ -13,6 +14,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum
+from functools import lru_cache
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
@@ -78,40 +80,56 @@ _LOOKS: dict[OrbState, _Look] = {
     OrbState.VOICE_VERIFICATION: _Look("#0E7490", "#34D399", 0.5, frame_ms=33),
 }
 SUCCESS_MS = 900  # the success glow fades once, then the orb is still
-WEAVE_ANGLE = 22.5
+
+# With the outer dots one unit from the centre, each loop is three quarters of a circle around
+# its dot, and the straight runs between loops cross halfway to the centre at right angles.
+_LOOP = math.sqrt(2) / 4
+_REACH = 1 + _LOOP
 
 
+def _place(size: float, x: float, y: float) -> QPointF:
+    unit = size / 2 / _REACH
+    return QPointF(size / 2 + unit * x, size / 2 + unit * y)
+
+
+def _turned(quarter: int, x: float, y: float) -> tuple[float, float]:
+    """(x, y) after ``quarter`` quarter turns to the left on screen."""
+    for _ in range(quarter % 4):
+        x, y = y, -x
+    return x, y
+
+
+@lru_cache(maxsize=32)
 def kolam_path(size: float) -> QPainterPath:
-    """One closed line weaving a four-lobed loop around a 3x3 dot grid, in a size x size box.
-
-    Lobes reach past the corner dots; the edge dots sit outside the line between lobes and the
-    centre dot inside, the way a pulli kolam's line passes between its dots.
-    """
-    centre = size / 2
-    spacing = size * 0.26
-    r0, r1 = spacing * 1.2, spacing * 0.58
-    path = QPainterPath()
-    steps = 240
-    for i in range(steps + 1):
-        theta = 2 * math.pi * i / steps
-        r = r0 + r1 * math.cos(4 * (theta - math.pi / 4))
-        point = QPointF(centre + r * math.cos(theta), centre + r * math.sin(theta))
-        if i == 0:
-            path.moveTo(point)
-        else:
-            path.lineTo(point)
+    """The thread: one closed line in a size x size box, looping once around each outer dot."""
+    radius = size / 2 / _REACH * _LOOP
+    path = QPainterPath(_place(size, 0.25, -0.75))  # leaving the top loop
+    for quarter in range(1, 5):  # left, bottom, right, and the top again
+        dot = _place(size, *_turned(quarter, 0.0, -1.0))
+        circle = QRectF(dot.x() - radius, dot.y() - radius, 2 * radius, 2 * radius)
+        path.arcTo(circle, 225 + 90 * quarter, -270)  # with the straight run that leads there
     path.closeSubpath()
     return path
 
 
+def kolam_crossings(size: float) -> list[QPointF]:
+    return [_place(size, *_turned(quarter, 0.0, -0.5)) for quarter in range(4)]
+
+
+@lru_cache(maxsize=32)
+def kolam_over(size: float) -> QPainterPath:
+    """The short stretches where the thread passes over itself: at each crossing, the run on
+    its way into the loop. Along the thread, over and under alternate: a real weave."""
+    path = QPainterPath()
+    for quarter in range(4):
+        path.moveTo(_place(size, *_turned(quarter, 0.12, -0.38)))
+        path.lineTo(_place(size, *_turned(quarter, -0.12, -0.62)))
+    return path
+
+
 def kolam_dots(size: float) -> list[QPointF]:
-    centre = size / 2
-    spacing = size * 0.26
-    return [
-        QPointF(centre + dx * spacing, centre + dy * spacing)
-        for dy in (-1, 0, 1)
-        for dx in (-1, 0, 1)
-    ]
+    """Five dots in a diamond, row by row: one, three (the centre in the middle), one."""
+    return [_place(size, x, y) for x, y in ((0, -1), (-1, 0), (0, 0), (1, 0), (0, 1))]
 
 
 def _alpha(colour: QColor | str, alpha: float) -> QColor:
@@ -268,6 +286,49 @@ def _paint_flat(painter: QPainter, size: float, state: OrbState) -> None:
     painter.drawEllipse(centre, radius, radius)
 
 
+THREAD_FROM = 40  # px: below this the thread would blur, and the lit sphere is enough
+
+
+def _paint_thread(
+    painter: QPainter,
+    centre: QPointF,
+    r: float,
+    s: float,
+    state: OrbState,
+    phase: float,
+    look: _Look,
+) -> None:
+    box = r * 1.56
+    quiet = state in (OrbState.IDLE, OrbState.PAUSED, OrbState.LOCKED)
+    strength = 0.5 if quiet else 0.92
+    line = max(1.1, s / 76)
+    painter.save()
+    painter.translate(centre)
+    if state is OrbState.PROCESSING:
+        painter.rotate(phase * 90)  # a quarter turn looks the same, so the loop has no seam
+    painter.translate(-box / 2, -box / 2)
+
+    def stroke(path: QPainterPath, colour: QColor, width: float) -> None:
+        pen = QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.strokePath(path, pen)
+
+    thread = _alpha(_mix(look.light, "#FFFFFF", 0.78), strength)
+    whole = kolam_path(box)
+    stroke(whole, _alpha(look.light, 0.16 * strength), line * 3.4)  # its own light
+    stroke(whole, thread, line)
+    if s >= 72:  # over and under: a gap in the lower strand, then the upper one across it
+        over = kolam_over(box)
+        stroke(over, _mix(look.core, "#0B0720", 0.3), line * 2.6)
+        stroke(over, thread, line)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(thread)
+    dot = max(1.0, s / 62)
+    for point in kolam_dots(box):
+        painter.drawEllipse(point, dot, dot)
+    painter.restore()
+
+
 def _paint_layers(
     painter: QPainter, size: float, state: OrbState, phase: float, progress: float, tokens: Tokens
 ) -> None:
@@ -294,12 +355,13 @@ def _paint_layers(
         painter.setBrush(halo)
         painter.drawEllipse(QRectF(0, 0, s, s))
 
-    # 2. Body: a sphere lit from the upper left.
-    body = QRadialGradient(centre, r, centre + QPointF(-0.38 * r, -0.42 * r))
-    body.setColorAt(0.0, _mix(light, "#FFFFFF", 0.55))
-    body.setColorAt(0.36, light)
-    body.setColorAt(0.78, core)
-    body.setColorAt(1.0, _mix(core, "#000000", 0.55))
+    # 2. Body: a deep glass sphere lit from the upper left. It stays dark enough below the
+    # light for the thread to be the brightest thing in it.
+    body = QRadialGradient(centre, r, centre + QPointF(-0.42 * r, -0.5 * r))
+    body.setColorAt(0.0, _mix(light, core, 0.12))
+    body.setColorAt(0.3, _mix(light, core, 0.5))
+    body.setColorAt(0.64, _mix(core, "#0B0720", 0.22))
+    body.setColorAt(1.0, _mix(core, "#0B0720", 0.74))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(body)
     painter.drawEllipse(centre, r, r)
@@ -311,8 +373,8 @@ def _paint_layers(
     painter.setClipPath(clip)
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
     for colour, orbit, spread, strength, direction, offset in (
-        (light, 0.44, 0.9, 0.5, 1.0, 0.6),
-        (_mix(core, "#FFFFFF", 0.3), 0.4, 0.75, 0.42, -1.0, 0.6 + math.pi),
+        (light, 0.62, 0.8, 0.26, 1.0, 0.9),
+        (_mix(core, "#FFFFFF", 0.25), 0.4, 0.8, 0.34, -1.0, 0.6 + math.pi),
     ):
         angle = direction * turn + offset
         spot = centre + QPointF(math.cos(angle) * orbit * r, math.sin(angle) * orbit * r * 0.8)
@@ -321,35 +383,35 @@ def _paint_layers(
         lobe.setColorAt(1.0, _alpha(colour, 0.0))
         painter.setBrush(lobe)
         painter.drawEllipse(spot, spread * r, spread * r)
+    # Light caught along the inside edge, brightest away from the lamp, gives the glass its
+    # thickness.
+    edge = QRadialGradient(centre, r, centre + QPointF(-0.16 * r, -0.2 * r))
+    edge.setColorAt(0.0, _alpha(light, 0.0))
+    edge.setColorAt(0.86, _alpha(light, 0.0))
+    edge.setColorAt(1.0, _alpha(light, 0.34 * look.shine))
+    painter.setBrush(edge)
+    painter.drawEllipse(centre, r, r)
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
 
-    # 4. The kolam line, only where it can be seen clearly.
-    if s >= 40:
-        box = r * 1.5
-        painter.translate(centre)
-        # Turned an eighth so the four lobes read as a pinwheel, not an X.
-        painter.rotate(WEAVE_ANGLE + (phase * 90 if state is OrbState.PROCESSING else 0))
-        painter.translate(-box / 2, -box / 2)
-        weave = 0.27 if state not in (OrbState.PAUSED, OrbState.LOCKED) else 0.18
-        pen = QPen(_alpha("#FFFFFF", weave), max(1.0, s / 110))
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(kolam_path(box))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_alpha("#FFFFFF", weave + 0.08))
-        for dot in kolam_dots(box):
-            painter.drawEllipse(dot, max(0.9, s / 120), max(0.9, s / 120))
+    # 4. The kolam thread, only where it can be seen clearly.
+    if s >= THREAD_FROM:
+        _paint_thread(painter, centre, r, s, state, phase, look)
     painter.restore()
 
-    # 5. Specular highlight.
-    spot = centre + QPointF(-0.34 * r, -0.46 * r)
-    shine = QRadialGradient(spot, 0.5 * r)
-    shine.setColorAt(0.0, _alpha("#FFFFFF", 0.55 * look.shine))
+    # 5. Specular highlight: a soft window of light near the lamp.
+    spot = centre + QPointF(-0.36 * r, -0.56 * r)
+    painter.save()
+    painter.translate(spot)
+    painter.rotate(-32)
+    painter.scale(1.0, 0.52)
+    shine = QRadialGradient(QPointF(0, 0), 0.42 * r)
+    shine.setColorAt(0.0, _alpha("#FFFFFF", 0.62 * look.shine))
+    shine.setColorAt(0.45, _alpha("#FFFFFF", 0.22 * look.shine))
     shine.setColorAt(1.0, _alpha("#FFFFFF", 0.0))
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(shine)
-    painter.drawEllipse(spot, 0.46 * r, 0.3 * r)
+    painter.drawEllipse(QPointF(0, 0), 0.42 * r, 0.42 * r)
+    painter.restore()
 
     # 6. Rim: a thin ring of light, turning while Eva works.
     rim = QConicalGradient(centre, -math.degrees(turn) + 120)

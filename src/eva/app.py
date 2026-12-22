@@ -161,7 +161,7 @@ def compose(
     preference = core.settings.get("ui.reduce_motion")
     motion_off = bool(preference) if preference is not None else bool(reduce_motion)
     controller = DesktopController(core, reduce_motion=motion_off)
-    window = MainWindow(controller, fonts, data_folder=str(layout.root))
+    window = MainWindow(controller, data_folder=str(layout.root))
     composition = Composition(store, core, controller, window, quit=app.quit)
     controller.factory_reset_requested.connect(composition.begin_factory_reset)
 

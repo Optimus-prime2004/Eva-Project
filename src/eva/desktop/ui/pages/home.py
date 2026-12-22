@@ -3,7 +3,7 @@ transcript; the composer floats at the bottom. Nothing here renders markup."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
@@ -25,6 +25,7 @@ from eva.desktop.ui.brand import mark_pixmap
 from eva.desktop.ui.controller import ChatMessage, DesktopController
 from eva.desktop.ui.drafts import HeldDraft
 from eva.desktop.ui.orb import Orb
+from eva.desktop.ui.replies import ReplyView, editable_part
 from eva.desktop.ui.widgets import (
     FlowLayout,
     IconButton,
@@ -41,13 +42,15 @@ from eva.desktop.ui.widgets import (
 
 COLUMN = 760  # reading width of the conversation
 BUBBLE_WIDTH = int(COLUMN * 0.78)
+AVATAR = 28
 MAX_LINES = 6  # the composer grows to this many lines, then scrolls
 MAX_CHARS = 1000
 # Only what this build can really do. Translation is demo data, so it is not suggested.
 SUGGESTIONS = (
-    "Remind me to stretch in 10 minutes",
-    "Remind me to call the bank at 5 pm",
-    "What can you do?",
+    ("clock", "Remind me to stretch in 10 minutes"),
+    ("bell", "Remind me to call the bank at 5 pm"),
+    ("sun", "Remind me to water the plants tomorrow at 9 am"),
+    ("sparkle", "What can you do?"),
 )
 SUBLINE = "I set reminders on this PC and ask before I act. Nothing you type leaves this computer."
 SHORTCUT_HINT = "Enter to send. Shift+Enter for a new line."
@@ -90,6 +93,12 @@ class PromptEdit(QPlainTextEdit):
         self.setPlainText(text)
         self.moveCursor(QTextCursor.MoveOperation.End)
 
+    def select(self, start: int, length: int) -> None:
+        cursor = self.textCursor()
+        cursor.setPosition(start)
+        cursor.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+        self.setTextCursor(cursor)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
@@ -119,6 +128,15 @@ class PromptEdit(QPlainTextEdit):
             if needed > MAX_LINES
             else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
+
+
+def today_line(now: datetime, left: int | None) -> str:
+    """The date, and how many reminders are left today unless that is private just now."""
+    day = f"{now:%A}, {now.day} {now:%B}"
+    if left is None:
+        return day
+    count = "No reminders" if left == 0 else "1 reminder" if left == 1 else f"{left} reminders"
+    return f"{day}. {count} left today."
 
 
 class BubbleText(QLabel):
@@ -187,6 +205,7 @@ class ConversationPage(QWidget):
         super().__init__()
         self._controller = controller
         self._shown = 0
+        self._greeted: tuple[date, int] | None = None
         self._hidden_upto: int | None = None  # rows before this index are hidden (paused)
 
         # Transcript: a centred reading column inside a scroll area.
@@ -196,6 +215,9 @@ class ConversationPage(QWidget):
         column = QVBoxLayout(self.transcript)
         column.setContentsMargins(24, 28, 24, 16)
         column.setSpacing(18)
+        # The welcome sits a little above the middle; the space above it goes with it.
+        self.lead = QWidget()
+        column.addWidget(self.lead, 2)
         self.hero = self._build_hero()
         column.addWidget(self.hero)
         self.hidden_note = label(HIDDEN_CONVERSATION, role="small")
@@ -203,9 +225,9 @@ class ConversationPage(QWidget):
         self.hidden_note.hide()
         column.addWidget(self.hidden_note)
         self._lines = QVBoxLayout()
-        self._lines.setSpacing(18)
+        self._lines.setSpacing(10)
         column.addLayout(self._lines)
-        column.addStretch(1)
+        column.addStretch(3)
 
         holder = QWidget()
         centred = QHBoxLayout(holder)
@@ -280,6 +302,7 @@ class ConversationPage(QWidget):
         controller.conversation_reset.connect(self._forget_draft)
         controller.approvals_changed.connect(self._refresh_pending)
         controller.ticked.connect(self._refresh_pending)
+        controller.ticked.connect(self._hour_changed)
         controller.presence_changed.connect(self.hero_orb.set_state)
         controller.controls_changed.connect(self._sync_controls)
         controller.reminders_changed.connect(self._refresh_coming_up)
@@ -294,32 +317,42 @@ class ConversationPage(QWidget):
     def _build_hero(self) -> QWidget:
         hero = QWidget()
         box = QVBoxLayout(hero)
-        box.setContentsMargins(0, 24, 0, 8)
-        box.setSpacing(10)
-        self.hero_orb = Orb(112, reduce_motion=self._controller.reduce_motion)
+        box.setContentsMargins(0, 0, 0, 8)
+        box.setSpacing(6)
+        self.hero_orb = Orb(168, reduce_motion=self._controller.reduce_motion)
         self.hero_orb.set_state(self._controller.presence)
         box.addWidget(self.hero_orb, 0, Qt.AlignmentFlag.AlignHCenter)
-        box.addSpacing(6)
         self.greeting_label = label("", role="display")
         self.greeting_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         box.addWidget(self.greeting_label)
-        sub = wrapped(SUBLINE, role="muted")
-        sub.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        box.addWidget(sub)
-        box.addSpacing(10)
+        self.today_label = wrapped("", role="muted")
+        self.today_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(self.today_label)
+        box.addSpacing(18)
         chips = QWidget()
         flow = FlowLayout(chips, spacing=8)
         self.suggestion_buttons = []
-        for text in SUGGESTIONS:
-            chip = button(text, name=f"Suggestion: {text}", kind="chip")
+        for icon_name, text in SUGGESTIONS:
+            chip = IconButton(
+                icon_name,
+                "Put this in the message box",
+                text=text,
+                kind="chip",
+                role="accent_text",
+                icon_size=18,
+            )
+            chip.setAccessibleName(f"Suggestion: {text}")
             chip.clicked.connect(lambda _=False, t=text: self.suggest(t))
             flow.addWidget(chip)
             self.suggestion_buttons.append(chip)
         box.addWidget(chips)
-        box.addSpacing(12)
+        box.addSpacing(14)
         self._coming = QVBoxLayout()
         self._coming.setSpacing(6)
         box.addLayout(self._coming)
+        sub = wrapped(SUBLINE, role="small")
+        sub.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(sub)
         return hero
 
     # -- public ---------------------------------------------------------------------------
@@ -327,11 +360,31 @@ class ConversationPage(QWidget):
     def suggest(self, text: str) -> None:
         """Put text in the composer for the owner to edit and send; never send it for them."""
         self.input.setText("help" if text == "What can you do?" else text)
+        part = editable_part(text)
+        if part is not None:  # select what the reminder is about: typing replaces it
+            self.input.select(*part)
         self.input.setFocus()
 
     def refresh_greeting(self) -> None:
-        now = self._controller.core.now().astimezone(ZoneInfo(self._controller.core.zone))
+        now = self._now()
+        self._greeted = (now.date(), now.hour)
         self.greeting_label.setText(greeting(now, self._controller.display_name()))
+        left = None
+        if not self._controller.paused and not self._controller.locked:
+            left = sum(
+                r.state is ReminderState.SCHEDULED
+                and r.due_at_utc.astimezone(now.tzinfo).date() == now.date()
+                for r in self._controller.reminders()
+            )
+        self.today_label.setText(today_line(now, left))
+
+    def _now(self) -> datetime:
+        return self._controller.core.now().astimezone(ZoneInfo(self._controller.core.zone))
+
+    def _hour_changed(self) -> None:
+        now = self._now()
+        if self.hero.isVisible() and (now.date(), now.hour) != self._greeted:
+            self.refresh_greeting()
 
     def set_reduce_motion(self, reduce: bool) -> None:
         self.hero_orb.set_reduce_motion(reduce)
@@ -393,8 +446,11 @@ class ConversationPage(QWidget):
         for index in range(self._lines.count()):
             item = self._lines.itemAt(index)
             row = item.widget() if item is not None else None
-            if row is not None:
-                row.setVisible(index >= upto)
+            if row is None:
+                continue
+            row.setVisible(index >= upto)
+            if isinstance(row, _EvaRow):  # the first one still on show says who is speaking
+                row.show_header(row.leads or index == upto)
         self.hidden_note.setVisible(upto > 0)
 
     def _refresh_pending(self) -> None:
@@ -404,6 +460,7 @@ class ConversationPage(QWidget):
         self.refresh_greeting()
 
     def _refresh_coming_up(self) -> None:
+        self.refresh_greeting()
         clear_layout(self._coming)
         upcoming = [r for r in self._controller.reminders() if r.state is ReminderState.SCHEDULED][
             :2
@@ -432,10 +489,18 @@ class ConversationPage(QWidget):
                 self._hidden_upto = 0
             self._apply_hiding()
         self.hero.setVisible(not messages)
+        self.lead.setVisible(not messages)
         if not messages:
             self.refresh_greeting()
-        for message in messages[self._shown :]:
-            self._lines.addWidget(_line(message))
+        for index in range(self._shown, len(messages)):
+            message = messages[index]
+            if message.author == "you":
+                self._lines.addWidget(_YourRow(message))
+                continue
+            leads = index == 0 or messages[index - 1].author != "eva"
+            row = _EvaRow(message, leads=leads or index == self._hidden_upto)
+            row.command_chosen.connect(self.suggest)
+            self._lines.addWidget(row)
         self._shown = len(messages)
         waiting = self._controller.core.awaiting_answer
         self.hint.setText("Eva is waiting for your answer." if waiting else "")
@@ -456,22 +521,21 @@ def _avatar() -> QLabel:
     avatar = QLabel()
     avatar.setObjectName("evaAvatar")
     avatar.setTextFormat(Qt.TextFormat.PlainText)
-    avatar.setFixedSize(26, 26)
+    avatar.setFixedSize(AVATAR, AVATAR)
 
     def paint() -> None:
-        avatar.setPixmap(mark_pixmap(26, dpr=avatar.devicePixelRatioF() or 1.0))
+        avatar.setPixmap(mark_pixmap(AVATAR, dpr=avatar.devicePixelRatioF() or 1.0))
 
     paint()
     on_theme_change(avatar, paint)
     return avatar
 
 
-def _line(message: ChatMessage) -> QWidget:
-    row = QWidget()
-    layout = QHBoxLayout(row)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(12)
-    if message.author == "you":
+class _YourRow(QWidget):
+    def __init__(self, message: ChatMessage) -> None:
+        super().__init__()
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 12, 0, 0)
         bubble = QFrame()
         bubble.setProperty("bubble", "you")
         inner = QVBoxLayout(bubble)
@@ -483,16 +547,53 @@ def _line(message: ChatMessage) -> QWidget:
         bubble.setMaximumWidth(BUBBLE_WIDTH)
         layout.addStretch(1)
         layout.addWidget(bubble)
-        return row
-    layout.addWidget(_avatar(), 0, Qt.AlignmentFlag.AlignTop)
-    body = QVBoxLayout()
-    body.setSpacing(4)
-    body.addWidget(label("Eva", author="eva"))
-    text = wrapped(message.text)
-    text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    text.setAccessibleName("Eva said")
-    body.addWidget(text)
-    if message.label:
-        body.addWidget(label(message.label, demo=True))
-    layout.addLayout(body, 1)
-    return row
+
+
+class _EvaRow(QWidget):
+    """One of Eva's messages. Only the first of several in a row carries the mark and name."""
+
+    command_chosen = Signal(str)
+
+    def __init__(self, message: ChatMessage, *, leads: bool) -> None:
+        super().__init__()
+        self.leads = leads
+        self._avatar: QLabel | None = None
+        self._name: QLabel | None = None
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(12)
+        margin = QWidget()  # keeps the text column straight without the mark
+        margin.setFixedWidth(AVATAR)
+        self._mark_box = QVBoxLayout(margin)
+        self._mark_box.setContentsMargins(0, 0, 0, 0)
+        self._mark_box.addStretch(1)
+        self._layout.addWidget(margin)
+        self._body = QVBoxLayout()
+        self._body.setSpacing(6)
+        text = ReplyView(message.text)
+        text.command_chosen.connect(self.command_chosen)
+        if message.done:
+            line = QHBoxLayout()
+            line.setSpacing(8)
+            mark = IconLabel("check", role="success", size=18)
+            mark.setObjectName("doneMark")
+            mark.setAccessibleName("Done")
+            line.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+            line.addWidget(text, 1)
+            self._body.addLayout(line)
+        else:
+            self._body.addWidget(text)
+        if message.label:
+            self._body.addWidget(label(message.label, demo=True))
+        self._layout.addLayout(self._body, 1)
+        self.show_header(leads)
+
+    def show_header(self, shown: bool) -> None:
+        if shown and self._avatar is None:
+            self._avatar, self._name = _avatar(), label("Eva", author="eva")
+            self._mark_box.insertWidget(0, self._avatar)
+            self._body.insertWidget(0, self._name)
+        if self._avatar is not None and self._name is not None:
+            self._avatar.setVisible(shown)
+            self._name.setVisible(shown)
+        self._layout.setContentsMargins(0, 12 if shown else 0, 0, 0)

@@ -44,7 +44,7 @@ def ui(qtbot: QtBot, tmp_path: Path) -> Iterator[Ui]:
     env, clock = make_env(tmp_path), ManualClock(T0)
     core = EvaCore.create(env.store, clock, env.keyring.audit_mac, ZONE)
     controller = DesktopController(core, reduce_motion=True)
-    window = MainWindow(controller, fonts)
+    window = MainWindow(controller)
     qtbot.addWidget(window)
     window.resize(1280, 820)
     window.show()

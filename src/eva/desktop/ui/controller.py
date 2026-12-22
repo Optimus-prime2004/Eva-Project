@@ -59,6 +59,7 @@ class ChatMessage:
     author: str  # "you" or "eva"
     text: str
     label: str | None = None
+    done: bool = False  # Eva carried out something you approved
 
 
 class DesktopController(QObject):
@@ -262,8 +263,8 @@ class DesktopController(QObject):
         self.conversation_reset.emit()
         self.touch()
 
-    def _say(self, text: str) -> None:
-        self.messages.append(ChatMessage("eva", text))
+    def _say(self, text: str, *, done: bool = False) -> None:
+        self.messages.append(ChatMessage("eva", text, done=done))
         self.conversation_changed.emit()
 
     # -- approvals ------------------------------------------------------------------------
@@ -286,7 +287,7 @@ class DesktopController(QObject):
         view = self.request_view(request_id)
         outcome = self._core.approve(request_id, digest)
         if outcome.ok:
-            self._say(_approved_text(view))
+            self._say(_approved_text(view), done=True)
             self._set_presence(OrbState.SUCCESS)
             self._settle.start(SUCCESS_SETTLE_MS)
         else:

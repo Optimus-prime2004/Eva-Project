@@ -12,12 +12,21 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QFont, QGuiApplication, QKeyEvent, QShowEvent
+from PySide6.QtGui import (
+    QCloseEvent,
+    QGuiApplication,
+    QKeyEvent,
+    QPainter,
+    QPaintEvent,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractScrollArea,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -31,7 +40,9 @@ from eva.desktop.ui.widgets import (
     button,
     clock_text,
     fit_window,
+    ink,
     label,
+    on_theme_change,
     restyle,
     rule,
     wrapped,
@@ -49,7 +60,9 @@ CLOSED_TEXT = {
     RequestState.COMPLETED: "Approved once. Done.",
     RequestState.FAILED: "This request could not be completed. Nothing was changed.",
 }
-EXACT_ROWS = frozenset({"Reminder"})  # shown verbatim, in a mono box
+EXACT_ROWS = frozenset({"Reminder"})  # shown verbatim, in the mono face
+PRIMARY_ROWS = frozenset({"Reminder", "When", "Effect"})  # what approving does
+URGENT_SECONDS = 30
 ROW_ICONS = {
     "Reminder": "bell",
     "When": "clock",
@@ -63,11 +76,39 @@ ROW_ICONS = {
 }
 
 
+class ExpiryBar(QWidget):
+    """How much of the request's time is left, under the trust band. The words beside the clock
+    say the same, so nothing depends on seeing the bar or its colour."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(3)
+        self._left, self._whole = 1, 1
+        on_theme_change(self, self.update)
+
+    def show_left(self, left: int, whole: int) -> None:
+        if (left, whole) != (self._left, self._whole):
+            self._left, self._whole = left, max(1, whole)
+            self.update()
+
+    def fraction(self) -> float:
+        return max(0.0, min(1.0, self._left / self._whole))
+
+    def urgent(self) -> bool:
+        return self._left <= URGENT_SECONDS
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), ink("border"))
+        filled = round(self.width() * self.fraction())
+        painter.fillRect(0, 0, filled, self.height(), ink("warning" if self.urgent() else "trust"))
+        painter.end()
+
+
 class ApprovalWindow(QWidget):
     def __init__(
         self,
         view: RequestView,
-        mono_family: str,
         on_approve: Callable[[str, bytes], None],
         on_deny: Callable[[str], None],
         on_close: Callable[[str], None] | None = None,
@@ -78,7 +119,6 @@ class ApprovalWindow(QWidget):
         self._on_deny = on_deny
         self._on_close = on_close
         self._decided = False
-        self._mono = mono_family
         self.setObjectName("ApprovalWindow")
         self.setProperty("trusted", True)
         self.setProperty("closed", False)
@@ -103,6 +143,8 @@ class ApprovalWindow(QWidget):
         self.countdown_label.setAccessibleName("Time left")
         band.addWidget(self.countdown_label)
 
+        self.expiry_bar = ExpiryBar()
+
         self.title_label = label(view.title, role="title")
         self.title_label.setAccessibleName("Request")
         lead = wrapped(
@@ -111,28 +153,39 @@ class ApprovalWindow(QWidget):
             role="muted",
         )
 
+        # What will happen comes first and largest; everything else about the request follows,
+        # quieter but complete.
+        self._values: dict[str, QLabel] = {}
+        self._primary = [name for name, _ in view.rows if name in PRIMARY_ROWS]
+        first = QFrame()
+        first.setProperty("exact", True)
+        self._first = QVBoxLayout(first)
+        self._first.setContentsMargins(16, 14, 16, 14)
+        self._first.setSpacing(10)
         self._grid = QGridLayout()
-        self._grid.setHorizontalSpacing(14)
-        self._grid.setVerticalSpacing(10)
+        self._grid.setHorizontalSpacing(12)
+        self._grid.setVerticalSpacing(8)
         self._grid.setColumnStretch(2, 1)
-        self._row_values: list[tuple[str, str]] = []
-        for index, (name, value) in enumerate(view.rows):
-            self._add_row(index, name, value)
-        row = len(view.rows)
-        self._grid.addWidget(IconLabel("key", size=18), row, 0, Qt.AlignmentFlag.AlignTop)
-        self._grid.addWidget(label("Verification", role="field"), row, 1, Qt.AlignmentFlag.AlignTop)
-        self.verification_label = wrapped(view.approval_label, tone="warning")
-        self.verification_label.setAccessibleName("Verification")
-        self._grid.addWidget(self.verification_label, row, 2)
-        mono = QFont(mono_family)
-        mono.setPixelSize(13)
+        for name, value in view.rows:
+            if name in PRIMARY_ROWS:
+                self._add_primary(name, value)
+            else:
+                self._add_detail(ROW_ICONS.get(name, "info"), name, wrapped(value, role="detail"))
         self.request_label = label(view.display_id, role="mono")
-        self.request_label.setFont(mono)
         self.request_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.request_label.setAccessibleName("Request number")
-        self._grid.addWidget(IconLabel("info", size=18), row + 1, 0, Qt.AlignmentFlag.AlignTop)
-        self._grid.addWidget(label("Request", role="field"), row + 1, 1, Qt.AlignmentFlag.AlignTop)
-        self._grid.addWidget(self.request_label, row + 1, 2)
+        self._add_detail("info", "Request", self.request_label)
+
+        # How this approval is verified, on a band of its own: E0 has no real verification yet.
+        self.verification = QFrame()
+        self.verification.setProperty("banner", "warning")
+        notice = QHBoxLayout(self.verification)
+        notice.setContentsMargins(14, 10, 14, 10)
+        notice.setSpacing(12)
+        notice.addWidget(IconLabel("key", role="warning", size=18), 0, Qt.AlignmentFlag.AlignTop)
+        self.verification_label = wrapped(view.approval_label, role="detail")
+        self.verification_label.setAccessibleName("Verification")
+        notice.addWidget(self.verification_label, 1)
 
         self.status_label = wrapped("", status=True)
         self.status_label.setVisible(False)
@@ -159,14 +212,16 @@ class ApprovalWindow(QWidget):
         # Deny and Approve row never leave the window.
         details = QWidget()
         details.setObjectName("ApprovalDetails")
-        body = QVBoxLayout(details)
+        body = self._details = QVBoxLayout(details)
         body.setContentsMargins(24, 20, 24, 8)
         body.setSpacing(12)
         body.addWidget(self.title_label)
-        body.addWidget(lead)
-        body.addSpacing(4)
-        body.addLayout(self._grid)
         body.addWidget(self.status_label)
+        body.addWidget(first)
+        body.addWidget(lead)
+        body.addLayout(self._grid)
+        body.addSpacing(2)
+        body.addWidget(self.verification)
         body.addStretch(1)
         self.details_scroll = QScrollArea()
         self.details_scroll.setObjectName("ApprovalScroll")
@@ -191,6 +246,7 @@ class ApprovalWindow(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.trust_band)
+        layout.addWidget(self.expiry_bar)
         layout.addWidget(self.details_scroll, 1)
         layout.addLayout(footer)
 
@@ -205,44 +261,75 @@ class ApprovalWindow(QWidget):
         return self._view.id
 
     def shown_rows(self) -> list[tuple[str, str]]:
-        return list(self._row_values)
+        """Every detail as shown, in the order the core sent them."""
+        return [(name, self._values[name].text()) for name, _ in self._view.rows]
 
-    def _add_row(self, index: int, name: str, value: str) -> None:
-        icon_name = ROW_ICONS.get(name, "info")
-        self._grid.addWidget(IconLabel(icon_name, size=18), index, 0, Qt.AlignmentFlag.AlignTop)
-        self._grid.addWidget(label(name, role="field"), index, 1, Qt.AlignmentFlag.AlignTop)
-        if name in EXACT_ROWS:
-            box = QFrame()
-            box.setProperty("exact", True)
-            inner = QVBoxLayout(box)
-            inner.setContentsMargins(12, 8, 12, 8)
-            value_label = wrapped(value)
-            font = QFont(self._mono)
-            font.setPixelSize(14)
-            value_label.setFont(font)
-            value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            value_label.setAccessibleName(f"{name}, exact text")
-            inner.addWidget(value_label)
-            self._grid.addWidget(box, index, 2)
-        else:
-            value_label = wrapped(value)
-            value_label.setAccessibleName(name)
-            self._grid.addWidget(value_label, index, 2)
-        self._row_values.append((name, value))
+    def primary_names(self) -> list[str]:
+        return list(self._primary)
+
+    def value_label(self, name: str) -> QLabel:
+        return self._values[name]
+
+    def _add_primary(self, name: str, value: str) -> None:
+        row = QVBoxLayout()
+        row.setSpacing(2)
+        row.addWidget(label(name, role="field"))
+        shown = wrapped(value, role="exact" if name in EXACT_ROWS else "value")
+        exact = ", exact text" if name in EXACT_ROWS else ""
+        shown.setAccessibleName(f"{name}{exact}")
+        shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        row.addWidget(shown)
+        self._first.addLayout(row)
+        self._values[name] = shown
+
+    def _add_detail(self, icon_name: str, name: str, value: QLabel) -> None:
+        row, middle = self._grid.rowCount(), Qt.AlignmentFlag.AlignVCenter
+        self._grid.addWidget(IconLabel(icon_name, size=16), row, 0, middle)
+        self._grid.addWidget(label(name, role="field"), row, 1, middle)
+        self._grid.addWidget(value, row, 2)
+        if not value.accessibleName():
+            value.setAccessibleName(name)
+        self._values[name] = value
 
     def fit_to(self, area: QRect) -> None:
         """Fit inside ``area`` (a screen's free area): as tall as the details need, no taller
         than the area allows (the details then scroll), and wholly inside it. Centred the
         first time; afterwards it stays where it is, pulled back inside if it strays out."""
         self.setMaximumHeight(QWIDGETSIZE_MAX)  # a limit from an earlier, shorter screen
-        want = QSize(self.width(), self.sizeHint().height())
+        want = QSize(self.width(), self._around() + self._needed())
         self.setMaximumHeight(fit_window(self, area, want, floor=MIN_HEIGHT))
+        self._settle_scrollbar()
 
-    def present(self) -> None:
-        """Show, raise and focus Deny. Approve once arms ARM_DELAY_MS after every show."""
+    def _around(self) -> int:
+        """The height of everything but the details."""
+        return self.sizeHint().height() - self.details_scroll.sizeHint().height()
+
+    def _needed(self) -> int:
+        """The details' height at the window's full width. The scroll area's own hint is for a
+        narrower column."""
+        return self._details.totalHeightForWidth(self.width())
+
+    def _settle_scrollbar(self) -> None:
+        # Left to itself, Qt keeps a scrollbar that appeared at an earlier size: its width wraps
+        # the text, which then needs the scrollbar. So it is allowed only when there is no room.
+        fits = self.height() - self._around() >= self._needed()
+        policy = Qt.ScrollBarPolicy
+        self.details_scroll.setVerticalScrollBarPolicy(
+            policy.ScrollBarAlwaysOff if fits else policy.ScrollBarAsNeeded
+        )
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._settle_scrollbar()
+
+    def _fit_screen(self) -> None:
         screen = self.screen() or QGuiApplication.primaryScreen()
         if screen is not None:
             self.fit_to(screen.availableGeometry())
+
+    def present(self) -> None:
+        """Show, raise and focus Deny. Approve once arms ARM_DELAY_MS after every show."""
+        self._fit_screen()
         self.show()
         self.raise_()
         self.activateWindow()
@@ -258,6 +345,7 @@ class ApprovalWindow(QWidget):
         self._view = view
         if view.state is RequestState.PENDING_APPROVAL and view.seconds_left > 0:
             self.countdown_label.setText(f"Expires in {clock_text(view.seconds_left)}")
+            self.expiry_bar.show_left(view.seconds_left, view.lifetime_seconds)
             return
         self._show_closed(view.state)
 
@@ -268,6 +356,7 @@ class ApprovalWindow(QWidget):
         self._arm_timer.stop()
         self.approve_button.setEnabled(False)
         self.countdown_label.setText("")
+        self.expiry_bar.show_left(0, 1)
         text = CLOSED_TEXT.get(state, CLOSED_TEXT[RequestState.EXPIRED])
         if state is RequestState.PENDING_APPROVAL:  # out of time but not yet swept
             text = CLOSED_TEXT[RequestState.EXPIRED]
@@ -279,6 +368,7 @@ class ApprovalWindow(QWidget):
         if not self._is_closed():
             self.setProperty("closed", True)
             restyle(self)
+            self._fit_screen()  # the outcome line needs room of its own
 
     def _approve(self) -> None:
         if self._decided or not self.approve_button.isEnabled():

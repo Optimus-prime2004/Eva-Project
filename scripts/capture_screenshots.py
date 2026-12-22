@@ -83,11 +83,15 @@ def save(widget: QWidget, folder: Path, name: str) -> None:
 
 def save_floating(widget: QWidget, folder: Path, name: str) -> None:
     """A translucent floating window, drawn over the theme's background (as on a desktop)."""
+    _save_over(widget, active_tokens().bg_alt, folder, name)
+
+
+def _save_over(widget: QWidget, backdrop: str, folder: Path, name: str) -> None:
     pump()
     ratio = widget.devicePixelRatioF()
     pixmap = QPixmap(round(widget.width() * ratio), round(widget.height() * ratio))
     pixmap.setDevicePixelRatio(ratio)
-    pixmap.fill(QColor(active_tokens().bg_alt))
+    pixmap.fill(QColor(backdrop))
     widget.render(pixmap, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
     _write(pixmap, folder, name)
 
@@ -96,7 +100,8 @@ def save_full_page(page: QWidget, folder: Path, name: str) -> None:
     """A scrolling page's whole content, not just the part in view."""
     scroll = page.findChild(QScrollArea)
     content = scroll.widget() if scroll is not None else None
-    save(content if content is not None else page, folder, name)
+    # The content itself is see-through; the window behind it gives the background.
+    _save_over(content if content is not None else page, active_tokens().bg, folder, name)
 
 
 def say(c: Composition, text: str) -> None:
@@ -214,7 +219,7 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
     dialog = ConfirmDialog(window, FACTORY_RESET)
     dialog.show()
     check(not dialog.confirm_button.isEnabled(), f"[{mode}] delete-all waits for the word")
-    save(dialog, folder, "14-confirm-delete-all.png")
+    save(dialog, folder, "14-factory-reset.png")
     dialog.reject()
 
     window.show_page(window.home)

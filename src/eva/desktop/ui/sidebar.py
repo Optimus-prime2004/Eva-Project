@@ -5,12 +5,13 @@ Collapsed, it keeps only icons; every icon still has its name as tooltip and acc
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from eva.desktop.ui import theme
 from eva.desktop.ui.brand import mark_pixmap
-from eva.desktop.ui.widgets import IconButton, label
+from eva.desktop.ui.widgets import IconButton, ink, label
 
 NAV = (
     ("home", "Home"),
@@ -21,6 +22,32 @@ NAV = (
 )
 EXPANDED_WIDTH = 236
 COLLAPSED_WIDTH = 68
+
+
+class NavButton(IconButton):
+    """A sidebar row. The current page also gets a bar at its edge, and says so to a screen
+    reader, so it is never marked by colour alone."""
+
+    def __init__(self, icon_name: str, name: str) -> None:
+        super().__init__(icon_name, name, text=name, kind="nav", checked_role="accent_text")
+        self.setCheckable(True)
+        self.setAccessibleName(name)
+        self.toggled.connect(self._mark)
+
+    def _mark(self, current: bool) -> None:
+        self.setAccessibleDescription("Current page" if current else "")
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(ink("accent_text"))
+        height = self.height() * 0.45
+        painter.drawRoundedRect(QRectF(3, (self.height() - height) / 2, 3, height), 1.5, 1.5)
+        painter.end()
 
 
 class Sidebar(QWidget):
@@ -67,9 +94,7 @@ class Sidebar(QWidget):
         self._nav: list[QPushButton] = []
         self._names: list[str] = []
         for index, (icon_name, name) in enumerate(NAV):
-            item = IconButton(icon_name, name, text=name, kind="nav", checked_role="accent_text")
-            item.setCheckable(True)
-            item.setAccessibleName(name)
+            item = NavButton(icon_name, name)
             item.clicked.connect(lambda _=False, i=index: self.navigate.emit(i))
             self._group.addButton(item, index)
             self._nav.append(item)

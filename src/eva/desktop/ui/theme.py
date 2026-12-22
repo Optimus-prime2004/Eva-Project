@@ -60,7 +60,9 @@ QWidget#TopBar {{ background: {c["bg"]}; border-bottom: 1px solid {c["border"]};
 QWidget[rule="true"] {{ background: {c["border"]}; }}
 
 /* Type */
-QLabel[role="display"] {{ font-size: {px(ty.display)}; font-weight: 500; }}
+QLabel[role="display"] {{
+    font-size: {px(ty.display)}; font-weight: 600; letter-spacing: -0.4px;
+}}
 QLabel[role="title"] {{ font-size: {px(ty.title)}; font-weight: 600; }}
 QLabel[role="pageTitle"] {{ font-size: {px(ty.lead)}; font-weight: 600; }}
 QLabel[role="heading"] {{ font-size: {px(ty.lead)}; font-weight: 600; }}
@@ -76,6 +78,8 @@ QLineEdit[role="path"] {{
 }}
 QLineEdit[role="path"]:focus {{ border: 2px solid {c["focus"]}; padding: 0 3px; }}
 QLabel[role="field"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; }}
+QLabel[role="detail"] {{ font-size: {px(ty.small)}; }}
+QLabel[role="value"] {{ font-size: {px(ty.lead)}; font-weight: 600; }}
 QLabel[tone="accent"] {{ color: {c["accent_text"]}; }}
 QLabel[tone="cyan"] {{ color: {c["cyan_text"]}; }}
 QLabel[tone="success"] {{ color: {c["success"]}; }}
@@ -126,6 +130,12 @@ QPushButton[kind="chip"] {{
     padding: 0 16px; font-weight: 400;
 }}
 QPushButton[kind="chip"]:hover {{ border-color: {c["accent"]}; background: {c["surface_hi"]}; }}
+QPushButton[kind="command"] {{
+    background: transparent; border: 1px solid transparent; border-radius: {rad.small}px;
+    text-align: left; padding: 0 12px; font-weight: 500;
+}}
+QPushButton[kind="command"]:hover {{ background: {c["surface_hi"]}; color: {c["accent_text"]}; }}
+QPushButton[kind="command"]:focus {{ border: 2px solid {c["focus"]}; padding: 0 11px; }}
 QPushButton[kind="nav"] {{
     background: transparent; color: {c["text_muted"]}; border: 1px solid transparent;
     text-align: left; padding: 0 12px;
@@ -193,7 +203,7 @@ QTableView::item {{ border-bottom: 1px solid {c["border"]}; padding: 0 8px; }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{
     background: transparent; color: {c["text_muted"]}; border: none;
-    border-bottom: 1px solid {c["border"]}; padding: 8px;
+    border-bottom: 1px solid {c["border"]}; padding: 8px 12px;
     font-size: {px(ty.small)}; font-weight: 600;
 }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
@@ -215,6 +225,10 @@ QFrame[chip="true"] {{
     background: transparent; border: 1px solid {c["border"]}; border-radius: 14px;
 }}
 QFrame[chip="true"] QLabel {{ font-size: {px(ty.caption)}; color: {c["text_muted"]}; }}
+QFrame[commands="true"] {{
+    background: {c["bg_alt"]}; border: 1px solid {c["border"]}; border-radius: {rad.medium}px;
+}}
+QFrame[halo="true"] {{ background: {c["accent_soft"]}; border: none; border-radius: 36px; }}
 QFrame[banner="info"] {{ background: {c["accent_soft"]}; border-radius: {rad.control}px; }}
 QFrame[banner="warning"] {{ background: {c["warning_soft"]}; border-radius: {rad.control}px; }}
 QFrame[banner="error"] {{ background: {c["error_soft"]}; border-radius: {rad.control}px; }}
@@ -245,7 +259,8 @@ QLabel[role="trust"] {{ color: {c["trust"]}; font-weight: 600; font-size: {px(ty
 QFrame[exact="true"] {{
     background: {c["bg"]}; border: 1px solid {c["control_border"]}; border-radius: {rad.control}px;
 }}
-QFrame[exact="true"] QLabel {{ font-family: "{mono}"; background: transparent; }}
+QFrame[exact="true"] QLabel {{ background: transparent; }}
+QLabel[role="exact"] {{ font-family: "{mono}"; font-size: {px(ty.lead)}; }}
 QWidget[trusted="true"][closed="true"] QLabel {{ color: {c["text_faint"]}; }}
 QLabel[status="true"] {{ font-weight: 600; }}
 """

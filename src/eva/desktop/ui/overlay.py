@@ -13,7 +13,8 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QVBoxLayout, QWidg
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.drafts import HeldDraft
 from eva.desktop.ui.orb import Orb, OrbState
-from eva.desktop.ui.widgets import IconButton, IconLabel, button, label, restyle, shadow, wrapped
+from eva.desktop.ui.replies import ReplyView, editable_part
+from eva.desktop.ui.widgets import IconButton, IconLabel, button, label, restyle, shadow
 
 WIDTH = 640
 MARGIN = 22  # room for the shadow around the floating card
@@ -72,7 +73,7 @@ class Overlay(QWidget):
         shadow(self.frame, blur=44, offset=12)
 
         self.drag_handle = DragHandle(self._dropped)
-        self.mark = Orb(30, reduce_motion=controller.reduce_motion)
+        self.mark = Orb(44, reduce_motion=controller.reduce_motion)
         self.mark.set_state(controller.presence)
         self.input = QLineEdit()
         self.draft = HeldDraft(self.input, " ")
@@ -93,9 +94,8 @@ class Overlay(QWidget):
         entry.addWidget(self.input, 1)
         entry.addWidget(self.send_button)
 
-        self.reply_label = wrapped("", role="muted")
-        self.reply_label.setAccessibleName("Eva's reply")
-        self.reply_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.reply_label = ReplyView(name="Eva's reply")
+        self.reply_label.command_chosen.connect(self._choose)
         self.reply_label.setVisible(False)
 
         self.state_label = label(controller.presence.label, role="caption")
@@ -264,6 +264,14 @@ class Overlay(QWidget):
             self.reply_label.setText(turn.reply_text)
             self.reply_label.setVisible(True)
             self.adjustSize()
+
+    def _choose(self, command: str) -> None:
+        """Put a listed command in the field to change or send; never send it for them."""
+        self.input.setText(command)
+        part = editable_part(command)
+        if part is not None:
+            self.input.setSelection(*part)
+        self.input.setFocus()
 
     def _open(self) -> None:
         self.hide()

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
 from eva.core.assistant.interpreter import ControlKind, RuleInterpreter
+from eva.core.assistant.samples import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
 from eva.core.audit.events import ChainResult, MacFn
 from eva.core.capabilities import E0_CAPABILITIES, Capability, CapabilityState
 from eva.core.clock import Clock
@@ -75,6 +76,7 @@ class RequestView:
     state: RequestState
     expires_at: datetime
     seconds_left: int
+    lifetime_seconds: int  # from creation to expiry, for showing how much time is left
     approval_label: str = DEMO_APPROVAL_LABEL
 
 
@@ -521,6 +523,7 @@ class EvaCore:
             state=request.state,
             expires_at=request.expires_at,
             seconds_left=self._approvals.seconds_left(request),
+            lifetime_seconds=round((request.expires_at - request.created_at).total_seconds()),
         )
 
 
@@ -532,6 +535,10 @@ def _requests(count: int) -> str:
 __all__ = [
     "DEFAULT_HOTKEY",
     "DISPLAY_NAME_MAX",
+    "HELP_CLOSING",
+    "HELP_COMMANDS",
+    "HELP_INTRO",
+    "HELP_TEXT",
     "HOTKEY_CHOICES",
     "RETENTION_CHOICES",
     "TEXT_SCALES",

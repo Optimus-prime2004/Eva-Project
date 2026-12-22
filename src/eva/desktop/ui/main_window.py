@@ -16,7 +16,6 @@ from eva.core.application import DEFAULT_HOTKEY
 from eva.desktop.ui.approval_window import ApprovalWindow
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.fonts import FontFamilies
 from eva.desktop.ui.onboarding import OnboardingDialog
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.overlay import Overlay
@@ -48,13 +47,11 @@ class MainWindow(QMainWindow):
     def __init__(
         self,
         controller: DesktopController,
-        fonts: FontFamilies,
         *,
         data_folder: str = "",
     ) -> None:
         super().__init__()
         self._controller = controller
-        self._fonts = fonts
         self._approvals: dict[str, ApprovalWindow] = {}
         self._hide_on_close = False
         self._onboarding: OnboardingDialog | None = None
@@ -255,7 +252,7 @@ class MainWindow(QMainWindow):
             return
         window = self._approvals.get(request_id)
         if window is None:
-            window = ApprovalWindow(view, self._fonts.mono, self._approve, self._deny, self._closed)
+            window = ApprovalWindow(view, self._approve, self._deny, self._closed)
             self._approvals[request_id] = window
         window.refresh(view)
         window.present()

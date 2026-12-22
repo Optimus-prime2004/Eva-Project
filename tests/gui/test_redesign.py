@@ -381,7 +381,7 @@ def test_lock_survives_a_restart_of_the_window(ui: Ui, qtbot: QtBot) -> None:
     ui.controller.lock()
     core = EvaCore.create(ui.env.store, ui.clock, ui.env.keyring.audit_mac, ZONE)
     controller = DesktopController(core, reduce_motion=True)
-    window = MainWindow(controller, ui.fonts)
+    window = MainWindow(controller)
     qtbot.addWidget(window)
     window.show()
     controller.startup()
@@ -397,7 +397,7 @@ def test_floating_windows_are_deleted_with_the_main_window(ui: Ui, qtbot: QtBot)
     from tests.helpers import ZONE
 
     core = EvaCore.create(ui.env.store, ui.clock, ui.env.keyring.audit_mac, ZONE)
-    window = MainWindow(DesktopController(core, reduce_motion=True), ui.fonts)
+    window = MainWindow(DesktopController(core, reduce_motion=True))
     gone: list[str] = []
     window.overlay.destroyed.connect(lambda: gone.append("quick ask"))
     window.reminder_popup.destroyed.connect(lambda: gone.append("reminder card"))
@@ -696,7 +696,7 @@ def test_building_eva_shows_no_stray_windows(ui: Ui, qtbot: QtBot) -> None:
     spy = _WindowShowSpy()
     app.installEventFilter(spy)
     try:
-        window = MainWindow(ui.controller, ui.fonts)
+        window = MainWindow(ui.controller)
         OnboardingDialog(ui.controller, "Win+Alt+E", window)
         ConfirmDialog(window, Confirmation("Delete everything?", "Gone.", "Delete", "delete"))
         built = list(spy.shown)

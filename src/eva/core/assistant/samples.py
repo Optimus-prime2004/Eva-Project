@@ -6,17 +6,27 @@ import unicodedata
 
 DEMO_LABEL = "Sample translation (demo data, not a translator)"
 
-HELP_TEXT = """Here is what I can do in this build:
-
-remind me to call the bank at 5 pm
-remind me to stretch in 10 minutes
-remind me to water plants tomorrow at 9 am
-translate "good morning" to tamil   (a few sample phrases only)
-pause everything   (cancels pending requests and blocks new ones)
-stop   (cancels what is waiting for approval)
-help
-
-Every reminder opens an approval window. Nothing is created unless you press Approve there."""
+HELP_INTRO = "Here is what I can do in this build:"
+# (command, what to know about it): the desktop shows these as a list, other clients as text.
+HELP_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("remind me to call the bank at 5 pm", ""),
+    ("remind me to stretch in 10 minutes", ""),
+    ("remind me to water plants tomorrow at 9 am", ""),
+    ('translate "good morning" to tamil', "a few sample phrases only"),
+    ("pause everything", "cancels pending requests and blocks new ones"),
+    ("stop", "cancels what is waiting for approval"),
+    ("help", ""),
+)
+HELP_CLOSING = (
+    "Every reminder opens an approval window. Nothing is created unless you press Approve there."
+)
+HELP_TEXT = "\n\n".join(
+    (
+        HELP_INTRO,
+        "\n".join(f"{command}   ({note})" if note else command for command, note in HELP_COMMANDS),
+        HELP_CLOSING,
+    )
+)
 
 # English -> Tamil sample pairs. The reverse direction is derived from the same table.
 _EN_TA: dict[str, str] = {
