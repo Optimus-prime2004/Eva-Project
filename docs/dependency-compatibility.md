@@ -38,9 +38,11 @@ All installed with `pip install --require-hashes --only-binary :all:` into `.ven
 
 All 48 pins have 3.14 Windows wheels. Binary ones: mypy 2.5.0, hypothesis 6.177.1, charset-normalizer 3.5.3, msgpack 1.2.4, librt 0.17.0, tomli 2.5.0 (cp314); ast-serialize 0.13.1 (abi3); ruff 0.17.8 (Python-independent). Everything else is pure Python: pytest 9.2.0, pytest-qt 4.5.0, pytest-socket 0.8.1, pip-tools 7.7.0, pip-audit 2.10.1 and their dependencies.
 
-## E1a: Windows Hello (task A1, in progress)
+## E1a: Windows Hello (task A1, passed)
 
-Checked on 2026-12-22 in a separate environment outside the project. **Nothing was added to Eva's `.venv` or lock files, no prompt was shown and no credential was created.**
+Checked on 2026-12-22 and 2026-12-23 in a separate environment outside the project, first silently, then in two sessions with the owner at the PC, who started every step and answered the prompts. Each session used one throwaway credential and deleted it. **Nothing was added to Eva's `.venv` or lock files during A1.**
+
+**Verdict: suitable, without weakening the design**, with the rules below.
 
 | Package | Version | Wheel | Licence | Contents |
 |---|---|---|---|---|
@@ -55,12 +57,25 @@ Checked on 2026-12-22 in a separate environment outside the project. **Nothing w
 |---|---|
 | Do the Windows calls exist? | Yes: create and sign, each with and without a window, and a shared-secret call that matters for the optional enhanced privacy mode |
 | Can an unpackaged Python program ask Windows about Hello? | Yes |
-| Is Hello available for this account? | **No.** Windows reports it as not supported because no Hello PIN is set up (`NgcSet: NO`). No fingerprint reader or Hello camera was found. TPM 2.0 is present and working, and no blocking policy was found |
+| Is Hello available for this account? | Yes, since the owner set a PIN. Before that Windows reported "not supported". No fingerprint reader or Hello camera was found; TPM 2.0 is present |
 | Opening a credential that does not exist | "Not found", without a prompt |
-| Deleting one that does not exist | An error (`NTE_BAD_KEYSET`), which Eva has to expect |
-| Create, sign, cancel, expiry, prompt position, signature format, access by other programs | **Not tested**: needs a Hello PIN and the owner. A test with one throwaway credential is ready and was rehearsed with a stand-in |
+| Deleting one that does not exist | An error Eva has to expect: `NTE_BAD_KEYSET` without a PIN on the account, `NTE_NO_KEY` with one |
+| Signature format | RSA 2048, **PKCS#1 v1.5** with SHA-256, in all 3 signatures checked both ways in the first session; the second session verified as PKCS#1 v1.5 too. Microsoft's page says PSS, which did not verify |
+| Cancel in the prompt | Reported as `USER_CANCELED` |
+| Does Windows ask every time? | **Every time except one:** the first signature straight after creating the credential came back in 0.2 s without a prompt, in both sessions. The next one asked. A signature straight after a PIN entry asked, and so did one 5 s later |
+| Can another program use the credential? | It can open it (same Windows account). Its request straight after the owner's PIN entry showed its own prompt |
+| Can Eva withdraw a prompt? | **No.** Canceling the call had no effect within 30 s |
+| Eva's window during a prompt | Never blocked for more than 24 ms |
+| Prompt position | First session: the owner saw it behind in 3 of 6 steps. Second session, recorded by the test: in front within 0.5 s in all 8 prompts, each started from a window that was in front. No forced raising was needed, so that was not exercised |
 
-Microsoft's page gives the signature format as RSA PSS with SHA-256. The test checks which format really comes back.
+Rules that follow for Eva:
+
+1. **The free signature is used up during set-up** and counts for nothing. Set-up finishes only with a second signature. Eva does not try to recognise a prompt-free signature later; it never creates a credential outside set-up.
+2. **Eva's own clock decides expiry.** The prompt can outlive the request, so a late signature is refused.
+3. Eva asks from the window the owner just used, and tells them to look at the taskbar if they see no prompt.
+4. Signatures are checked as PKCS#1 v1.5 with SHA-256 and nothing else.
+
+Not tested: fingerprint or face, a PIN reset, a locked-out PIN, and Windows versions other than this one (build 28120).
 
 ## Future AI and voice dependencies (E1/E2): known Python 3.14 issues
 
