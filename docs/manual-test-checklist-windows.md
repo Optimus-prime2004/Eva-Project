@@ -71,7 +71,7 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 32 | Start a reminder request, then click **Pause everything** | The approval window closes; a notice "Eva is paused" appears with Resume; new requests are refused | |
+| 32 | Start a reminder request, then click **Pause everything** | The approval window closes; a notice "Eva is paused" appears with Resume; earlier messages are hidden with a note until Resume; new requests are refused | |
 | 33 | While paused, open Reminders | Reminder titles read "Hidden while Eva is paused"; times are still shown **(E0.1)** | |
 | 34 | While paused, let a reminder come due | The card says "A reminder is due" and "Resume Eva to see it." **(E0.1)** | |
 | 35 | Quit and restart Eva while paused | Eva starts paused | |
@@ -88,7 +88,7 @@ Record each result as Pass, Fail (with a note) or Skipped. Send any failures bac
 | 41 | Type `translate "good morning" to tamil` | Tamil text "காலை வணக்கம்" renders with correct joined letters (no boxes, no detached vowel signs), labelled "Sample translation (demo data, not a translator)" | |
 | 42 | Settings > Preferred name: type a Tamil name such as `அனு` and save | Home greets you with the Tamil name, correctly shaped **(E0.1)** | |
 | 43 | Use only the keyboard (Tab, Shift+Tab, Space, Enter) to move through the sidebar, the pages and the approval window | Every control can be reached, the focus ring is always visible, the order makes sense | |
-| 44 | Turn on Windows high contrast (Settings > Accessibility > Contrast themes), restart Eva | Eva uses the system colours and stays readable | |
+| 44 | Turn on Windows high contrast (Settings > Accessibility > Contrast themes), restart Eva; then turn it off and on again while Eva is open | Eva uses the system colours, icons and switches included, and stays readable; it follows each change without a restart **(E0.1)** | |
 | 45 | Turn off Windows animation effects, restart Eva; then turn them on again and switch on Settings > Motion | In both cases the orb stays still and quick ask appears without fading | |
 
 ## History, retention and privacy

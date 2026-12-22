@@ -153,7 +153,7 @@
 |---|---|---|
 | Field encryption | AES-256-GCM with a key derived from the DEK (HKDF-SHA256, label `eva:v1:field`), 96-bit random nonce, AAD `eva:v1:<table>:<column>:<row id>`, version-prefixed ciphertext for rotation | `cryptography` |
 | DEK protection | 256-bit random DEK wrapped with DPAPI `CryptProtectData` (current user, entropy `eva:v1:dek`, UI forbidden), stored as `keys\dek.v1.bin` | Windows API via `ctypes` |
-| Key check (E0.1) | HMAC-SHA256 under an HKDF subkey (label `eva:v1:key-check`), stored as setting `crypto.key_check`; a key that does not match refuses to open the database (`KeyMismatchError`). If `eva.db` exists but the key file does not, Eva stops with `KeyMissingError` and never makes a new key | `cryptography` |
+| Key check (E0.1) | HMAC-SHA256 under an HKDF subkey (label `eva:v1:key-check`), stored as setting `crypto.key_check`; a key that does not match refuses to open the database (`KeyMismatchError`). A database from before E0.1 has no check value: the key must first decrypt an existing encrypted row (device name, reminder title or request parameters), or it is refused and nothing is recorded. If `eva.db` exists but the key file does not, Eva stops with `KeyMissingError` and never makes a new key | `cryptography` |
 | Activity chain | HMAC-SHA256 with a key derived from the DEK (HKDF, label `eva:v1:audit`); the deletion anchor carries its own MAC tag | `cryptography` |
 | Content digest | SHA-256 over canonical JSON (RFC 8785 subset, floats forbidden) | stdlib `hashlib` |
 | Desktop approvals (E1) | Windows Hello `KeyCredentialManager` RSA key, signature per approval | WinRT projections |
@@ -175,6 +175,7 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 | Activity log | On, metadata only | 90 days by default, adjustable 30 to 365 (E0.1), plus a delete control |
 | Reminders | Encrypted text | Active reminders and cards still on screen: kept. Shown or missed and dismissed: 30 days (7 to 365). Canceled: 7 days (7 to 90) |
 | Action requests | Encrypted preview | Expired, denied, canceled or failed: 7 days (7 to 90). Completed: 30 days (7 to 365). A request a reminder still refers to is kept with it |
+| Database copies before an upgrade | A full copy (`backups\eva.db.bak-v<n>-<UTC time>`, fields still encrypted) taken before each schema migration | 7 days, then removed by clean-up (only on a run the clock guard allows); Delete all local data removes them at once |
 | Display name (E0.1) | Off unless the owner types one | Encrypted (`private_settings`); until the owner clears it or deletes all data |
 | Screen captures | Memory only | Until the explanation closes |
 | Voice template | Off until enrolled | Until owner deletes or re-enrols |
@@ -182,7 +183,7 @@ Rules: no custom primitives or protocols; keys never logged; keys never sent to 
 
 **Clean-up (E0.1).** Runs at start-up and once per UTC day, or from the Privacy page after a preview that shows how many records each category would lose. Activity history is trimmed by its oldest entries and a MAC-tagged anchor records where it now starts, so Verify still passes and the clean-up itself is logged. **Clock guard:** forward time that Eva's monotonic clock witnessed while running is trusted. At start-up, a wall clock more than 7 days past the last clean-up mark, or a jump of more than 1 hour against the monotonic clock while running, holds automatic clean-up until the owner confirms the clock on the Privacy page. Holding only keeps data longer. The shortest period is 7 days, so a wrong clock inside the guard's window cannot remove anything younger than the owner chose.
 
-**Delete controls (E0.1).** Delete history, Delete reminder history and Delete all local data each ask first; delete-all needs the typed word "delete". Delete-all keeps the encryption key, device id, lock and pause state and the clock mark, resets preferences, and leaves one "All local data deleted" activity entry. Deleting Eva's data folder removes everything, including the key.
+**Delete controls (E0.1).** Delete history, Delete reminder history and Delete all local data each ask first; delete-all needs the typed word "delete". Delete-all keeps the encryption key, device id, lock and pause state and the clock mark, resets preferences, removes every database copy taken before an upgrade (the files are unlinked, not overwritten), and leaves one "All local data deleted" activity entry. Deleting Eva's data folder removes everything, including the key.
 
 Activity entries carry only: timestamp, device id, category, action type, decision, outcome, receipt id, error code. Never message text, reminder text, transcripts, tokens, file contents or full sensitive filenames (spec §4).
 
@@ -256,7 +257,7 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 | E0-5 | Running from source in a user-writable folder | Same-user code can change Eva (R10) | Packaged install (E7) |
 | E0-6 | Tested on Windows 11 Insider Preview build 28120 only | Results may differ on stable Windows (R8) | Stable-release test machine before E7 sign-off |
 | E0-7 | Qt messages are logged as an event name only, without text | Less detail for debugging Qt warnings | Intentional; widen only with an allow-list |
-| E0.1-1 | The key check value is learned the first time E0.1 opens a database made by E0 (trust on first use) | A key swapped before that first open is caught only when rows fail to decrypt | None needed after the first E0.1 open |
+| E0.1-1 | Narrowed in the review fixes: a database made by E0 records its key check value only after the key decrypts one of its rows | A database with no encrypted rows accepts any key on its first E0.1 open; it holds nothing a wrong key could hide | None needed |
 | E0.1-2 | The clock guard trusts forward time witnessed while Eva runs, and a gap under 7 days at start-up | A clock moved ahead by less than 7 days while Eva was closed shortens retention by that much | Retention periods start at 7 days; a trusted time source is out of scope (no network) |
 | E0.1-3 | The lock flag lives in the database settings | Same-user code that edits `eva.db` can clear it (R1, R10) | Windows Hello unlock (E1) |
 | E0.1-4 | While paused, reminders still come due; their cards hide the text until Resume | You learn that something is due while paused | Owner decision Q8 |

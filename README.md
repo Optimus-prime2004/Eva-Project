@@ -89,7 +89,7 @@ Starts Eva three times against the scratch folder (window visible, minimised, tr
 | `eva.db` | SQLite database. Reminder text, approval previews and your display name are encrypted with AES-256-GCM |
 | `keys\dek.v1.bin` | The database key, wrapped by Windows DPAPI for your Windows account |
 | `logs\eva.log` | Event names and short codes only; never what you typed |
-| `backups\` | Copy of the database taken before each schema upgrade |
+| `backups\` | Copy of the database taken before each schema upgrade; clean-up removes it after 7 days, and Delete all local data removes it at once |
 
 Privacy and security in Eva lets you preview and run clean-up, delete reminder history, or delete all local data (you type "delete" to confirm). Deleting the folder removes everything, including the key. The database key only works for your Windows account on this PC; if the key is missing or does not match, Eva says so and changes nothing.
 

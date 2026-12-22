@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| E0.1 | **821 passed** (offscreen) + **266 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: real launches, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (13 supported combinations ok, 2 below Eva's minimum window) | **Pending**: `docs/manual-test-checklist-windows.md` (53 items) | n/a | Measured (below) |
 | E0 | **526 passed** (offscreen) + **45 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: launch, shortcut registration, second instance, kill and relaunch, network check, resource use, scripted walkthrough (13 checks) | **Pending**: `docs/manual-test-checklist-windows.md` | n/a | Resource use measured (below) |
 
 ## Test environment
@@ -22,7 +23,32 @@ This report records only tests that were actually run, with the exact command, e
 
 ## Runs
 
-<!-- E0.1-FINAL-RUN -->
+### 2026-12-22 — E0.1 — final check after the review fixes
+
+Command: `powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -RealGui`, on `feature/e0-foundation` at `f10cfcc` (all review fixes in).
+
+Result: all checks passed.
+
+    == ruff check
+    All checks passed!
+    == ruff format --check
+    115 files already formatted
+    == mypy (strict)
+    Success: no issues found in 83 source files
+    == pytest
+    Qt platform for GUI tests: offscreen
+    collected 821 items
+    ======================= 821 passed in 69.49s (0:01:09) ========================
+    == pytest tests\gui on the real Windows platform
+    Qt platform for GUI tests: windows (real desktop)
+    collected 266 items
+    ======================= 266 passed in 87.56s (0:01:27) ========================
+    == pip-audit
+    No known vulnerabilities found
+    ALL CHECKS PASSED
+
+821 tests: 342 unit, 213 integration, 266 GUI. Windows PowerShell 5.1 prints pip-audit's message wrapped as a `NativeCommandError` because the tool writes it to stderr; the exit code was 0. The walkthrough (44 checks) and the scaling matrix were re-run after the fixes with the same results as below; the screenshots in `docs/screenshots/e0.1/` are from that run.
+
 
 ### 2026-12-22 — E0.1 — start-up, memory and idle CPU
 
@@ -32,23 +58,25 @@ Command (Eva runs for real against an empty scratch folder; the script refuses t
 
 **Method.** Start-up is timed from launching `pythonw -m eva` to the `app.started` line in `eva.log` and to the main window getting a window handle (polled every 50 ms). CPU is the process's `TotalProcessorTime` over 60 s, after 10 s to settle, for the real interpreter process (the venv's `pythonw.exe` is a launcher stub that starts it as a child). It is reported two ways: **% of one core** (CPU time ÷ wall time) and **% of all 12 logical processors** (that figure ÷ 12). Memory is the working set and private bytes at the end of the window. The welcome tour was marked as seen first, so the measured state is the everyday one. Windows 11 Insider build 28120, 125 % scaling, on AC power (checked just after the run).
 
-Result (final code, after the two fixes found in Task 8):
+Result (final code at `f10cfcc`, after the review fixes; on AC power, battery status 2):
 
-    start-up: app.started after 0.87 s, window shown after 0.88 s
-    tray start-up: app.started after 0.99 s
+    start-up: app.started after 0.92 s, window shown after 0.92 s
+    tray start-up: app.started after 0.87 s
 
     State                 CPU ms Over s % of one core % of all 12 Working set MB Private MB
-    Window visible           172     60         0.286      0.0239          103.1       58.5
-    Window minimised          31     60         0.052      0.0043            101       58.6
-    Tray only (no window)     16     60         0.026      0.0022           95.3       55.4
+    Window visible           188     60         0.312       0.026          103.6       59.1
+    Window minimised          62     60         0.104      0.0087          103.8       59.2
+    Tray only (no window)     16     60         0.026      0.0022           96.4       55.7
+
+The run before the review fixes (after Task 8's two fixes) gave 0.286, 0.052 and 0.026 % of one core, 103.1 MB working set and 0.87 s to `app.started`. The minimised figure doubled (31 to 62 ms of CPU in a minute), within the run-to-run noise of a 30 s tick; every state stays far under the target.
 
 | Measure | E0 | E0.1 | Target (`ARCHITECTURE.md` §13) |
 |---|---|---|---|
-| Idle CPU, window open | 1.6 % of one core, 0.13 % of all 12 (30 s) | 0.29 % of one core, 0.024 % of all 12 (60 s) | < 1 %: **met both ways** in E0.1 |
-| Idle CPU, minimised | not measured | 0.05 % of one core, 0.004 % of all 12 | < 1 % |
+| Idle CPU, window open | 1.6 % of one core, 0.13 % of all 12 (30 s) | 0.31 % of one core, 0.026 % of all 12 (60 s) | < 1 %: **met both ways** in E0.1 |
+| Idle CPU, minimised | not measured | 0.10 % of one core, 0.009 % of all 12 | < 1 % |
 | Idle CPU, tray only | not measured | 0.03 % of one core, 0.002 % of all 12 | < 1 % |
-| Memory | 97.2 MB working set, 49.5 MB private | 103.1 MB working set, 58.5 MB private | < 250 MB |
-| Launch to `app.started` | 1.04 s | 0.87 s (window shown 0.88 s) | < 3 s |
+| Memory | 97.2 MB working set, 49.5 MB private | 103.6 MB working set, 59.1 MB private | < 250 MB |
+| Launch to `app.started` | 1.04 s | 0.92 s (window shown 0.92 s); 0.87 s starting to the tray | < 3 s |
 
 Earlier runs in this session, for the record: before the cached shadow, the window-visible figure was 0.755 % of one core; with the shadow fix but before the stray-window fix, start-up was 1.94 s to `app.started`. Not measured: battery drain and GPU use directly. Eva draws with Qt's raster engine (no GPU contexts); idle CPU above is the proxy for battery cost.
 
@@ -86,12 +114,31 @@ One child process per screen and scale, with `QT_ENABLE_HIGHDPI_SCALING=0` and `
 | Scroll-bar handles nearly invisible | Screenshots | Handle uses the control-border colour (≥ 3:1) | `test_scroll_handles_stand_out` |
 | Windows' own fonts (Segoe UI 9 pt) replaced Eva's in menus, drop-down lists and the activity header after each restyle, ignoring text size and figures | Real-desktop GUI run (`-RealGui`) | Application font set after styling | `test_windows_class_fonts_give_way_to_evas_font` (fails only with `EVA_GUI_REAL=1`) |
 | 23 labels shown before they had a parent became separate windows, flashing on the desktop during start-up | Window trace of a real start | Optional labels are only hidden, never shown while parentless | `test_building_eva_shows_no_stray_windows` |
+| A long data folder (for example from `run.ps1 -DataDir`) was cut off in Settings at every scale | Scaling matrix re-run after the review fixes | Read-only path field that scrolls, copies the real path and keeps the row's description readable | `test_a_long_data_folder_is_shown_whole_and_never_cut_off` |
 
 Visual defects seen in the renders and fixed in Task 6, each with a test in `gui/test_redesign.py`: a stray composer scroll bar, bubbles wrapping too early, initial focus on the sidebar toggle, a gap from an empty name status in Settings, Activity spanning the full width, notice spacing, an invisible disabled send icon in the light theme, a misleading "delete" placeholder, and the error state lingering in a later screenshot.
 
 ### E0 tests in E0.1
 
-All E0 tests still run, except two whose subject was replaced by the redesign: `test_locked_presence_mark_is_drawn` (the kolam presence mark became the orb; now `test_locked_tray_icon_is_drawn`) and `test_right_panel_hidden_below_960px` (the right panel is gone; now `test_pending_request_stays_reachable_when_narrow` and `test_sidebar_collapses_below_900px`). One E0 test changed its expectation by ruling: `test_activity_older_than_retention_is_purged_on_startup` now accounts for the clock guard. E0 had 267 test functions (526 tests); E0.1 has 397 (803 tests).
+All E0 tests still run, except two whose subject was replaced by the redesign: `test_locked_presence_mark_is_drawn` (the kolam presence mark became the orb; now `test_locked_tray_icon_is_drawn`) and `test_right_panel_hidden_below_960px` (the right panel is gone; now `test_pending_request_stays_reachable_when_narrow` and `test_sidebar_collapses_below_900px`). Two E0 tests changed their expectation by ruling: `test_activity_older_than_retention_is_purged_on_startup` now accounts for the clock guard, and `test_pause_everything_cancels_pending_and_shows_paused` now expects the canceled approval window to close on pause (it showed reminder text). E0 had 267 test functions (526 tests); E0.1 has 415 (821 tests).
+
+### 2026-12-22 — E0.1 — independent review
+
+A separate reviewer agent (Claude Opus, fresh context) reviewed the whole E0.1 range (`a2b7e67..72d001f`): architecture, security controls, permission enforcement, privacy, UI and UX, performance, error handling, accessibility, maintainability and missing requirements. It ran the suite itself (803 passed; ruff and mypy clean) and checked the upgrade from an E0 database. Verdict: "With fixes": 0 critical, 7 important, 9 minor.
+
+| # | Important finding | Fix | Test (failed first) |
+|---|---|---|---|
+| 1 | An error inside one reminder tick stopped the single-shot timer for the rest of the session | The tick re-arms itself whatever happens; if the schedule can't be read it retries in 1 s | `test_a_failing_tick_does_not_stop_the_timer`, `test_an_unreadable_schedule_still_arms_the_timer` |
+| 2 | Resume was offered on the lock screen and raised an error; Verify and Delete history raised while locked | Resume hidden while locked and paused (top bar, tray); the actions explain the lock | `test_resume_is_not_offered_while_locked`, `test_history_actions_while_locked_explain_instead_of_failing` |
+| 3 | Deleted reminder text stayed on screen (a shown card; an armed approval window for a deleted request) | The card re-reads what still exists; windows for requests that are gone close | `test_deleting_data_clears_reminder_text_from_screen`, `test_deleting_reminder_history_removes_its_card` |
+| 4 | The first E0.1 open of an E0 database recorded whichever key opened it, so a wrong key was trusted and the right one then refused | The key must decrypt an existing row before it is recorded | `test_first_open_of_an_older_database_proves_the_key_before_trusting_it` |
+| 5 | Delete all local data left `backups\eva.db.bak-v1-*`, a full copy of the E0 database | Delete-all removes every upgrade copy; clean-up removes them after 7 days | `test_delete_all_data_removes_migration_backups`, `test_clean_up_removes_migration_backups_after_seven_days` |
+| 6 | While paused, the conversation and the greyed approval window still showed reminder text | Earlier messages hidden with a note until Resume; canceled windows close; quick ask clears its reply | `test_paused_hides_reminder_text_everywhere` |
+| 7 | Windows high contrast reached only the orb | Icons, switches, theme menu, mark and avatars take system colours; no shadows; followed while running | `test_high_contrast_*` (4 tests), `test_theme_follows_windows_high_contrast_while_running`, `test_eva_avatars_follow_high_contrast` |
+
+Minor findings, deferred and listed in `STATUS.md`: the hold notice can appear up to 30 s late; at the narrowest top bar the status words are hidden and the orb has no tooltip; onboarding dialogs can pile up; the display-name rule's wording; delete-all runs as several transactions; requests left in the UNKNOWN state are never cleaned up; the hold notice's wording. One minor (chat avatars not following the theme) was fixed with finding 7, and one (history actions while locked) with finding 2.
+
+Questions the reviewer left to me: whether monotonic time counts laptop sleep (it does: on Windows Python reads `QueryPerformanceCounter`, which Microsoft documents as counting standby, hibernate and connected standby; pinned by `test_monotonic_time_counts_while_the_pc_sleeps`), the real-desktop run, the audit and the measurements (run, below), and a real 1440p screen (not available).
 
 ### 2026-12-22 — E0 — final check after the review fixes
 

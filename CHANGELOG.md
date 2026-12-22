@@ -16,7 +16,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
   - A notice when something goes wrong inside Eva, without your text; recovery messages when the encryption key is missing or belongs to another database.
   - Scripts: `capture_screenshots.py` renders every screen in both themes and checks a scaling matrix (`--scaling`); `measure.ps1` measures start-up, memory and idle CPU per core and per machine.
   - Screenshots: `docs/screenshots/e0.1/` (dark, light, scaling); the E0 set moved to `docs/screenshots/e0/`.
-  - 803 automated tests (342 unit, 208 integration, 253 GUI); the 253 GUI tests also run on the real Windows desktop with `check.ps1 -RealGui`.
+  - 821 automated tests (342 unit, 213 integration, 266 GUI); the 266 GUI tests also run on the real Windows desktop with `check.ps1 -RealGui`.
 - 2026-12-22 (E0): Windows desktop app, version `0.1.0.dev0`, run from source (`scripts\run.ps1`).
   - Tray app with main window, quick ask (Win+Alt+E), single instance per data folder, close to tray.
   - Typed chat with a fixed command set: help, reminders, sample translation (labelled demo data), stop, pause everything. Clarifies AM/PM, past times, missing text and daylight-saving gaps.
@@ -49,9 +49,17 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 - 2026-12-22 (E0.1): A system clock set far ahead no longer removes history early: automatic clean-up holds until you confirm the clock (L11).
 - 2026-12-22 (E0.1): Found by the real-desktop runs and renders, each with a test: the approval window could be taller than a 1366x768 screen at 125 %; the top bar overflowed beside the open sidebar at 911 px; a drop-shadow effect re-blurred the composer on every caret blink; scroll handles were nearly invisible; Windows gave menus, drop-down lists and the activity header its own font; 23 labels briefly appeared as separate windows during start-up (start-up to ready fell from 1.81 s to 0.77 s).
 - 2026-12-22 (E0.1): Correction: the E0 report said Enter does nothing in the approval window (L4). That was wrong: Enter presses the focused button, which is Deny when the window opens; an existing test already proved it.
-- 2026-12-22 (final review): without a tray icon, closing the window left Eva running with nothing on screen; it now quits. Errors raised inside Qt callbacks were lost under `pythonw`; they are now written to `eva.log` as type and code location only.
+- 2026-12-22 (E0.1 independent review, each with a test that failed first):
+  - A failing reminder tick no longer stops the reminder timer for the rest of the session.
+  - Resume is no longer offered while Eva is locked (it raised an error); Verify history and Delete history explain the lock instead of failing.
+  - Deleted reminder text no longer stays on screen: the reminder card re-reads what still exists, and an approval window whose request is gone closes.
+  - Pausing now hides the conversation from before the pause (with a note), closes canceled approval windows and clears quick ask's reply, so no reminder text stays visible.
+  - Windows high contrast now reaches icons, switches, the theme menu, Eva's mark and chat avatars, draws no shadows, and is followed while Eva runs.
+  - A long data folder is shown whole in Settings (a read-only field that scrolls) instead of being cut off.
+- 2026-12-22 (E0 final review): without a tray icon, closing the window left Eva running with nothing on screen; it now quits. Errors raised inside Qt callbacks were lost under `pythonw`; they are now written to `eva.log` as type and code location only.
 
 ### Security
 
+- 2026-12-22 (E0.1 independent review): a database from before E0.1 records its key check value only after the key decrypts one of its rows, so a wrong key is never trusted. Delete all local data also removes the database copies taken before upgrades, and clean-up removes those copies after 7 days.
 - 2026-12-22 (E0.1): Lock, pause and private-data rules moved from the widgets into `EvaCore` and the policy engine, so no screen can bypass them. The display name is stored encrypted (`private_settings`, migration 0002). A key check value detects a key that does not match the database; no replacement key is ever generated when data exists. The approval preview now includes the target, bound into the approval digest.
 - 2026-12-22: No network code in the app (enforced by an import test; sockets disabled in tests; no endpoints at runtime). Reminder text is restricted to an allow-list of Unicode categories, normalised to NFC, and stripped of invisible characters and stacked combining marks.

@@ -3,7 +3,7 @@
 ## Current state
 
 **Phase:** E0 plus the E0.1 refinement, built on branch `feature/e0-foundation` (not pushed, not merged). Waiting for the owner's final review of E0.1 and the manual checklist.
-**Automated checks:** see the latest E0.1 run in `TEST_REPORT.md` (803 tests offscreen; the 253 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
+**Automated checks:** see the latest E0.1 run in `TEST_REPORT.md` (821 tests offscreen; the 266 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
 **Next step:** owner review of E0.1. Push, merge and E1 (Windows Hello, voice activation) each wait for the owner's approval.
 
 ## Milestones
@@ -64,4 +64,5 @@ See `IMPLEMENTATION_PLAN.md` §10. Q1 approved. Q7 (retention) was decided by th
 - Task 5: design system (tokens, themes, icons, orb, logo and app icon). Task 6: every screen and window rebuilt, plus onboarding and confirm dialogs.
 - Task 7: screenshots of every screen in both themes, a scaling matrix (1366x768, 1920x1080, 2560x1440 at 100 to 200 %) and measurements. Fixed what they found: approval window taller than short screens, top bar overflow, a shadow effect re-blurring on every caret blink, faint scroll handles.
 - Task 8: documents; a real-desktop GUI run found Windows' own fonts replacing Eva's in menus and lists, and a start-up trace found 23 labels flashing as separate windows (start-up to ready 1.81 s to 0.77 s). Both fixed with tests. Independent review by a separate reviewer agent (results in `TEST_REPORT.md`).
+- Review fixes: 7 important findings, all fixed with tests that failed first (timer kept running after a failing tick; Resume while locked; deleted and paused reminder text left on screen; a wrong key trusted on the first E0.1 open of an E0 database; upgrade backups kept after Delete all local data; high contrast reaching only the orb). Re-running the scaling matrix then found a long data folder cut off in Settings; fixed with a test. Monotonic time on Windows counts sleep (Microsoft's documentation), so laptop sleep does not hold clean-up.
 - Correction to the E0 report: L4 ("Enter does nothing in the approval window") was wrong. Enter presses the focused button, Deny, and a test already proved it.

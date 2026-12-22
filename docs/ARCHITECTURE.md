@@ -286,7 +286,7 @@ Evaluation order (first failing rule wins):
 - **Firing** = inserting one row into `reminder_occurrences` with `UNIQUE(reminder_id, scheduled_for)` in the same transaction as moving the reminder to `delivered`. The UI shows the card after the commit. A card stays until dismissed and reappears after restart if it was never dismissed; that is the same occurrence redisplayed, not a second firing.
 - **Missed on restart.** At startup, reminders due while Eva was not running become `missed` and are shown once in a "Missed while Eva was closed" list with their original time. Reminders delivered more than 60 s late while Eva was running (sleep, clock jump) are labelled "late".
 - **Time zone changes.** A reminder keeps its original zone and fires at the same absolute instant; the card shows both zones when they differ. Re-anchoring to a new zone is a change, so it needs fresh approval (my call, see §14).
-- **Emergency pause** holds action execution and cancels pending approvals; reminder cards still display because showing them has no external effect (my call, see §14).
+- **Emergency pause** holds action execution and cancels pending approvals, closing their windows. Reminders still come due, but cards and lists hide their text until Resume, Home hides the conversation from before the pause, and quick ask clears its reply (§14 D4).
 - Recurring reminders ("every weekday") are not in E0; they arrive with calendar work (E4) and keep the spec rule: the schedule is confirmed once and changes need fresh approval.
 
 ### 6.6 Command interpretation
@@ -596,14 +596,14 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 - **Reminders:** "Coming up" and "Earlier" (shown, missed, canceled), with an empty state; cancel is itself an approved action. Titles read "Hidden while Eva is paused" during a pause.
 - **Activity:** time, what happened, receipt and detail; Verify history and Delete history (asks first). Never content.
 - **Privacy and security:** Protections; What Eva can use (real states; unbuilt items "Not available in this build"); Controls (lock and pause explained); Automatic clean-up (a period per category, a preview, Clean up now, and the clock-guard notice); Delete data (reminder history, all local data).
-- **Settings:** theme, text size, reduced motion, display name, global shortcut, quick ask on top, data folder (shown as `%LOCALAPPDATA%\...`), and the Android panel reading "Android release unavailable".
+- **Settings:** theme, text size, reduced motion, display name, global shortcut, quick ask on top, data folder (shown as `%LOCALAPPDATA%\...` in a read-only field that scrolls rather than cutting a long path off), and the Android panel reading "Android release unavailable".
 - **Reminder card:** a floating card with Open Eva and Dismiss; while locked or paused it says only that a reminder is due.
 - **Welcome:** three steps on first launch (what Eva is; theme and optional name; the shortcut and safety controls); Skip is always available.
 - **Dialogs:** destructive actions ask first with Cancel focused; Delete all local data needs the typed word "delete".
 
 ### 9.8 Accessibility and copy
 
-- Full keyboard operation, a visible 2 px focus ring, logical tab order, accessible names on every control, tooltips on icon buttons, minimum 40 px targets, Windows high contrast honoured, no information by colour alone, reduced motion from Windows or Eva's own switch.
+- Full keyboard operation, a visible 2 px focus ring, logical tab order, accessible names on every control, tooltips on icon buttons, minimum 40 px targets, Windows high contrast honoured (the style sheet steps aside, custom-painted icons, switches and marks take system colours, shadows are not drawn, and a change while Eva runs is followed through `QAccessibilityHints`), no information by colour alone, reduced motion from Windows or Eva's own switch.
 - Checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 (`scripts/capture_screenshots.py --scaling`); Eva's smallest window is 540 x 460 logical px.
 - Tamil renders with HarfBuzz shaping in Mukta Malar; a test checks font coverage and round-tripping, and shaping is checked by eye in the manual checklist.
 - Copy: plain verbs, sentence case. Buttons say exactly what happens ("Approve once", "Deny", "Pause everything") and results reuse the verb. Errors say what happened and what to do, without apology; recovery messages say that nothing was changed or deleted. Notifications say only "Review a request in Eva." or "A reminder is due. Open Eva to see it." (spec §2).
@@ -649,9 +649,9 @@ Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model residen
 
 | Attribute | Target (E0) | How it is checked | Result (see `TEST_REPORT.md`) |
 |---|---|---|---|
-| Idle CPU | < 1 % | Process CPU time over 60 s on the running app (`scripts/measure.ps1`), reported per core and per machine | E0: 1.6 % of one core (0.13 % of all 12 logical CPUs). E0.1: window open 0.29 % of one core (0.024 % of all); minimised 0.05 % (0.004 %); tray 0.03 % (0.002 %). Met both ways |
+| Idle CPU | < 1 % | Process CPU time over 60 s on the running app (`scripts/measure.ps1`), reported per core and per machine | E0: 1.6 % of one core (0.13 % of all 12 logical CPUs). E0.1: window open 0.31 % of one core (0.026 % of all); minimised 0.10 % (0.009 %); tray 0.03 % (0.002 %). Met both ways |
 | Memory | < 250 MB without models | Measured | E0: 97 MB working set, 50 MB private. E0.1: 103 MB working set, 59 MB private |
-| Startup to tray | < 3 s | Measured from launch | E0: 1.0 s to `app.started`. E0.1: 0.87 s to `app.started`, window shown at 0.88 s |
+| Startup to tray | < 3 s | Measured from launch | E0: 1.0 s to `app.started`. E0.1: 0.92 s to `app.started` with the window (shown at 0.92 s), 0.87 s to the tray |
 | UI response to input | < 100 ms | pytest-qt timing test | Passes (typed request → approval window, best of three, offscreen) |
 | Durability | Approvals and reminders survive process kill | Kill-and-restart integration test | Passes (subprocess `os._exit` inside the execution transaction) |
 | Offline | Works with networking disabled; no sockets opened | pytest-socket plus import scan | Passes; the running app owned 0 TCP and 0 UDP endpoints |
