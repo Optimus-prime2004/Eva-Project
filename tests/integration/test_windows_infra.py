@@ -113,3 +113,13 @@ def test_system_zone_is_a_valid_iana_zone() -> None:
 )
 def test_normalise_zone(raw: str, expected: str) -> None:
     assert normalise_zone(raw) == expected
+
+
+def test_monotonic_time_counts_while_the_pc_sleeps() -> None:
+    # The clean-up clock guard compares the wall clock with monotonic time. On Windows,
+    # time.monotonic reads QueryPerformanceCounter, which Microsoft documents as counting
+    # "including the time when the machine was in a sleep state such as standby, hibernate,
+    # or connected standby", so a night asleep is not mistaken for a clock jump.
+    import time
+
+    assert time.get_clock_info("monotonic").implementation == "QueryPerformanceCounter()"
