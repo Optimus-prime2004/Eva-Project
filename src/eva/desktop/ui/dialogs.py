@@ -5,11 +5,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from eva.desktop.ui.brand import app_icon
-from eva.desktop.ui.widgets import IconLabel, button, label, wrapped
+from eva.desktop.ui.widgets import IconLabel, button, fit_window, label, scrolled, wrapped
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class ConfirmDialog(QDialog):
     def __init__(self, parent: QWidget | None, confirmation: Confirmation) -> None:
         super().__init__(parent)
         self._word = confirmation.typed_word
+        self._fitted = False
         self.setWindowTitle(confirmation.title)
         self.setWindowIcon(app_icon())
         self.setAccessibleName(confirmation.title)
@@ -46,19 +48,28 @@ class ConfirmDialog(QDialog):
         self.cancel_button.clicked.connect(self.reject)
         self.confirm_button.clicked.connect(self._confirm)
 
+        # The explanation scrolls between a fixed heading and fixed buttons, so the buttons
+        # stay on a short screen (1366x768 at 200 %).
+        body = QWidget()
+        inner = QVBoxLayout(body)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(12)
+        inner.addWidget(wrapped(confirmation.text, role="muted"))
+        self.word_input = QLineEdit()
+        self.word_input.setAccessibleName(f"Type {self._word} to confirm")
+        if self._word:
+            inner.addWidget(label(f'Type "{self._word}" to confirm.', role="small"))
+            self.word_input.textChanged.connect(self._sync)
+            inner.addWidget(self.word_input)
+        else:
+            self.word_input.hide()
+        inner.addStretch(1)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(12)
         layout.addLayout(heading)
-        layout.addWidget(wrapped(confirmation.text, role="muted"))
-        self.word_input = QLineEdit()
-        self.word_input.setAccessibleName(f"Type {self._word} to confirm")
-        if self._word:
-            layout.addWidget(label(f'Type "{self._word}" to confirm.', role="small"))
-            self.word_input.textChanged.connect(self._sync)
-            layout.addWidget(self.word_input)
-        else:
-            self.word_input.hide()
+        layout.addWidget(scrolled(body, "ConfirmBody"), 1)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         buttons.addWidget(self.cancel_button)
@@ -76,8 +87,16 @@ class ConfirmDialog(QDialog):
         if self.confirm_button.isEnabled():
             self.accept()
 
-    def showEvent(self, event: object) -> None:  # noqa: N802 - Qt override
-        super().showEvent(event)  # type: ignore[arg-type]
+    def fit_to(self, area: QRect) -> None:
+        fit_window(self, area, self.sizeHint())
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if not self._fitted:
+            self._fitted = True
+            screen = self.screen() or QGuiApplication.primaryScreen()
+            if screen is not None:
+                self.fit_to(screen.availableGeometry())
         self.cancel_button.setFocus(Qt.FocusReason.OtherFocusReason)
 
 

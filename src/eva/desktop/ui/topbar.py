@@ -48,9 +48,11 @@ class TopBar(QWidget):
         self.title_label = label("Home", role="pageTitle")
         self.title_label.setAccessibleName("Page")
         self.orb = Orb(28, reduce_motion=reduce_motion)
+        self.orb.setToolTip(f"Eva status: {OrbState.READY.label}")
         self.status_label = label(OrbState.READY.label, role="small")
         self.status_label.setAccessibleName("Eva status")
         row.addWidget(self.title_label)
+        self._title_gap = row.count()
         row.addSpacing(8)
         row.addWidget(self.orb)
         row.addWidget(self.status_label)
@@ -111,8 +113,13 @@ class TopBar(QWidget):
             action.setIcon(icon(str(action.data()), colour))
         self._menu.popup(self.theme_button.mapToGlobal(self.theme_button.rect().bottomLeft()))
 
+    def set_title(self, title: str) -> None:
+        self.title_label.setText(title)
+        self.fit()  # a longer title may need the short forms
+
     def set_state(self, state: OrbState) -> None:
         self.orb.set_state(state)
+        self.orb.setToolTip(f"Eva status: {state.label}")
         self.status_label.setText(state.label)
         self.fit()
 
@@ -144,9 +151,8 @@ class TopBar(QWidget):
         self.pause_button.setVisible(not (self._paused and self._locked))
 
     def fit(self) -> None:
-        """The fullest form that fits the bar: chip words go first, then the status words and
-        the long pause and lock labels, only when there is no room for them."""
-        for level in (0, 1, 2):
+        """The fullest form that fits the bar; see set_compact for what goes first."""
+        for level in range(6):
             self.set_compact(level)
             self._row.invalidate()
             if self._row.sizeHint().width() <= self.width():
@@ -157,12 +163,22 @@ class TopBar(QWidget):
         self.fit()
 
     def set_compact(self, level: int) -> None:
-        """0 at full width; 1 hides chip words; 2 also shortens pause and lock to icons."""
+        """0 at full width; 1 hides chip words; 2 shortens Pause and makes Lock an icon; 3 hides
+        the page title (the sidebar still marks the page); 4 hides the privacy chips (the
+        Privacy page says the same); 5 hides the theme button (Settings has it). The status
+        word, Pause and Lock stay at every width, so the state never shows by colour alone."""
         self._compact = level
         for chip in self.chips():
             chip.set_compact(level >= 1)
-        self.status_label.setVisible(level < 2)
+            chip.setVisible(level < 4)
         self.lock_button.setText("" if level >= 2 else "Lock")
+        self.title_label.setVisible(level < 3)
+        gap = self._row.itemAt(self._title_gap)
+        spacer = gap.spacerItem() if gap is not None else None
+        if spacer is not None:
+            spacer.changeSize(8 if level < 3 else 0, 0)
+        self.theme_button.setVisible(level < 5 and not self._locked)
+        self._row.setContentsMargins(24 if level < 3 else 12, 0, 16 if level < 3 else 12, 0)
         self._label_pause()
 
     def _label_pause(self) -> None:

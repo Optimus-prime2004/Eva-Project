@@ -21,6 +21,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QAbstractScrollArea,
     QApplication,
     QButtonGroup,
     QFrame,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QScrollArea,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -545,6 +547,7 @@ class Chip(QFrame):
 
     def set_compact(self, compact: bool) -> None:
         self.text_label.setVisible(not compact)
+        self.updateGeometry()  # or the row around it measures the old width until later
 
 
 class Banner(QFrame):
@@ -713,3 +716,46 @@ class PlainTextDelegate(QStyledItemDelegate):
         flags = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
         painter.drawText(rect, int(flags), elided)
         painter.restore()
+
+
+TITLE_BAR = 40  # room for a window's title bar before Windows has measured it
+
+
+def fit_window(window: QWidget, area: QRect, want: QSize, *, floor: int = 200) -> int:
+    """Size ``window`` to ``want``, no larger than ``area`` (a screen's free area) allows, and
+    place it wholly inside: centred the first time, pulled back inside if it strays out later.
+    Returns the tallest the window may be there. Content that does not fit must scroll."""
+    frame = window.frameGeometry().height() - window.geometry().height()
+    if frame <= 0:
+        frame = TITLE_BAR  # not measured yet: Windows adds the title bar once it is shown
+    side = max(0, window.frameGeometry().width() - window.geometry().width())
+    limit = max(floor, area.height() - frame)
+    width = max(window.minimumWidth(), min(want.width(), area.width() - side))
+    window.resize(width, max(window.minimumHeight(), min(want.height(), limit)))
+    outer_width, outer_height = window.width() + side, window.height() + frame
+    if window.testAttribute(Qt.WidgetAttribute.WA_Moved):
+        start = window.frameGeometry().topLeft()
+    else:
+        start = area.center() - QPoint(outer_width // 2, outer_height // 2)
+    x = max(area.left(), min(start.x(), area.right() + 1 - outer_width))
+    y = max(area.top(), min(start.y(), area.bottom() + 1 - outer_height))
+    window.move(x, y)
+    return limit
+
+
+def scrolled(content: QWidget, name: str) -> QScrollArea:
+    """``content`` in a frameless vertical scroll area that grows with it and shows a
+    scrollbar only when there is no room: for windows that must fit short screens."""
+    content.setObjectName(f"{name}Content")
+    area = QScrollArea()
+    area.setObjectName(name)
+    area.setWidget(content)
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    area.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
+    area.viewport().setAutoFillBackground(False)
+    area.setStyleSheet(
+        f"#{name}, #{name}Content, #{name} > #qt_scrollarea_viewport {{ background: transparent; }}"
+    )
+    return area

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
@@ -898,3 +899,107 @@ def test_reminder_due_while_paused_shows_details_after_resume(ui: Ui, qtbot: QtB
     assert popup.isVisible() and "plants" not in _visible_text(popup).lower()
     ui.controller.toggle_pause()
     assert "Water the plants" in _visible_text(popup)
+
+
+# -- E0.2: narrow widths and small screens (1366x768 at 200 % leaves about 683 x 336) ------------
+
+SHORT_SCREEN = (683, 305)  # the work area at 200 % less the window's title bar
+
+
+def _reachable(widget: QWidget, window: QWidget) -> bool:
+    if not widget.isVisibleTo(window):
+        return False
+    top_left = widget.mapTo(window, QPoint(0, 0))
+    return window.rect().contains(QRect(top_left, widget.size()))
+
+
+def test_state_is_shown_in_words_at_every_width(ui: Ui, qtbot: QtBot) -> None:
+    bar = ui.window.topbar
+    ui.window.setMinimumSize(0, 0)
+    for width in (1280, 900, 760, 683, 560, 480):
+        ui.window.resize(width, 600)
+        qtbot.wait(5)
+        assert _reachable(bar.status_label, ui.window), width
+        assert bar.status_label.text() == ui.controller.presence.label, width
+        assert bar.orb.toolTip() == f"Eva status: {ui.controller.presence.label}"
+        assert _reachable(bar.pause_button, ui.window) and _reachable(bar.lock_button, ui.window)
+
+
+def test_window_fits_683_by_305_with_every_control_reachable(ui: Ui, qtbot: QtBot) -> None:
+    window = ui.window
+    assert window.minimumWidth() <= SHORT_SCREEN[0] and window.minimumHeight() <= SHORT_SCREEN[1]
+    window.resize(*SHORT_SCREEN)
+    qtbot.wait(10)
+    assert window.size().toTuple() == SHORT_SCREEN
+    home = window.home
+    for widget in (window.topbar.pause_button, window.topbar.lock_button, home.input):
+        assert _reachable(widget, window), widget.accessibleName()
+    home.input.setText("remind me to stretch in 10 minutes")
+    assert _reachable(home.send_button, window)
+    ui.controller.toggle_pause()
+    qtbot.wait(5)
+    assert window.topbar.pause_button.text() == "Resume"
+    assert _reachable(window.topbar.pause_button, window)
+    ui.controller.toggle_pause()
+    ui.controller.lock()
+    qtbot.wait(5)
+    assert _reachable(window.unlock_button, window)
+
+
+def _fits_short_screen(dialog: Any, buttons: list[QWidget], qtbot: QtBot) -> None:
+    hint = dialog.minimumSizeHint().expandedTo(dialog.minimumSize())
+    assert hint.width() <= SHORT_SCREEN[0] and hint.height() <= SHORT_SCREEN[1], hint
+    dialog.show()
+    qtbot.wait(10)
+    area = QRect(0, 0, 683, 336)  # 1366x768 at 200 %, less the taskbar
+    dialog.fit_to(area)
+    qtbot.wait(10)
+    assert area.contains(dialog.frameGeometry()), dialog.frameGeometry()
+    for widget in buttons:
+        assert _reachable(widget, dialog), widget.accessibleName() or widget.text()
+
+
+def test_dialogs_fit_a_short_screen(ui: Ui, qtbot: QtBot) -> None:
+    from eva.desktop.ui.onboarding import OnboardingDialog
+    from eva.desktop.ui.pages.privacy import FACTORY_RESET
+
+    welcome = OnboardingDialog(ui.controller, "Win+Alt+E", ui.window)
+    qtbot.addWidget(welcome)
+    _fits_short_screen(welcome, [welcome.next_button, welcome.skip_button], qtbot)
+    welcome.close()
+    confirm = ConfirmDialog(ui.window, FACTORY_RESET)
+    qtbot.addWidget(confirm)
+    _fits_short_screen(confirm, [confirm.cancel_button, confirm.confirm_button], qtbot)
+    confirm.close()
+    approval = open_approval(ui, qtbot)
+    _fits_short_screen(approval, [approval.deny_button, approval.approve_button], qtbot)
+
+
+def test_top_bar_drops_nothing_it_has_room_for(ui: Ui, qtbot: QtBot) -> None:
+    # The row measured a chip's old width after its words were hidden, so the bar gave up
+    # the page title and the privacy chips although they fitted.
+    bar = ui.window.topbar
+    ui.window.setMinimumSize(0, 0)
+    ui.say(qtbot, "remind me to call the bank at 5 pm")  # the longest status words
+    for width in (1000, 860, 760, 683, 600, 520):
+        ui.window.resize(width, 600)
+        qtbot.wait(10)
+        level = bar._compact
+        assert bar._row.sizeHint().width() <= bar.width(), width
+        if level:
+            bar.set_compact(level - 1)
+            qtbot.wait(10)  # let every size settle, then measure
+            assert bar._row.sizeHint().width() > bar.width(), (width, level)
+            bar.fit()
+
+
+def test_top_bar_fits_again_when_the_page_title_changes(ui: Ui, qtbot: QtBot) -> None:
+    ui.say(qtbot, "remind me to call the bank at 5 pm")
+    for width in (1000, 781, 683, 560):
+        ui.window.resize(width, 600)
+        ui.window.show_page(ui.window.home)
+        qtbot.wait(10)
+        for page in (ui.window.settings_page, ui.window.privacy_page):
+            ui.window.show_page(page)
+            qtbot.wait(10)
+            assert _clipped(ui.window.topbar) == [], (width, type(page).__name__)

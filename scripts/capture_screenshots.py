@@ -5,7 +5,7 @@ synthetic data in a throwaway data folder, on the real Windows platform.
     .venv\\Scripts\\python.exe scripts\\capture_screenshots.py C:\\path\\to\\empty-folder --scaling
 
 The first form walks through every screen in the dark and the light theme and writes
-docs/screenshots/e0.1/{dark,light}/. The second renders the main and approval windows at
+docs/screenshots/e0.2/{dark,light}/. The second renders the main and approval windows at
 100, 125, 150, 175 and 200 % for 1366x768, 1920x1080 and 2560x1440 screens and checks the
 layout of each. The folder must be empty or missing and must not be Eva's real data folder.
 Every step checks what it expects; the script exits non-zero if any check fails.
@@ -20,6 +20,7 @@ import sys
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -37,18 +38,21 @@ from PySide6.QtWidgets import (  # noqa: E402
 from eva.app import Composition, compose  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.desktop.ui.dialogs import ConfirmDialog  # noqa: E402
+from eva.desktop.ui.main_window import MainWindow  # noqa: E402
+from eva.desktop.ui.onboarding import OnboardingDialog  # noqa: E402
 from eva.desktop.ui.pages.privacy import FACTORY_RESET  # noqa: E402
 from eva.desktop.ui.theme import ThemeManager, active_tokens  # noqa: E402
 from eva.infra.paths import data_dir, ensure_layout  # noqa: E402
 from eva.infra.security.dpapi import DpapiKeyProtector  # noqa: E402
 
-OUT = ROOT / "docs" / "screenshots" / "e0.1"
+OUT = ROOT / "docs" / "screenshots" / "e0.2"
 START = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)  # 08:30 in Asia/Kolkata
 ZONE = "Asia/Kolkata"
 SYNTHETIC_NAME = "Asha"  # a made-up name for the greeting
 SCALES = (1.0, 1.25, 1.5, 1.75, 2.0)
 SCREENS = ((1366, 768), (1920, 1080), (2560, 1440))
 TASKBAR = 48  # Windows 11 taskbar height in logical pixels, at every scale
+FRAME = 32  # a window's title bar and border
 CHECKS: list[str] = []
 
 
@@ -261,6 +265,7 @@ def _walk(c: Composition, clock: ManualClock, folder: Path, mode: str) -> None:
 
 
 def logical_size(screen: tuple[int, int], scale: float) -> tuple[int, int]:
+    """The work area: the screen less the taskbar, in logical pixels."""
     return round(screen[0] / scale), round(screen[1] / scale) - TASKBAR
 
 
@@ -282,6 +287,16 @@ def inside(widget: QWidget, top: QWidget) -> bool:
     return widget.isVisible() and corner.x() <= top.width() and corner.y() <= top.height()
 
 
+def _welcome(window: MainWindow, c: Composition) -> tuple[Any, list[QWidget]]:
+    dialog = OnboardingDialog(c.controller, "Win+Alt+E", window)
+    return dialog, [dialog.next_button, dialog.skip_button]
+
+
+def _confirm(window: MainWindow) -> tuple[Any, list[QWidget]]:
+    dialog = ConfirmDialog(window, FACTORY_RESET)
+    return dialog, [dialog.cancel_button, dialog.confirm_button]
+
+
 def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale: float) -> int:
     width, height = logical_size(screen, scale)
     tag = f"{screen[0]}x{screen[1]}-{round(scale * 100)}"
@@ -296,10 +311,12 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
     problems: list[str] = []
     window = c.window
     minimum = window.minimumSize()
-    result["supported"] = width >= minimum.width() and height >= minimum.height()
+    client = height - FRAME  # what a maximised window has inside its title bar
+    result["minimum"] = f"{minimum.width()}x{minimum.height()}"
+    result["supported"] = width >= minimum.width() and client >= minimum.height()
     try:
         c.controller.set_setting("ui.onboarded", True)
-        window.resize(width, height)
+        window.resize(width, client)
         window.show()
         c.controller.startup()
         pump(0.4)
@@ -309,7 +326,7 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
         result["window"] = f"{window.width()}x{window.height()}"
         if abs(window.devicePixelRatioF() - scale) > 0.01:
             problems.append(f"device pixel ratio {window.devicePixelRatioF()}")
-        if result["supported"] and (window.width(), window.height()) != (width, height):
+        if result["supported"] and (window.width(), window.height()) != (width, client):
             problems.append(f"window is {window.width()}x{window.height()}")
         home = window.home
         for name, widget in (
@@ -317,6 +334,8 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
             ("send button", home.send_button),
             ("review button", home.pending_strip.review_button),
             ("pause button", window.pause_button),
+            ("lock button", window.lock_button),
+            ("status word", window.topbar.status_label),
         ):
             if not inside(widget, window):
                 problems.append(f"{name} outside the window")
@@ -339,6 +358,34 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
         pump()
         problems += [f"settings clipped: {text}" for text in clipped_texts(window)]
         save(window, folder, f"{tag}-settings.png")
+        c.controller.toggle_pause()
+        pump()
+        if window.pause_button.text() != "Resume" or not inside(window.pause_button, window):
+            problems.append("Resume outside the window")
+        problems += [f"paused clipped: {text}" for text in clipped_texts(window)]
+        c.controller.toggle_pause()
+        c.controller.lock()
+        pump()
+        if not inside(window.unlock_button, window):
+            problems.append("Unlock outside the window")
+        problems += [f"locked clipped: {text}" for text in clipped_texts(window)]
+        save(window, folder, f"{tag}-locked.png")
+        c.controller.unlock()
+        for name, dialog, buttons in (
+            ("welcome", *_welcome(window, c)),
+            ("factory reset", *_confirm(window)),
+        ):
+            dialog.show()
+            pump(0.1)
+            dialog.fit_to(QRect(0, 0, width, height))
+            pump(0.2)
+            if dialog.frameGeometry().height() > height or dialog.width() > width:
+                problems.append(f"{name} dialog larger than the screen")
+            if not all(inside(b, dialog) for b in buttons):
+                problems.append(f"{name} buttons outside the dialog")
+            problems += [f"{name} clipped: {text}" for text in clipped_texts(dialog)]
+            save(dialog, folder, f"{tag}-{name.replace(' ', '-')}.png")
+            dialog.close()
     finally:
         c.shutdown()
     result["problems"] = problems
@@ -380,7 +427,7 @@ def scaling_matrix(data: Path) -> int:
             rows.append(row)
             failed += done.returncode != 0
             if not row["supported"]:
-                verdict = "smaller than Eva's minimum window (540x460): not supported"
+                verdict = f"smaller than Eva's minimum window ({row['minimum']}): not supported"
             else:
                 verdict = "ok" if not row["problems"] else "; ".join(row["problems"])
             print(f"{row['screen']:>15}  {row['platform']:>9}  {row['logical']:>10}  {verdict}")

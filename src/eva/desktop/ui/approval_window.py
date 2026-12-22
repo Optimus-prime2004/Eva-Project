@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtCore import QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QFont, QGuiApplication, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractScrollArea,
@@ -26,10 +26,20 @@ from PySide6.QtWidgets import (
 from eva.core.application import RequestView
 from eva.core.domain.states import RequestState
 from eva.desktop.ui.brand import app_icon
-from eva.desktop.ui.widgets import IconLabel, button, clock_text, label, restyle, rule, wrapped
+from eva.desktop.ui.widgets import (
+    IconLabel,
+    button,
+    clock_text,
+    fit_window,
+    label,
+    restyle,
+    rule,
+    wrapped,
+)
 
 ARM_DELAY_MS = 1000
-TITLE_BAR = 40  # room for the window's title bar before Windows has measured it
+MIN_HEIGHT = 240
+QWIDGETSIZE_MAX = 16777215
 CLOSE_NOTE = "Closing this window cancels the request."
 CLOSED_TEXT = {
     RequestState.EXPIRED: "This request expired. Nothing was changed.",
@@ -224,20 +234,9 @@ class ApprovalWindow(QWidget):
         """Fit inside ``area`` (a screen's free area): as tall as the details need, no taller
         than the area allows (the details then scroll), and wholly inside it. Centred the
         first time; afterwards it stays where it is, pulled back inside if it strays out."""
-        frame = self.frameGeometry().height() - self.geometry().height()
-        if frame <= 0 and not self.isVisible():
-            frame = TITLE_BAR  # Windows adds the title bar when the window is first shown
-        limit = max(240, area.height() - frame)
-        self.setMaximumHeight(limit)
-        self.resize(self.width(), min(self.sizeHint().height(), limit))
-        outer_width, outer_height = self.frameGeometry().width(), self.height() + frame
-        if self.testAttribute(Qt.WidgetAttribute.WA_Moved):
-            start = self.frameGeometry().topLeft()
-        else:
-            start = area.center() - QPoint(outer_width // 2, outer_height // 2)
-        x = max(area.left(), min(start.x(), area.right() + 1 - outer_width))
-        y = max(area.top(), min(start.y(), area.bottom() + 1 - outer_height))
-        self.move(x, y)
+        self.setMaximumHeight(QWIDGETSIZE_MAX)  # a limit from an earlier, shorter screen
+        want = QSize(self.width(), self.sizeHint().height())
+        self.setMaximumHeight(fit_window(self, area, want, floor=MIN_HEIGHT))
 
     def present(self) -> None:
         """Show, raise and focus Deny. Approve once arms ARM_DELAY_MS after every show."""

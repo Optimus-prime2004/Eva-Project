@@ -29,9 +29,11 @@ from eva.desktop.ui.reminder_popup import ReminderPopup
 from eva.desktop.ui.sidebar import NAV, Sidebar
 from eva.desktop.ui.theme import ThemeManager
 from eva.desktop.ui.topbar import TopBar
-from eva.desktop.ui.widgets import Banner, button, label, wrapped
+from eva.desktop.ui.widgets import Banner, button, label, scrolled, wrapped
 
 AUTO_COLLAPSE_WIDTH = 900  # below this the sidebar shows icons only
+MIN_WIDTH, MIN_HEIGHT = 480, 296
+LOCK_ORB_HEIGHT = 420  # the lock page drops its large orb when shorter than this
 TITLES = tuple(name for _icon, name in NAV)
 LOCK_TEXT = (
     "Your conversation, reminders and activity are hidden, and Eva refuses private actions "
@@ -58,7 +60,8 @@ class MainWindow(QMainWindow):
         self._onboarding: OnboardingDialog | None = None
         self.setWindowTitle("Eva")
         self.setWindowIcon(app_icon())
-        self.setMinimumSize(540, 460)
+        # 1366x768 at 200 % leaves about 683 x 336 for a window, title bar included.
+        self.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
         shortcut = controller.setting("ui.hotkey")
         shortcut = shortcut if isinstance(shortcut, str) else DEFAULT_HOTKEY
 
@@ -216,11 +219,15 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         row.addWidget(column)
         row.addStretch(1)
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(24, 24, 24, 24)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(24, 8, 24, 8)
         layout.addStretch(1)
         layout.addLayout(row)
         layout.addStretch(2)
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrolled(content, "LockScroll"))
         return page
 
     # -- public ---------------------------------------------------------------------------
@@ -234,7 +241,7 @@ class MainWindow(QMainWindow):
         index = self._pages.index(page)
         self._stack.setCurrentIndex(index)
         self.sidebar.set_current(index)
-        self.topbar.title_label.setText(TITLES[index])
+        self.topbar.set_title(TITLES[index])
         self._controller.touch()
 
     def approval_windows(self) -> list[ApprovalWindow]:
@@ -391,7 +398,7 @@ class MainWindow(QMainWindow):
                 self._close_approval(request_id)
         if locked:
             self._stack.setCurrentWidget(self._lock_page)
-            self.topbar.title_label.setText("Locked")
+            self.topbar.set_title("Locked")
             for window in self._approvals.values():
                 window.hide()
             self.overlay.hide()
@@ -400,7 +407,7 @@ class MainWindow(QMainWindow):
         elif self._stack.currentWidget() is self._lock_page:
             index = max(0, [b.isChecked() for b in self.sidebar.nav_buttons()].index(True))
             self._stack.setCurrentIndex(index)
-            self.topbar.title_label.setText(TITLES[index])
+            self.topbar.set_title(TITLES[index])
             self.home.refresh_greeting()
             self.settings_page.load()
             self.privacy_page.refresh()
@@ -440,6 +447,8 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
         self._apply_responsive(event.size().width())
+        # On a short window the headline, the demo notice and Unlock matter more than the orb.
+        self.lock_orb.setVisible(event.size().height() >= LOCK_ORB_HEIGHT)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
         if self._hide_on_close:

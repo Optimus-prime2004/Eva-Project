@@ -6,14 +6,26 @@ exactly where the name goes.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from eva.core.application import DISPLAY_NAME_MAX
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import Orb, OrbState
-from eva.desktop.ui.widgets import IconLabel, SegmentedControl, Toggle, button, label, wrapped
+from eva.desktop.ui.widgets import (
+    IconLabel,
+    SegmentedControl,
+    Toggle,
+    button,
+    fit_window,
+    label,
+    scrolled,
+    wrapped,
+)
+
+PREFERRED = QSize(560, 520)  # its size wherever the screen has room
 
 THEMES = (("dark", "Dark"), ("light", "Light"), ("system", "Match Windows"))
 THEME_ICONS = {"dark": "moon", "light": "sun", "system": "monitor"}
@@ -85,12 +97,14 @@ class OnboardingDialog(QDialog):
         self.setWindowTitle("Welcome to Eva")
         self.setWindowIcon(app_icon())
         self.setAccessibleName("Welcome to Eva")
-        self.setMinimumSize(560, 520)
+        self.setMinimumWidth(460)
+        self._fitted = False
 
+        # Each step scrolls above a fixed footer, so Next and Skip stay on a short screen.
         self._stack = QStackedWidget()
-        self._stack.addWidget(self._welcome())
-        self._stack.addWidget(self._yours())
-        self._stack.addWidget(self._control(shortcut))
+        self._stack.addWidget(scrolled(self._welcome(), "WelcomeStep"))
+        self._stack.addWidget(scrolled(self._yours(), "YoursStep"))
+        self._stack.addWidget(scrolled(self._control(shortcut), "ControlStep"))
 
         self.step_label = label("", role="caption")
         self.skip_button = button("Skip", name="Skip the welcome tour", kind="ghost")
@@ -112,6 +126,17 @@ class OnboardingDialog(QDialog):
         layout.addWidget(self._stack, 1)
         layout.addLayout(footer)
         self._go(0)
+
+    def fit_to(self, area: QRect) -> None:
+        fit_window(self, area, self.sizeHint().expandedTo(PREFERRED))
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if not self._fitted:
+            self._fitted = True
+            screen = self.screen() or QGuiApplication.primaryScreen()
+            if screen is not None:
+                self.fit_to(screen.availableGeometry())
 
     # -- steps ----------------------------------------------------------------------------
 
