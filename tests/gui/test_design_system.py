@@ -18,9 +18,15 @@ from eva.desktop.ui.brand import app_icon, logo_pixmap
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.icons import ICON_NAMES, icon
 from eva.desktop.ui.orb import FUTURE_STATES, Orb, OrbState
-from eva.desktop.ui.theme import ThemeManager, install_theme
+from eva.desktop.ui.theme import ThemeManager, install_theme, stylesheet
 from eva.desktop.ui.tokens import DARK, LIGHT, Tokens, contrast
-from eva.desktop.ui.widgets import IconButton, SegmentedControl, Toggle, shadow
+from eva.desktop.ui.widgets import (
+    IconButton,
+    SegmentedControl,
+    Toggle,
+    shadow,
+    shadow_images_made,
+)
 from tests.gui.conftest import Ui
 
 THEMES = [DARK, LIGHT]
@@ -278,6 +284,44 @@ def test_disabled_icon_button_draws_in_the_faint_colour(manager: ThemeManager) -
         if image.pixelColor(x, y).alpha() == 255
     }
     assert solid == {QColor(LIGHT.text_faint).name()}
+
+
+@pytest.mark.parametrize("tokens", [DARK, LIGHT], ids=["dark", "light"])
+def test_scroll_handles_stand_out(tokens: Tokens) -> None:
+    # The handle was surface_hi: 1.1 to 1.3:1, invisible on the approval window's surface.
+    sheet = stylesheet(tokens, load_fonts(), 100)
+    assert f"QScrollBar::handle {{ background: {tokens.control_border};" in sheet
+    assert contrast(tokens.control_border, tokens.bg) >= 3
+    assert contrast(tokens.control_border, tokens.surface) >= 3
+
+
+def test_shadow_follows_its_surface_and_is_drawn_from_a_cache(qtbot: QtBot) -> None:
+    # A QGraphicsDropShadowEffect re-blurred the whole composer on every caret blink: about
+    # 1 % of a core while Eva sat idle. The shadow is now an image made once per size.
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    parent.resize(400, 300)
+    surface = QFrame(parent)
+    surface.setGeometry(50, 60, 200, 100)
+    shadow(surface, blur=30, offset=8)
+    before = shadow_images_made()
+    parent.show()
+    qtbot.waitExposed(parent)
+    assert surface.graphicsEffect() is None
+    underlay = surface.property("shadowUnderlay")
+    assert isinstance(underlay, QWidget) and underlay.parentWidget() is parent
+    assert underlay.geometry().contains(surface.geometry())
+    surface.move(80, 90)
+    qtbot.waitUntil(lambda: underlay.geometry().contains(surface.geometry()), timeout=500)
+    # This size is used nowhere else, so the first paint makes exactly one new image.
+    qtbot.waitUntil(lambda: shadow_images_made() == before + 1, timeout=1000)
+    made = shadow_images_made()
+    for _ in range(5):
+        surface.update()
+        qtbot.wait(5)
+    assert shadow_images_made() == made  # repaints reuse the cached image
+    surface.hide()
+    assert not underlay.isVisible()
 
 
 def test_follow_system_tracks_windows(manager: ThemeManager, qtbot: QtBot) -> None:

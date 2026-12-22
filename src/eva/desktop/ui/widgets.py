@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from typing import ClassVar
 
 from PySide6.QtCore import (
+    QEvent,
     QModelIndex,
     QObject,
     QPersistentModelIndex,
@@ -17,13 +18,14 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
     QButtonGroup,
     QFrame,
-    QGraphicsDropShadowEffect,
+    QGraphicsBlurEffect,
+    QGraphicsScene,
     QHBoxLayout,
     QLabel,
     QLayout,
@@ -58,7 +60,7 @@ class _ThemeHook(QObject):
         self._slot()
 
 
-def _on_theme_change(owner: QObject, slot: Callable[[], None]) -> None:
+def on_theme_change(owner: QObject, slot: Callable[[], None]) -> None:
     _ThemeHook(owner, slot)
 
 
@@ -107,7 +109,7 @@ class IconButton(QPushButton):
         if not text:
             self.setFixedSize(TARGET, TARGET)
         self._retint()
-        _on_theme_change(self, self._retint)
+        on_theme_change(self, self._retint)
 
     def set_icon_name(self, name: str, role: str | None = None) -> None:
         self._icon_name = name
@@ -138,7 +140,7 @@ class IconLabel(QLabel):
         self.setFixedSize(size, size)
         self.setAccessibleName("")
         self._retint()
-        _on_theme_change(self, self._retint)
+        on_theme_change(self, self._retint)
 
     def set_icon(self, name: str, role: str | None = None) -> None:
         self._icon_name = name
@@ -262,18 +264,116 @@ def clock_text(seconds: int) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+_SHADOW_CACHE: dict[tuple[int, int, int, int, int, int], QPixmap] = {}
+_SHADOW_CACHE_SIZE = 24
+_shadow_count = 0
+
+
+def shadow_images_made() -> int:
+    """How many shadow images have been blurred so far (a test hook for the cache)."""
+    return _shadow_count
+
+
+def _shadow_image(size: QSize, radius: int, blur: int, colour: QColor, ratio: float) -> QPixmap:
+    """A soft shadow for a rounded rectangle of ``size``, padded by ``blur`` on every side.
+    Blurred once per size, colour and scale, then reused."""
+    global _shadow_count  # the module-level cache counts what it makes
+    key = (size.width(), size.height(), radius, blur, colour.rgba(), round(ratio * 100))
+    cached = _SHADOW_CACHE.get(key)
+    if cached is not None:
+        return cached
+    pad = round(blur * ratio)
+    width, height = round(size.width() * ratio), round(size.height() * ratio)
+    shape = QPixmap(width + 2 * pad, height + 2 * pad)
+    shape.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(shape)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(colour)
+    painter.drawRoundedRect(QRectF(pad, pad, width, height), radius * ratio, radius * ratio)
+    painter.end()
+    scene = QGraphicsScene()
+    item = scene.addPixmap(shape)
+    blur_effect = QGraphicsBlurEffect()
+    blur_effect.setBlurRadius(blur * ratio)
+    blur_effect.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
+    item.setGraphicsEffect(blur_effect)
+    image = QPixmap(shape.size())
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    scene.render(painter, QRectF(image.rect()), QRectF(shape.rect()))
+    painter.end()
+    image.setDevicePixelRatio(ratio)
+    if len(_SHADOW_CACHE) >= _SHADOW_CACHE_SIZE:
+        _SHADOW_CACHE.pop(next(iter(_SHADOW_CACHE)))
+    _SHADOW_CACHE[key] = image
+    _shadow_count += 1
+    return image
+
+
+class _ShadowUnderlay(QWidget):
+    """Sits just under a surface, in the same parent, and paints its shadow from the cache.
+
+    Not a QGraphicsDropShadowEffect: an effect re-blurs the whole surface whenever anything
+    inside it repaints, so a blinking caret kept a core about 1 % busy while Eva sat idle.
+    """
+
+    def __init__(self, target: QWidget, blur: int, offset: int) -> None:
+        super().__init__(target.parentWidget())
+        self._target = target
+        self._blur = blur
+        self._offset = offset
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.hide()
+        target.installEventFilter(self)
+        target.destroyed.connect(self.deleteLater)
+        on_theme_change(self, self.update)
+        self._follow()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
+        if watched is self._target:
+            if event.type() == QEvent.Type.ParentChange:
+                self.setParent(self._target.parentWidget())
+                self._follow()
+            elif event.type() in (
+                QEvent.Type.Move,
+                QEvent.Type.Resize,
+                QEvent.Type.Show,
+                QEvent.Type.Hide,
+                QEvent.Type.ZOrderChange,
+            ):
+                self._follow()
+        return False
+
+    def _follow(self) -> None:
+        target, parent = self._target, self.parentWidget()
+        if parent is None:  # never a window of its own
+            self.hide()
+            return
+        pad = self._blur
+        self.setGeometry(target.geometry().adjusted(-pad, -pad, pad, pad))
+        self.setVisible(target.isVisibleTo(parent))
+        self.stackUnder(target)
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
+        tokens = theme.active_tokens()
+        image = _shadow_image(
+            self._target.size(),
+            tokens.radius.large,
+            self._blur,
+            QColor(tokens.shadow),
+            self.devicePixelRatioF(),
+        )
+        painter = QPainter(self)
+        painter.drawPixmap(QPoint(0, self._offset), image)
+        painter.end()
+
+
 def shadow(widget: QWidget, *, blur: int = 36, offset: int = 10) -> None:
-    """A soft shadow under a floating surface, coloured by the theme."""
-    effect = QGraphicsDropShadowEffect(widget)
-    effect.setBlurRadius(blur)
-    effect.setOffset(0, offset)
-
-    def tint() -> None:
-        effect.setColor(QColor(theme.active_tokens().shadow))
-
-    tint()
-    _on_theme_change(effect, tint)
-    widget.setGraphicsEffect(effect)
+    """A soft shadow under a floating surface, coloured by the theme. It joins the surface's
+    parent when the surface is placed, and follows it as it moves, resizes, shows and hides."""
+    widget.setProperty("shadowUnderlay", _ShadowUnderlay(widget, blur, offset))
 
 
 def popup_menu(parent: QWidget) -> QMenu:
@@ -295,7 +395,7 @@ class Toggle(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedSize(52, TARGET)
-        _on_theme_change(self, self.update)
+        on_theme_change(self, self.update)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(52, TARGET)

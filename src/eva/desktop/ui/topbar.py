@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup
-from PySide6.QtWidgets import QHBoxLayout, QWidget
+from PySide6.QtGui import QAction, QActionGroup, QResizeEvent
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from eva.desktop.ui.icons import icon
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.theme import active_tokens
-from eva.desktop.ui.widgets import Chip, IconButton, label, popup_menu, restyle
+from eva.desktop.ui.widgets import (
+    Chip,
+    IconButton,
+    label,
+    on_theme_change,
+    popup_menu,
+    restyle,
+)
 
 THEME_CHOICES = (
     ("dark", "Dark", "moon"),
@@ -34,7 +41,7 @@ class TopBar(QWidget):
         self.setObjectName("TopBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedHeight(HEIGHT)
-        row = QHBoxLayout(self)
+        row = self._row = QHBoxLayout(self)
         row.setContentsMargins(24, 0, 16, 0)
         row.setSpacing(12)
 
@@ -78,6 +85,10 @@ class TopBar(QWidget):
         row.addWidget(self.lock_button)
         self._paused = False
         self._compact = 0
+        # The bar takes the width the window gives it and fits its contents to that, so its
+        # own minimum never pushes the window wider.
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        on_theme_change(self, self.fit)  # text size and fonts change what fits
 
     def chips(self) -> list[Chip]:
         return [self.local_chip, self.network_chip]
@@ -102,6 +113,7 @@ class TopBar(QWidget):
     def set_state(self, state: OrbState) -> None:
         self.orb.set_state(state)
         self.status_label.setText(state.label)
+        self.fit()
 
     def set_paused(self, paused: bool) -> None:
         self._paused = paused
@@ -116,10 +128,25 @@ class TopBar(QWidget):
         )
         self._label_pause()
         restyle(button)
+        self.fit()
 
     def set_locked(self, locked: bool) -> None:
         self.lock_button.setVisible(not locked)
         self.theme_button.setVisible(not locked)  # a theme change is a settings change
+        self.fit()
+
+    def fit(self) -> None:
+        """The fullest form that fits the bar: chip words go first, then the status words and
+        the long pause and lock labels, only when there is no room for them."""
+        for level in (0, 1, 2):
+            self.set_compact(level)
+            self._row.invalidate()
+            if self._row.sizeHint().width() <= self.width():
+                return
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self.fit()
 
     def set_compact(self, level: int) -> None:
         """0 at full width; 1 hides chip words; 2 also shortens pause and lock to icons."""

@@ -11,9 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QFont, QKeyEvent, QShowEvent
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtGui import QCloseEvent, QFont, QGuiApplication, QKeyEvent, QShowEvent
+from PySide6.QtWidgets import (
+    QAbstractScrollArea,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from eva.core.application import RequestView
 from eva.core.domain.states import RequestState
@@ -21,6 +29,7 @@ from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.widgets import IconLabel, button, clock_text, label, restyle, rule, wrapped
 
 ARM_DELAY_MS = 1000
+TITLE_BAR = 40  # room for the window's title bar before Windows has measured it
 CLOSE_NOTE = "Closing this window cancels the request."
 CLOSED_TEXT = {
     RequestState.EXPIRED: "This request expired. Nothing was changed.",
@@ -136,21 +145,44 @@ class ApprovalWindow(QWidget):
         buttons.addWidget(self.deny_button)
         buttons.addWidget(self.approve_button)
 
-        body = QVBoxLayout()
-        body.setContentsMargins(24, 20, 24, 20)
+        # The details scroll when the screen is too short for them; the trust band and the
+        # Deny and Approve row never leave the window.
+        details = QWidget()
+        details.setObjectName("ApprovalDetails")
+        body = QVBoxLayout(details)
+        body.setContentsMargins(24, 20, 24, 8)
         body.setSpacing(12)
         body.addWidget(self.title_label)
         body.addWidget(lead)
         body.addSpacing(4)
         body.addLayout(self._grid)
         body.addWidget(self.status_label)
-        body.addWidget(rule())
-        body.addLayout(buttons)
+        body.addStretch(1)
+        self.details_scroll = QScrollArea()
+        self.details_scroll.setObjectName("ApprovalScroll")
+        self.details_scroll.setWidget(details)
+        self.details_scroll.setWidgetResizable(True)
+        self.details_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.details_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.details_scroll.setSizeAdjustPolicy(
+            QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents
+        )
+        self.details_scroll.viewport().setAutoFillBackground(False)
+        self.details_scroll.setStyleSheet(
+            "#ApprovalScroll, #ApprovalDetails, #qt_scrollarea_viewport "
+            "{ background: transparent; }"
+        )
+        footer = QVBoxLayout()
+        footer.setContentsMargins(24, 4, 24, 20)
+        footer.setSpacing(12)
+        footer.addWidget(rule())
+        footer.addLayout(buttons)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.trust_band)
-        layout.addLayout(body)
+        layout.addWidget(self.details_scroll, 1)
+        layout.addLayout(footer)
 
         self.setTabOrder(self.deny_button, self.approve_button)
         self._arm_timer = QTimer(self)
@@ -188,8 +220,30 @@ class ApprovalWindow(QWidget):
             self._grid.addWidget(value_label, index, 2)
         self._row_values.append((name, value))
 
+    def fit_to(self, area: QRect) -> None:
+        """Fit inside ``area`` (a screen's free area): as tall as the details need, no taller
+        than the area allows (the details then scroll), and wholly inside it. Centred the
+        first time; afterwards it stays where it is, pulled back inside if it strays out."""
+        frame = self.frameGeometry().height() - self.geometry().height()
+        if frame <= 0 and not self.isVisible():
+            frame = TITLE_BAR  # Windows adds the title bar when the window is first shown
+        limit = max(240, area.height() - frame)
+        self.setMaximumHeight(limit)
+        self.resize(self.width(), min(self.sizeHint().height(), limit))
+        outer_width, outer_height = self.frameGeometry().width(), self.height() + frame
+        if self.testAttribute(Qt.WidgetAttribute.WA_Moved):
+            start = self.frameGeometry().topLeft()
+        else:
+            start = area.center() - QPoint(outer_width // 2, outer_height // 2)
+        x = max(area.left(), min(start.x(), area.right() + 1 - outer_width))
+        y = max(area.top(), min(start.y(), area.bottom() + 1 - outer_height))
+        self.move(x, y)
+
     def present(self) -> None:
         """Show, raise and focus Deny. Approve once arms ARM_DELAY_MS after every show."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is not None:
+            self.fit_to(screen.availableGeometry())
         self.show()
         self.raise_()
         self.activateWindow()

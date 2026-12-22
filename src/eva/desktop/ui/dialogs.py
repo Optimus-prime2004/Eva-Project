@@ -32,7 +32,9 @@ class ConfirmDialog(QDialog):
 
         heading = QHBoxLayout()
         heading.setSpacing(12)
-        heading.addWidget(IconLabel("alert", role="error", size=22), 0, Qt.AlignmentFlag.AlignTop)
+        heading.addWidget(
+            IconLabel("alert", role="error", size=22), 0, Qt.AlignmentFlag.AlignVCenter
+        )
         title = wrapped(confirmation.title, role="heading")
         heading.addWidget(title, 1)
 
@@ -53,7 +55,6 @@ class ConfirmDialog(QDialog):
         self.word_input.setAccessibleName(f"Type {self._word} to confirm")
         if self._word:
             layout.addWidget(label(f'Type "{self._word}" to confirm.', role="small"))
-            self.word_input.setPlaceholderText(self._word)
             self.word_input.textChanged.connect(self._sync)
             layout.addWidget(self.word_input)
         else:

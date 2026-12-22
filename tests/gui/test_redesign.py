@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -521,3 +521,55 @@ def test_notices_keep_a_gap_above_the_page(ui: Ui, qtbot: QtBot) -> None:
     ui.controller.toggle_pause()
     margins = ui.window.paused_banner.parentWidget().contentsMargins()
     assert margins.top() > 0 and margins.bottom() > 0
+
+
+# --- defects found by the scaling run ------------------------------------------------------
+
+
+def _clipped(root: QWidget) -> list[str]:
+    found = []
+    for widget in root.findChildren(QWidget):
+        if not isinstance(widget, QLabel | QPushButton) or not widget.isVisible():
+            continue
+        if not widget.text() or (isinstance(widget, QLabel) and widget.wordWrap()):
+            continue
+        if widget.width() + 1 < widget.sizeHint().width():
+            found.append(widget.text())
+    return found
+
+
+def test_top_bar_fits_beside_the_open_sidebar(ui: Ui, qtbot: QtBot) -> None:
+    # 1366x768 at 150 %: 911 px wide, so the sidebar stays open and leaves the bar ~675 px.
+    open_approval(ui, qtbot)
+    ui.window.resize(911, 464)
+    qtbot.wait(30)
+    assert not ui.window.sidebar.is_collapsed()
+    assert _clipped(ui.window.topbar) == []
+    corner = ui.window.lock_button.mapTo(ui.window, QPoint(ui.window.lock_button.width(), 0))
+    assert corner.x() <= ui.window.width()
+
+
+def test_approval_window_fits_a_short_screen(ui: Ui, qtbot: QtBot) -> None:
+    # Its natural height (about 640 px) is taller than many laptop screens at 150 % or more.
+    approval = open_approval(ui, qtbot)
+    screen = QRect(0, 0, 1093, 566)  # 1366x768 at 125 %, less the taskbar
+    assert approval.sizeHint().height() > screen.height()  # the case under test
+    approval.fit_to(screen)
+    qtbot.wait(20)
+    assert approval.frameGeometry().height() <= screen.height()
+    assert screen.contains(approval.frameGeometry())
+    for button in (approval.deny_button, approval.approve_button):
+        corner = button.mapTo(approval, QPoint(button.width(), button.height()))
+        assert corner.y() <= approval.height()
+    bar = approval.details_scroll.verticalScrollBar()
+    assert bar.maximum() > 0 and bar.isVisible()  # the rest of the details is reachable
+
+
+def test_floating_surfaces_have_no_graphics_effect(ui: Ui) -> None:
+    # A blinking caret inside a surface with a graphics-effect shadow cost ~1 % of a core.
+    for surface in (
+        ui.window.home.composer,
+        ui.window.overlay.frame,
+        ui.window.reminder_popup.card,
+    ):
+        assert surface.graphicsEffect() is None

@@ -32,8 +32,6 @@ from eva.desktop.ui.topbar import TopBar
 from eva.desktop.ui.widgets import Banner, button, label, wrapped
 
 AUTO_COLLAPSE_WIDTH = 900  # below this the sidebar shows icons only
-CHIPS_COMPACT_WIDTH = 1100
-CONTROLS_COMPACT_WIDTH = 760
 TITLES = tuple(name for _icon, name in NAV)
 LOCK_TEXT = (
     "Your conversation, reminders and activity are hidden, and Eva refuses private actions "
@@ -422,8 +420,6 @@ class MainWindow(QMainWindow):
 
     def _apply_responsive(self, width: int) -> None:
         self.sidebar.set_collapsed(self._user_collapsed or width < AUTO_COLLAPSE_WIDTH)
-        level = 2 if width < CONTROLS_COMPACT_WIDTH else 1 if width < CHIPS_COMPACT_WIDTH else 0
-        self.topbar.set_compact(level)
 
     def _space_notices(self) -> None:
         banners = (self.paused_banner, self.retention_banner, self.error_banner)
