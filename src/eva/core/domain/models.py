@@ -165,6 +165,29 @@ class Occurrence:
     dismissed_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class ReminderLifecycle:
+    """A reminder's dates and state, without its text: what retention needs to decide."""
+
+    id: str
+    source_request_id: str
+    state: ReminderState
+    due_at_utc: datetime
+    canceled_at: datetime | None
+    last_delivered_at: datetime | None
+    undismissed: bool
+
+
+@dataclass(frozen=True)
+class RequestLifecycle:
+    """A request's state and dates, without its content."""
+
+    id: str
+    state: RequestState
+    created_at: datetime
+    closed_at: datetime | None
+
+
 class Decision(StrEnum):
     APPROVE = "approve"
     DENY = "deny"

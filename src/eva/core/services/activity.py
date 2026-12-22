@@ -106,7 +106,7 @@ class ActivityService:
             anchor = stored[0]
         return verify_chain(rows, anchor, self._mac)
 
-    def delete_all(self) -> int:
+    def delete_all(self, action: str = "history.delete") -> int:
         """Delete every row, keep the chain verifiable, and record that history was deleted."""
         now = self._clock.now()
         with self._store.transaction() as tx:
@@ -116,13 +116,24 @@ class ActivityService:
                 last = rows[-1]
                 removed = tx.purge_activity_through(last.seq or 0)
                 tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
-            self._recorder.record(tx, now, "security", action_type="history.delete")
+            self._recorder.record(tx, now, "security", action_type=action)
         return removed
 
-    def apply_retention(self, now: datetime) -> int:
-        """Remove the oldest entries once they are older than RETENTION. Only a prefix is
-        removed (stopping at the first newer row), so the remaining chain stays contiguous."""
-        cutoff = now - RETENTION
+    def count_older_than(self, cutoff: datetime) -> int:
+        """How many entries retention would remove now (the oldest contiguous prefix)."""
+        with self._store.transaction() as tx:
+            rows = tx.activity_rows()
+        count = 0
+        for row in rows:
+            if row.event.ts >= cutoff:
+                break
+            count += 1
+        return count
+
+    def apply_retention(self, now: datetime, retention: timedelta = RETENTION) -> int:
+        """Remove the oldest entries once they are older than the retention period. Only a
+        prefix is removed (stopping at the first newer row), so the chain stays contiguous."""
+        cutoff = now - retention
         with self._store.transaction() as tx:
             rows = tx.activity_rows()
             prefix = []
@@ -159,7 +170,10 @@ _SECURITY = {
     "control.lock": "Eva locked",
     "control.unlock": "Eva unlocked",
     "history.delete": "Activity history deleted",
-    "history.retention": "Activity older than 90 days removed",
+    "history.retention": "Old activity history removed",
+    "data.retention": "Old reminders and requests removed",
+    "data.delete_reminders": "Reminder history deleted",
+    "data.delete_all": "All local data deleted",
 }
 
 

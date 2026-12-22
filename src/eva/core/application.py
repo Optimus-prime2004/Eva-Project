@@ -26,11 +26,26 @@ from eva.core.services.activity import ActivityEntry, ActivityRecorder, Activity
 from eva.core.services.approvals import ApprovalResult, ApprovalService, Submitted
 from eva.core.services.controls import ControlState, LockedError
 from eva.core.services.execution import ExecutionService, ReconcileReport, default_executors
+from eva.core.services.retention import (
+    RetentionPreview,
+    RetentionResult,
+    RetentionService,
+    RetentionStatus,
+)
 from eva.core.services.scheduler import Delivered, ReminderScheduler
 from eva.core.services.settings import DEFAULT_HOTKEY, HOTKEY_CHOICES, SettingError, SettingsService
 from eva.core.timeutil import utc_iso
 
 DEVICE_KEY = "device.id"
+_SETTLED = frozenset(
+    {
+        RequestState.COMPLETED,
+        RequestState.DENIED,
+        RequestState.EXPIRED,
+        RequestState.CANCELED,
+        RequestState.FAILED,
+    }
+)
 DEMO_APPROVAL_LABEL = (
     "Demo confirmation. Device verification with Windows Hello comes in milestone E1."
 )
@@ -108,6 +123,7 @@ class EvaCore:
         policy = PolicyEngine(default_registry())
         executors = default_executors()
         recorder = ActivityRecorder(audit_mac, device_id)
+        self._recorder = recorder
         self._approvals = ApprovalService(store, clock, policy, recorder, device_id, executors)
         self._execution = ExecutionService(store, clock, policy, recorder, executors)
         self._scheduler = ReminderScheduler(store, clock, recorder)
@@ -115,6 +131,7 @@ class EvaCore:
         self._retention_day: date | None = None
         self._controls = ControlState(store, clock, recorder)
         self._settings = SettingsService(store, self._controls.require_unlocked)
+        self._retention = RetentionService(store, clock, recorder, self._activity, self._settings)
         self._commands = CommandService(
             RuleInterpreter(), self._approvals, self.context, self._on_control
         )
@@ -189,11 +206,65 @@ class EvaCore:
         return [replace(card, title="", hidden=True) for card in cards]
 
     def _retention_check(self) -> None:
-        """Apply activity retention at startup and then once per UTC day while running."""
+        """Run automatic clean-up at startup and then once per UTC day while running. The
+        clock guard may hold it; holding keeps data, it never deletes."""
         now = self._clock.now()
         if self._retention_day != now.date():
             self._retention_day = now.date()
-            self._activity.apply_retention(now)
+            self._retention.run()
+
+    # -- retention and local data -------------------------------------------------------------
+
+    def retention_status(self) -> RetentionStatus:
+        return self._retention.status()
+
+    def retention_preview(self) -> RetentionPreview:
+        self._controls.require_unlocked()
+        return self._retention.preview()
+
+    def run_retention(self, *, confirm_clock: bool = False) -> RetentionResult:
+        """Clean up now. confirm_clock records that the owner checked the PC's clock."""
+        self._controls.require_unlocked()
+        return self._retention.run(confirm_clock=confirm_clock)
+
+    def delete_reminder_history(self) -> int:
+        """Delete reminders that are no longer scheduled, and requests nothing needs any more.
+        Scheduled reminders and open requests stay. Returns the number of reminders removed."""
+        self._controls.require_unlocked()
+        now = self._clock.now()
+        with self._store.transaction() as tx:
+            reminders = tx.reminder_lifecycles()
+            kept = {r.source_request_id for r in reminders if r.state is ReminderState.SCHEDULED}
+            gone = [r.id for r in reminders if r.state is not ReminderState.SCHEDULED]
+            for reminder_id in gone:
+                tx.delete_reminder(reminder_id)
+            for request in tx.request_lifecycles():
+                if request.id not in kept and request.state in _SETTLED:
+                    tx.delete_request(request.id)
+            self._recorder.record(tx, now, "security", action_type="data.delete_reminders")
+        return len(gone)
+
+    def delete_all_data(self) -> None:
+        """Delete every reminder, request, preference, the display name and the activity
+        history, leaving one entry saying so. The encryption key and device id stay."""
+        self._controls.require_unlocked()
+        self._commands.reset()
+        self._approvals.cancel_all_pending("data_deleted")
+        self._settings.reset_preferences()
+        with self._store.transaction() as tx:
+            for reminder in tx.reminder_lifecycles():
+                tx.delete_reminder(reminder.id)
+            for request in tx.request_lifecycles():
+                tx.delete_request(request.id)
+        self._activity.delete_all("data.delete_all")
+
+    # -- personal settings ----------------------------------------------------------------------
+
+    def display_name(self) -> str | None:
+        return self._settings.display_name()
+
+    def set_display_name(self, name: str | None) -> None:
+        self._settings.set_display_name(name)
 
     # -- conversation and requests ------------------------------------------------------------
 

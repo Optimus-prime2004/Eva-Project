@@ -272,10 +272,14 @@ def test_activity_older_than_retention_is_purged_on_startup(env: Env, clock: Man
     core.unlock()
     clock.advance(timedelta(days=31).total_seconds())  # first events are now 91 days old
     later = core_for(env, clock)
+    # Eva last cleaned up 91 days ago, so the clock guard waits for the owner (L11).
+    assert later.retention_status().held
+    assert "Eva paused" in [e.summary for e in later.activity()]
+    later.run_retention(confirm_clock=True)
     entries = later.activity()
     summaries = [e.summary for e in entries]
     assert "Eva paused" not in summaries and "Eva locked" in summaries
-    assert summaries[0] == "Activity older than 90 days removed"
+    assert summaries[0] == "Old activity history removed"
     assert len(entries) == (2 + 1)  # lock, unlock, the retention record
     assert later.verify_history().ok
     assert old >= 2
@@ -298,6 +302,6 @@ def test_retention_runs_on_tick_once_per_day(env: Env, clock: ManualClock) -> No
     core.tick()
     core.tick()
     summaries = [e.summary for e in core.activity()]
-    assert summaries.count("Activity older than 90 days removed") == 1
+    assert summaries.count("Old activity history removed") == 1
     assert "Eva paused" not in summaries
     assert core.verify_history().ok

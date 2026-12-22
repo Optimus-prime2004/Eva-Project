@@ -24,7 +24,9 @@ from eva.core.domain.models import (
     Origin,
     Preview,
     Reminder,
+    ReminderLifecycle,
     ReminderState,
+    RequestLifecycle,
 )
 from eva.core.domain.states import RequestState
 from eva.core.timeutil import parse_utc_iso, utc_iso
@@ -386,6 +388,46 @@ class SqliteTx:
             self._c.execute("DELETE FROM audit_purge_guard")
         return cur.rowcount
 
+    # -- retention and deletion -------------------------------------------------------------
+    def reminder_lifecycles(self) -> list[ReminderLifecycle]:
+        rows = self._c.execute(
+            "SELECT r.id, r.source_request_id, r.state, r.due_at_utc, r.canceled_at,"
+            " MAX(o.delivered_at),"
+            " SUM(CASE WHEN o.id IS NOT NULL AND o.dismissed_at IS NULL THEN 1 ELSE 0 END)"
+            " FROM reminders r LEFT JOIN reminder_occurrences o ON o.reminder_id = r.id"
+            " GROUP BY r.id ORDER BY r.due_at_utc"
+        ).fetchall()
+        return [
+            ReminderLifecycle(
+                rid,
+                source,
+                ReminderState(state),
+                _req_dt(due),
+                _dt(canceled),
+                _dt(delivered),
+                bool(undismissed),
+            )
+            for rid, source, state, due, canceled, delivered, undismissed in rows
+        ]
+
+    def request_lifecycles(self) -> list[RequestLifecycle]:
+        rows = self._c.execute(
+            "SELECT id, state, created_at, closed_at FROM action_requests ORDER BY created_at"
+        ).fetchall()
+        return [
+            RequestLifecycle(rid, RequestState(state), _req_dt(created), _dt(closed))
+            for rid, state, created, closed in rows
+        ]
+
+    def delete_reminder(self, reminder_id: str) -> None:
+        self._c.execute("DELETE FROM reminder_occurrences WHERE reminder_id=?", (reminder_id,))
+        self._c.execute("DELETE FROM reminders WHERE id=?", (reminder_id,))
+
+    def delete_request(self, request_id: str) -> None:
+        # A reminder's source request is protected by a foreign key; the delete fails loudly.
+        self._c.execute("DELETE FROM approvals WHERE request_id=?", (request_id,))
+        self._c.execute("DELETE FROM action_requests WHERE id=?", (request_id,))
+
     # -- settings and devices ---------------------------------------------------------------
     def get_setting(self, key: str) -> JsonValue:
         row = self._c.execute("SELECT value_json FROM settings WHERE key=?", (key,)).fetchone()
@@ -398,6 +440,30 @@ class SqliteTx:
             " updated_at=excluded.updated_at",
             (key, json.dumps(value), utc_iso(datetime.now(UTC))),
         )
+
+    def delete_setting(self, key: str) -> None:
+        self._c.execute("DELETE FROM settings WHERE key=?", (key,))
+
+    def get_private_setting(self, key: str) -> JsonValue:
+        row = self._c.execute(
+            "SELECT value_enc FROM private_settings WHERE key=?", (key,)
+        ).fetchone()
+        if row is None:
+            return None
+        value: JsonValue = self._dec("private_settings", "value_enc", key, row[0])
+        return value
+
+    def set_private_setting(self, key: str, value: JsonValue) -> None:
+        if value is None:
+            self._c.execute("DELETE FROM private_settings WHERE key=?", (key,))
+            return
+        self._c.execute(
+            "INSERT INTO private_settings (key, value_enc, updated_at) VALUES (?,?,?)"
+            " ON CONFLICT(key) DO UPDATE SET value_enc=excluded.value_enc,"
+            " updated_at=excluded.updated_at",
+            (key, self._enc("private_settings", "value_enc", key, value),
+             utc_iso(datetime.now(UTC))),
+        )  # fmt: skip
 
     def insert_device(self, device_id: str, kind: str, name: str, at: datetime) -> None:
         self._c.execute(
