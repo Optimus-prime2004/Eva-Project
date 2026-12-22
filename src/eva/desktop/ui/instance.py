@@ -20,7 +20,7 @@ def acquire_instance_lock(path: Path) -> QLockFile | None:
 
     Raises LeftoverLockError when the holder can't be identified: a lock file that is empty,
     from another PC name, or not a file. Only the owner may delete it, because it could belong
-    to an Eva that this one can't see."""
+    to an Eva that this one can't see. Raises OSError when the folder can't be written to."""
     path.parent.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(path))
     lock.setStaleLockTime(0)  # never treat a live holder as stale by age; dead PIDs still are
@@ -32,6 +32,8 @@ def acquire_instance_lock(path: Path) -> QLockFile | None:
         return lock
     if _held_here(lock):
         return None
+    if lock.error() == QLockFile.LockError.PermissionError and not path.exists():
+        raise PermissionError(f"no lock file can be made in {path.parent}")
     raise LeftoverLockError
 
 

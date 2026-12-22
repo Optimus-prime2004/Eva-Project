@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QTextDocument
+from PySide6.QtGui import QAccessible, QKeySequence, QTextDocument
 from PySide6.QtGui import Qt as GuiQt
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
@@ -138,6 +138,8 @@ def test_a_tooltip_shows_markup_as_text(qtbot: QtBot) -> None:
     text = ElidedLabel(MARKUP)
     qtbot.addWidget(text)
     assert _read_as_tooltip(text.toolTip()) == MARKUP
+    spoken = QAccessible.queryAccessibleInterface(text)  # Qt falls back to the tooltip here
+    assert spoken.text(QAccessible.Text.Description) == MARKUP
     text.setText("")
     assert text.toolTip() == ""  # an empty tooltip must not pop up
 

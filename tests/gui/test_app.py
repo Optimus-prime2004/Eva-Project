@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -409,6 +410,34 @@ def test_a_leftover_lock_is_not_called_a_running_eva(tmp_path: Path, left: str) 
     (notice,) = outcome["notices"]
     assert "eva.lock" in notice and str(root) in notice and "is already running." not in notice
     assert lock.exists() and not (root / "eva.db").exists()  # Eva never removes it itself
+
+
+def test_a_folder_eva_may_not_write_to_is_not_called_a_leftover_lock(tmp_path: Path) -> None:
+    root = tmp_path / "Eva"
+    root.mkdir()
+    everyone = "*S-1-1-0"
+    icacls = str(Path(os.environ["SYSTEMROOT"]) / "System32" / "icacls.exe")
+    subprocess.run([icacls, str(root), "/deny", f"{everyone}:(WD,AD)"], check=True,
+                   capture_output=True)  # fmt: skip
+    try:
+        outcome = _run_child(BAD_START, root, "none")
+    finally:
+        subprocess.run([icacls, str(root), "/remove:d", everyone], check=True,
+                       capture_output=True)  # fmt: skip
+    assert outcome["code"] == 4
+    (notice,) = outcome["notices"]
+    assert "eva.lock" not in notice and str(root) in notice  # there is no such file to delete
+
+
+def test_a_lock_that_goes_away_at_once_is_taken(tmp_path: Path) -> None:
+    lock_path = tmp_path / "eva.lock"
+    lock_path.write_bytes(b"")  # another Eva is just leaving
+    leaving = threading.Timer(0.05, lock_path.unlink)
+    leaving.start()
+    lock = acquire_instance_lock(lock_path)
+    leaving.join()
+    assert lock is not None
+    lock.unlock()
 
 
 FOLLOW_WINDOWS = """

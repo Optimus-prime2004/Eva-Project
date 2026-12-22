@@ -314,6 +314,7 @@ class ElidedLabel(QLabel):
     def setText(self, text: str) -> None:  # noqa: N802 - Qt override
         super().setText(text)
         self.setToolTip(plain_tooltip(text))
+        self.setAccessibleDescription(text)  # or screen readers get the tooltip's markup
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(self.fontMetrics().horizontalAdvance("…") * 3, super().sizeHint().height())
