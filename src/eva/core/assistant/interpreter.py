@@ -35,6 +35,15 @@ from eva.core.timeutil import utc_iso
 MAX_INPUT = 1000
 
 
+def message_length(text: str) -> int:
+    """How long Eva counts a message as: a run of spaces or line breaks is one character."""
+    return len(_squeezed(text))
+
+
+def _squeezed(text: str) -> str:
+    return " ".join(text.split())
+
+
 class ControlKind(StrEnum):
     STOP = "stop"
     PAUSE = "pause"
@@ -169,7 +178,7 @@ class RuleInterpreter:
     def interpret(
         self, text: str, now: datetime, zone: str, pending: Draft | None
     ) -> Interpretation:
-        raw = " ".join(text.split())
+        raw = _squeezed(text)
         if not raw:
             return Answer(EMPTY_REPLY)
         if len(raw) > MAX_INPUT:

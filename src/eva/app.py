@@ -46,6 +46,9 @@ from eva.infra.storage.reset import ResetReport, factory_reset
 from eva.infra.storage.store import SqliteStore, open_store
 
 HOTKEY_ID = 0xE7A1
+# The event loop ends with this only when the owner confirmed a factory reset. Nothing else
+# remembers the request, so an exit that never happened can't erase data at a later Quit.
+RESET_EXIT = 0x5E7
 SECOND_INSTANCE_TEXT = "Eva is already running. Look for it in the system tray."
 KEY_ERROR_TEXT = (
     "Eva can't unlock its encryption key with this Windows account, so it won't open its "
@@ -121,6 +124,11 @@ def leave() -> None:
     QCoreApplication.exit(0)
 
 
+def leave_to_reset() -> None:
+    """Stop Eva for certain; run_app removes its files once the database and log are closed."""
+    QCoreApplication.exit(RESET_EXIT)
+
+
 @dataclass
 class Composition:
     store: SqliteStore
@@ -131,22 +139,24 @@ class Composition:
     hotkey: object | None = None
     shutdown_hooks: list[Callable[[], None]] = field(default_factory=list)
     quit: Callable[[], None] = leave
-    reset_requested: bool = False
-
-    def begin_factory_reset(self) -> None:
-        """The files go only after shutdown, once the database and log are closed."""
-        self.reset_requested = True
-        self.quit()
 
     def shutdown(self) -> None:
-        self.controller.shutdown()
-        for hook in reversed(self.shutdown_hooks):
-            hook()
-        self.window.close_all_popups()
-        self.window.hide()
+        """Every step runs even when an earlier one fails: above all the database must close,
+        or a factory reset could not remove it."""
+        steps: list[Callable[[], object]] = [
+            self.controller.shutdown,
+            *reversed(self.shutdown_hooks),
+            self.window.close_all_popups,
+            self.window.hide,
+        ]
         if self.tray is not None:
-            self.tray.hide()
-        self.store.close()
+            steps.append(self.tray.hide)
+        steps.append(self.store.close)
+        for step in steps:
+            try:
+                step()
+            except Exception:
+                logging.getLogger("eva.app").exception("app.shutdown_step_failed")
 
 
 def compose(
@@ -156,7 +166,7 @@ def compose(
     protector: KeyProtector,
     clock: Clock,
     zone: str,
-    reduce_motion: bool | None = None,
+    reduce_motion: bool | Callable[[], bool] = False,
     high_contrast: bool = False,
     use_tray: bool = True,
     use_hotkey: bool = True,
@@ -175,12 +185,10 @@ def compose(
         mode=mode if isinstance(mode, str) else "system",
         text_scale=scale if isinstance(scale, int) else 100,
     )
-    preference = core.settings.get("ui.reduce_motion")
-    motion_off = bool(preference) if preference is not None else bool(reduce_motion)
-    controller = DesktopController(core, reduce_motion=motion_off)
+    controller = DesktopController(core, reduce_motion=reduce_motion)
     window = MainWindow(controller, data_folder=str(layout.root))
     composition = Composition(store, core, controller, window)
-    controller.factory_reset_requested.connect(composition.begin_factory_reset)
+    controller.factory_reset_requested.connect(leave_to_reset)
 
     if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
         tray = EvaTray(controller, window.bring_to_front, window.overlay.toggle, leave)
@@ -200,11 +208,24 @@ def compose(
 
 
 def _wire_hotkey(app: QApplication, composition: Composition) -> None:
-    from eva.infra.windows.hotkey import GlobalHotkey, HotkeyEventFilter
+    from eva.infra.windows.hotkey import (
+        WM_SETTINGCHANGE,
+        WM_TIMECHANGE,
+        GlobalHotkey,
+        HotkeyEventFilter,
+    )
 
-    window = composition.window
+    window, controller = composition.window, composition.controller
     hotkey = GlobalHotkey(HOTKEY_ID)
-    event_filter = HotkeyEventFilter(HOTKEY_ID, window.overlay.toggle)
+    event_filter = HotkeyEventFilter(
+        HOTKEY_ID,
+        window.overlay.toggle,
+        on_message={
+            # Windows is waiting for the message to return, so the work happens just after.
+            WM_SETTINGCHANGE: lambda: QTimer.singleShot(0, controller, controller.refresh_motion),
+            WM_TIMECHANGE: controller.tick_soon,
+        },
+    )
     app.installNativeEventFilter(event_filter)
 
     def apply(text: str) -> None:
@@ -267,32 +288,44 @@ def run_app(argv: list[str]) -> int:
     app.setApplicationDisplayName("Eva")
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
-    layout = ensure_layout(data_dir())
-    handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
-    qInstallMessageHandler(_qt_message)
+    layout = DataLayout(data_dir())
+    # The lock comes before everything else in the data folder and goes after everything else.
+    # A second Eva must not even open the log: Windows would then refuse to delete it.
     lock: QLockFile | None = acquire_instance_lock(layout.instance_lock)
     if lock is None:
-        log_event("app.second_instance")
         _notice(SECOND_INSTANCE_TEXT, auto_close_ms=5000)
-        close_logging(handler)
         return 1
-    notifier = install_error_notifier()
-    state = RunState()
+    report: ResetReport | None = None
     try:
-        code = _run_locked(app, layout, argv, notifier, state)
+        code = _run_logged(app, layout, argv)
+        if code == RESET_EXIT:
+            # The database and the log are closed, and no other Eva can start until unlock.
+            code, report = 0, _reset_files(layout)
     finally:
-        notifier.uninstall()
-        lock.unlock()
-        close_logging(handler)
-    if state.factory_reset:
-        # Everything that held a file is closed now: the database, the log and the lock.
-        _notice(factory_reset_notice(factory_reset(layout), layout.root))
+        lock.unlock()  # also deletes the lock file, which only its holder may do
+    if report is not None:  # after the unlock, because this tells the owner to start Eva again
+        _notice(factory_reset_notice(report, layout.root))
     return code
 
 
-@dataclass
-class RunState:
-    factory_reset: bool = False
+def _run_logged(app: QApplication, layout: DataLayout, argv: list[str]) -> int:
+    ensure_layout(layout.root)
+    handler = configure_logging(layout.logs, capture_warnings=True, capture_unhandled=True)
+    qInstallMessageHandler(_qt_message)
+    notifier = install_error_notifier()
+    try:
+        return _run_locked(app, layout, argv, notifier)
+    finally:
+        notifier.uninstall()
+        close_logging(handler)
+
+
+def _reset_files(layout: DataLayout) -> ResetReport:
+    """Whatever goes wrong, the owner hears that the reset did not finish."""
+    try:
+        return factory_reset(layout)
+    except Exception:  # the log is closed and may be gone, so the notice is the only report
+        return ResetReport((), ("some of Eva's files",), ())
 
 
 def _start_failed(layout: DataLayout) -> int:
@@ -308,7 +341,6 @@ def _run_locked(
     layout: DataLayout,
     argv: list[str],
     notifier: ErrorNotifier,
-    state: RunState,
 ) -> int:
     from eva.infra.security.dpapi import DpapiKeyProtector
     from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
@@ -320,7 +352,7 @@ def _run_locked(
             protector=DpapiKeyProtector(),
             clock=SystemClock(),
             zone=system_zone(),
-            reduce_motion=not animations_enabled(),
+            reduce_motion=lambda: not animations_enabled(),
             high_contrast=high_contrast_enabled(),
         )
     except KeyMissingError:
@@ -362,9 +394,10 @@ def _run_locked(
     else:
         composition.window.show()
         QTimer.singleShot(0, composition.window.maybe_onboard)
+    code = 0
     try:
-        return app.exec()
+        code = app.exec()
     finally:
         composition.shutdown()
-        state.factory_reset = composition.reset_requested
-        log_event("app.factory_reset" if state.factory_reset else "app.stopped")
+        log_event("app.factory_reset" if code == RESET_EXIT else "app.stopped")
+    return code

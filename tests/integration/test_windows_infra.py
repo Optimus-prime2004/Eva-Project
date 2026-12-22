@@ -22,6 +22,8 @@ from eva.infra.windows.hotkey import (
     MOD_SHIFT,
     MOD_WIN,
     WM_HOTKEY,
+    WM_SETTINGCHANGE,
+    WM_TIMECHANGE,
     GlobalHotkey,
     HotkeyEventFilter,
     parse_hotkey,
@@ -87,6 +89,27 @@ def test_event_filter_fires_only_for_its_id() -> None:
         0,
     )
     assert calls == [1]
+
+
+def test_event_filter_passes_on_changes_to_windows_settings_and_time() -> None:
+    calls: list[str] = []
+    event_filter = HotkeyEventFilter(
+        0x7E51,
+        lambda: calls.append("hotkey"),
+        on_message={
+            WM_SETTINGCHANGE: lambda: calls.append("setting"),
+            WM_TIMECHANGE: lambda: calls.append("time"),
+        },
+    )
+    msg = wintypes.MSG()
+    for number in (WM_SETTINGCHANGE, WM_TIMECHANGE, 0x0200):
+        msg.message = number
+        # Never swallowed: Qt follows the same messages for its own purposes.
+        assert event_filter.nativeEventFilter(b"windows_generic_MSG", ctypes.addressof(msg)) == (
+            False,
+            0,
+        )
+    assert calls == ["setting", "time"]
 
 
 def test_system_settings_are_booleans() -> None:

@@ -10,11 +10,20 @@ from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
+from eva.core.application import MAX_INPUT, message_length
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.drafts import HeldDraft
+from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.replies import ReplyView, editable_part
-from eva.desktop.ui.widgets import IconButton, IconLabel, button, label, restyle, shadow
+from eva.desktop.ui.widgets import (
+    IconButton,
+    IconLabel,
+    button,
+    label,
+    restyle,
+    shadow,
+    wrapped,
+)
 
 WIDTH = 640
 MARGIN = 22  # room for the shadow around the floating card
@@ -76,10 +85,11 @@ class Overlay(QWidget):
         self.mark = Orb(44, reduce_motion=controller.reduce_motion)
         self.mark.set_state(controller.presence)
         self.input = QLineEdit()
-        self.draft = HeldDraft(self.input, " ")
+        self.draft = HeldDraft(self.input)
+        self.saved_bar = SavedTextBar(self.draft, self.input.setFocus)
+        self.draft.changed = self._saved_changed
         self.input.setPlaceholderText("Ask Eva")
         self.input.setAccessibleName("Quick message to Eva")
-        self.input.setMaxLength(1000)
         self.input.setStyleSheet(
             "QLineEdit { border: none; background: transparent; padding: 0 4px; }"
         )
@@ -93,6 +103,11 @@ class Overlay(QWidget):
         entry.addWidget(self.mark)
         entry.addWidget(self.input, 1)
         entry.addWidget(self.send_button)
+
+        self.limit_label = wrapped("", tone="error")
+        self.limit_label.setAccessibleName("Message length")
+        self.limit_label.setVisible(False)
+        self.input.textChanged.connect(self._text_changed)
 
         self.reply_label = ReplyView(name="Eva's reply")
         self.reply_label.command_chosen.connect(self._choose)
@@ -122,6 +137,8 @@ class Overlay(QWidget):
         inner.setContentsMargins(10, 10, 12, 10)
         inner.setSpacing(8)
         inner.addLayout(entry)
+        inner.addWidget(self.limit_label)
+        inner.addWidget(self.saved_bar)
         inner.addWidget(self.reply_label)
         inner.addLayout(footer)
         outer = QVBoxLayout(self)
@@ -129,7 +146,9 @@ class Overlay(QWidget):
         outer.addWidget(self.frame)
 
         self.setTabOrder(self.input, self.send_button)
-        self.setTabOrder(self.send_button, self.stop_button)
+        self.setTabOrder(self.send_button, self.saved_bar.use_button)
+        self.setTabOrder(self.saved_bar.use_button, self.saved_bar.discard_button)
+        self.setTabOrder(self.saved_bar.discard_button, self.stop_button)
         self.setTabOrder(self.stop_button, self.pause_button)
         self.setTabOrder(self.pause_button, self.lock_button)
         self.setTabOrder(self.lock_button, self.open_button)
@@ -255,9 +274,24 @@ class Overlay(QWidget):
         if self._controller.locked:
             self.hide()
 
+    def _saved_changed(self) -> None:
+        self.saved_bar.sync()
+        if self.isVisible():
+            self.adjustSize()
+
+    def _text_changed(self, text: str) -> None:
+        length = message_length(text)
+        too_long = length > MAX_INPUT
+        self.send_button.setEnabled(not too_long)
+        self.limit_label.setText(limit_text(length) if too_long else "")
+        if self.limit_label.isHidden() is too_long:
+            self.limit_label.setVisible(too_long)
+            if self.isVisible():
+                self.adjustSize()
+
     def _send(self) -> None:
         text = self.input.text()
-        if not text.strip():
+        if not text.strip() or message_length(text) > MAX_INPUT:
             return
         self.input.setText("")
         turn = self._controller.send(text)

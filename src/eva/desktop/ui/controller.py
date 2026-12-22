@@ -6,6 +6,7 @@ Views never call the core directly, and the controller never builds widgets.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -76,13 +77,17 @@ class DesktopController(QObject):
     error_reported = Signal()
     settings_changed = Signal(str)  # the key that changed
     data_deleted = Signal()
+    motion_changed = Signal()  # reduce_motion has a new value
     retention_changed = Signal()
     ticked = Signal()
 
-    def __init__(self, core: EvaCore, *, reduce_motion: bool) -> None:
+    def __init__(self, core: EvaCore, *, reduce_motion: bool | Callable[[], bool]) -> None:
+        """``reduce_motion`` is what Windows asks for: a value, or a way to read it again. The
+        owner's own choice in Settings comes first."""
         super().__init__()
         self._core = core
-        self.reduce_motion = reduce_motion
+        self._windows_reduces = reduce_motion if callable(reduce_motion) else lambda: reduce_motion
+        self.reduce_motion = self._motion_wanted()
         self.messages: list[ChatMessage] = []
         self._presence = OrbState.READY
         self._timer = QTimer(self)
@@ -108,6 +113,7 @@ class DesktopController(QObject):
     def startup(self) -> None:
         report = self._core.startup()
         self._refresh_presence()
+        self._sync_hold()  # now, not at the first tick up to 30 seconds later
         cards = [*report.undismissed, *report.missed]
         if cards:
             self.reminder_delivered.emit(cards)
@@ -115,6 +121,12 @@ class DesktopController(QObject):
     def start_timer(self) -> None:
         self._running = True
         self._reschedule()
+
+    def tick_soon(self) -> None:
+        """The PC's clock was set: look at reminders, expiries and clean-up now."""
+        if self._running:
+            self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+            self._timer.start(0)
 
     def shutdown(self) -> None:
         """Stop every timer; call before the store closes."""
@@ -183,11 +195,27 @@ class DesktopController(QObject):
             self.reminders_changed.emit()
             self.activity_changed.emit()
             self.reminder_delivered.emit(list(report.delivered))
+        self._sync_hold()
+        self.ticked.emit()
+
+    def _sync_hold(self) -> None:
         held = self._core.retention_status().held
         if held != self._held:
             self._held = held
             self.retention_changed.emit()
-        self.ticked.emit()
+
+    # -- motion ---------------------------------------------------------------------------
+
+    def _motion_wanted(self) -> bool:
+        choice = self._core.settings.get("ui.reduce_motion")
+        return self._windows_reduces() if choice is None else bool(choice)
+
+    def refresh_motion(self) -> None:
+        """The owner's choice or the Windows setting may have changed."""
+        reduce = self._motion_wanted()
+        if reduce != self.reduce_motion:
+            self.reduce_motion = reduce
+            self.motion_changed.emit()
 
     # -- state ----------------------------------------------------------------------------
 
@@ -433,11 +461,12 @@ class DesktopController(QObject):
         self._after_data_change()
         return result
 
-    def delete_reminder_history(self) -> int:
+    def delete_reminder_history(self) -> int | None:
+        """None while locked: nothing was deleted."""
         try:
             removed = self._core.delete_reminder_history()
         except LockedError:
-            return 0
+            return None
         self._after_data_change()
         return removed
 

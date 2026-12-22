@@ -12,7 +12,6 @@ from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import OrbState
 
 REMINDER_NOTICE = "A reminder is due. Open Eva to see it."
-APPROVAL_NOTICE = "Review a request in Eva."
 
 
 class EvaTray(QSystemTrayIcon):
@@ -79,6 +78,3 @@ class EvaTray(QSystemTrayIcon):
 
     def notify_reminder(self) -> None:
         self.showMessage("Eva", REMINDER_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)
-
-    def notify_approval(self) -> None:
-        self.showMessage("Eva", APPROVAL_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)

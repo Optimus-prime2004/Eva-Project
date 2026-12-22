@@ -4,7 +4,7 @@ fails silently (ARCHITECTURE.md §9.5)."""
 from __future__ import annotations
 
 import ctypes
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from ctypes import wintypes
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QByteArray
@@ -15,6 +15,8 @@ MOD_SHIFT = 0x0004
 MOD_WIN = 0x0008
 MOD_NOREPEAT = 0x4000
 WM_HOTKEY = 0x0312
+WM_SETTINGCHANGE = 0x001A  # a Windows setting changed, such as Animation effects
+WM_TIMECHANGE = 0x001E  # the PC's clock was set
 
 _MODIFIERS = {"ctrl": MOD_CONTROL, "alt": MOD_ALT, "shift": MOD_SHIFT, "win": MOD_WIN}
 _KEYS: dict[str, int] = {
@@ -81,10 +83,20 @@ class GlobalHotkey:
 
 
 class HotkeyEventFilter(QAbstractNativeEventFilter):
-    def __init__(self, hotkey_id: int, on_hotkey: Callable[[], None]) -> None:
+    """Calls back for the shortcut, and for any other window message in ``on_message``. One
+    filter does both, because Qt runs it for every message Eva's windows get."""
+
+    def __init__(
+        self,
+        hotkey_id: int,
+        on_hotkey: Callable[[], None],
+        *,
+        on_message: Mapping[int, Callable[[], None]] | None = None,
+    ) -> None:
         super().__init__()
         self._id = hotkey_id
         self._on_hotkey = on_hotkey
+        self._on_message = dict(on_message or {})
 
     def nativeEventFilter(  # noqa: N802 - Qt override
         self,
@@ -92,9 +104,13 @@ class HotkeyEventFilter(QAbstractNativeEventFilter):
         message: int,
     ) -> tuple[bool, int]:
         kind = eventType.data() if isinstance(eventType, QByteArray) else bytes(eventType)
-        if kind in _MSG_TYPES and message:
-            msg = wintypes.MSG.from_address(int(message))
+        address = int(message)  # Qt's pointer object is false in a condition even when set
+        if kind in _MSG_TYPES and address:
+            msg = wintypes.MSG.from_address(address)
             if msg.message == WM_HOTKEY and msg.wParam == self._id:
                 self._on_hotkey()
                 return True, 0
+            handler = self._on_message.get(msg.message)
+            if handler is not None:
+                handler()  # seen, not swallowed: Qt follows these too
         return False, 0

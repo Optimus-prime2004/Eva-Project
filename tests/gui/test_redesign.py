@@ -136,11 +136,6 @@ def test_clear_button_empties_the_composer(ui: Ui, qtbot: QtBot) -> None:
     assert home.input.text() == "" and not home.clear_button.isVisibleTo(ui.window)
 
 
-def test_input_is_limited_to_1000_characters(ui: Ui) -> None:
-    ui.window.home.input.setText("a" * 1500)
-    assert len(ui.window.home.input.text()) == 1000
-
-
 def test_suggestions_fill_the_composer_without_sending(ui: Ui, qtbot: QtBot) -> None:
     home = ui.window.home
     (first, *_rest) = home.suggestion_buttons
@@ -840,15 +835,6 @@ def test_unsent_text_is_hidden_while_locked_and_returns_on_unlock(ui: Ui, qtbot:
     ui.controller.unlock()
     assert home.input.text() == "remind me to call the bank at 5 pm"
     assert quick.input.text() == "remind me to pay the rent tomorrow"
-
-
-def test_text_typed_while_paused_is_kept_with_the_held_text(ui: Ui, qtbot: QtBot) -> None:
-    home = ui.window.home
-    home.input.setText("first thought")
-    ui.controller.toggle_pause()
-    home.input.setText("second thought")
-    ui.controller.toggle_pause()
-    assert home.input.text() == "first thought\nsecond thought"
 
 
 def test_clearing_personal_data_empties_every_open_surface(ui: Ui, qtbot: QtBot) -> None:

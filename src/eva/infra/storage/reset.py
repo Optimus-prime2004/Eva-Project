@@ -1,10 +1,13 @@
 """Factory reset: remove every file Eva keeps in its data folder, and nothing else.
 
-Runs after Eva has closed its database, log file and instance lock. Copies from before upgrades
-go first, so a reset cut short never leaves one behind an Eva that looks new. The key goes only
-once the database is gone, because a database without its key could never be opened again and
-would still hold the data. Only Eva's own file names are touched, and a folder that is a link to
-somewhere else is reported, never followed."""
+Runs after Eva has closed its database and log file, while it still holds the instance lock, so
+no other Eva can start in the middle. The lock file is not touched here: its holder removes it
+by letting go, and nobody else may.
+
+Copies from before upgrades go first, so a reset cut short never leaves one behind an Eva that
+looks new. The key goes only once the database is gone, because a database without its key could
+never be opened again and would still hold the data. Only Eva's own file names are touched, and a
+folder that is a link to somewhere else is reported, never followed."""
 
 from __future__ import annotations
 
@@ -57,7 +60,6 @@ def factory_reset(layout: DataLayout, *, wait: float = WAIT) -> ResetReport:
     else:
         kept.append("keys")
     remove_all(layout.logs, "eva.log*")
-    remove(layout.instance_lock)
     for folder in (layout.keys, layout.backups, layout.logs):
         with contextlib.suppress(OSError):  # not empty, or in use: an empty folder is harmless
             folder.rmdir()

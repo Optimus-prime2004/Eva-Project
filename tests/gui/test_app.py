@@ -376,3 +376,65 @@ def test_a_failed_start_says_so_and_deletes_nothing(tmp_path: Path, problem: str
     assert "app.start_failed" in log and MARKER not in log
     if problem == "database":
         assert (root / "eva.db").read_bytes() == before
+
+
+FOLLOW_WINDOWS = """
+import ctypes, json, sys, time
+from datetime import timedelta
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+from eva.app import HOTKEY_ID, compose
+from eva.core.clock import ManualClock
+from eva.infra.paths import ensure_layout
+from eva.infra.windows.hotkey import WM_HOTKEY, WM_SETTINGCHANGE, WM_TIMECHANGE, GlobalHotkey
+from tests.helpers import T0, ZONE, FakeProtector
+GlobalHotkey.register = lambda *_a: False  # never take the owner's shortcut
+windows = {"still": False}
+app, clock = QApplication([]), ManualClock(T0)
+c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), clock=clock,
+            zone=ZONE, use_tray=False, reduce_motion=lambda: windows["still"])
+c.window.show()
+c.controller.startup()
+c.controller.start_timer()
+app.processEvents()
+def tell(number, wparam=0, how="SendMessageW"):
+    # Only to this window: the PC's own settings and keyboard are never touched.
+    getattr(ctypes.windll.user32, how)(ctypes.c_void_p(int(c.window.winId())), number, wparam, 0)
+    end = time.monotonic() + 0.3  # far less than the 30 seconds between idle ticks
+    while time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.005)
+tell(WM_HOTKEY, HOTKEY_ID, "PostMessageW")  # as Windows delivers it when the keys are pressed
+seen = {"quick ask": c.window.overlay.isVisible(), "before": c.window.home.hero_orb._reduce_motion}
+windows["still"] = True
+tell(WM_SETTINGCHANGE)
+seen["after"] = c.window.home.hero_orb._reduce_motion
+clock.set_wall(clock.now() + timedelta(days=9))
+seen["hold before"] = c.window.retention_banner.isVisibleTo(c.window)
+tell(WM_TIMECHANGE)
+seen["hold after"] = c.window.retention_banner.isVisibleTo(c.window)
+c.shutdown()
+print(json.dumps(seen))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
+def test_eva_acts_on_real_windows_messages(tmp_path: Path) -> None:
+    # The shortcut, Animation effects and a clock change, through Qt's own message delivery: Qt
+    # passes a pointer object that is false in a condition, and the shortcut never worked. Needs
+    # a real window, so this one always runs on the real desktop platform.
+    env = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
+    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), str(ROOT)])
+    result = subprocess.run(
+        [sys.executable, "-c", FOLLOW_WINDOWS, str(tmp_path / "Eva")], env=env,
+        capture_output=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr[-2000:]
+    seen = json.loads(result.stdout.decode().strip().splitlines()[-1])
+    assert seen == {
+        "quick ask": True,
+        "before": False,
+        "after": True,
+        "hold before": False,
+        "hold after": True,
+    }

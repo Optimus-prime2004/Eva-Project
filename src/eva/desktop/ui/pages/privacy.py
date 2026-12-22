@@ -13,6 +13,7 @@ from eva.core.application import (
     CapabilityState,
     ClearReport,
     RetentionPreview,
+    RetentionResult,
 )
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
@@ -97,22 +98,27 @@ FACTORY_RESET = Confirmation(
     "Reset and close Eva",
     typed_word="reset",
 )
-# What each step of Clear personal data covers, in words; "verify" is named only when
-# nothing else failed.
+LOCKED_RESULT = "Eva was locked, so nothing was deleted. You can try again now."
+# What each step of Clear personal data covers, in words. "verify" has its own sentence: the
+# check can also fail because it could not read the data.
 CLEAR_PARTS = {
     "requests": "requests waiting for approval",
     "records": "reminders, requests, your name and activity history",
     "compact": "old copies inside the database file",
     "backups": "copies kept from before upgrades",
-    "verify": "a final check found personal data still stored",
 }
+HELD_RESULT = "Clean-up is on hold until you confirm the date, so nothing was removed."
 
 
 def clear_result_text(report: ClearReport) -> str:
     if report.complete:
         return "Personal data cleared."
-    failed = [name for name in report.failed if name != "verify"] or ["verify"]
-    parts = "; ".join(CLEAR_PARTS[name] for name in failed)
+    parts = "; ".join(CLEAR_PARTS[name] for name in report.failed if name != "verify")
+    if not parts:
+        return (
+            "Eva could not confirm that all personal data was removed. Try again. If this keeps "
+            "happening, use Factory reset."
+        )
     return (
         f"Some personal data was not removed: {parts}. Close other programs that may be "
         "using Eva's data folder, then try again."
@@ -328,7 +334,10 @@ class PrivacyPage(QWidget):
 
     def _clean_now(self) -> None:
         preview = self._controller.retention_preview()
-        if preview is None or not preview.total:
+        if preview is None:
+            self.result_label.setText(LOCKED_RESULT)
+            return
+        if not preview.total:
             self.result_label.setText("Nothing to remove.")
             return
         confirm = Confirmation(
@@ -336,8 +345,7 @@ class PrivacyPage(QWidget):
         )
         if not self.ask(confirm):
             return
-        result = self._controller.run_retention()
-        self._report(result.removed if result is not None and not result.held else None)
+        self._report(self._controller.run_retention())
 
     def _confirm_clock(self) -> None:
         confirm = Confirmation(
@@ -348,14 +356,13 @@ class PrivacyPage(QWidget):
         )
         if not self.ask(confirm):
             return
-        result = self._controller.run_retention(confirm_clock=True)
-        self._report(result.removed if result is not None else None)
+        self._report(self._controller.run_retention(confirm_clock=True))
 
-    def _report(self, removed: dict[str, int] | None) -> None:
-        if removed is None:
-            self.result_label.setText("Clean-up did not run.")
+    def _report(self, result: RetentionResult | None) -> None:
+        if result is None or result.held:
+            self.result_label.setText(LOCKED_RESULT if result is None else HELD_RESULT)
             return
-        total = sum(removed.values())
+        total = sum(result.removed.values())
         self.result_label.setText(
             f"Removed {total} old {'item' if total == 1 else 'items'}."
             if total
@@ -367,18 +374,20 @@ class PrivacyPage(QWidget):
         if not self.ask(DELETE_REMINDERS):
             return
         removed = self._controller.delete_reminder_history()
+        if removed is None:
+            self.result_label.setText(LOCKED_RESULT)
+            return
         self.result_label.setText(f"Deleted {removed} {'item' if removed == 1 else 'items'}.")
 
     def _clear_personal(self) -> None:
         if not self.ask(CLEAR_PERSONAL):
             return
         report = self._controller.clear_personal_data()
-        if report is not None:
-            self.result_label.setText(clear_result_text(report))
+        self.result_label.setText(LOCKED_RESULT if report is None else clear_result_text(report))
 
     def _factory_reset(self) -> None:
-        if self.ask(FACTORY_RESET):
-            self._controller.request_factory_reset()
+        if self.ask(FACTORY_RESET) and not self._controller.request_factory_reset():
+            self.result_label.setText(LOCKED_RESULT)
 
 
 def _status_row(

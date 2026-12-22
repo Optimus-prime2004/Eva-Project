@@ -7,7 +7,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QKeyEvent, QTextCursor
+from PySide6.QtGui import QKeyEvent, QResizeEvent, QTextCursor
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -19,14 +19,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eva.core.application import RequestView
+from eva.core.application import MAX_INPUT, RequestView, message_length
 from eva.core.domain.models import ReminderState
 from eva.desktop.ui.brand import mark_pixmap
 from eva.desktop.ui.controller import ChatMessage, DesktopController
-from eva.desktop.ui.drafts import HeldDraft
+from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
 from eva.desktop.ui.orb import Orb
 from eva.desktop.ui.replies import ReplyView, editable_part
 from eva.desktop.ui.widgets import (
+    ElidedLabel,
     FlowLayout,
     IconButton,
     IconLabel,
@@ -44,8 +45,11 @@ from eva.desktop.ui.widgets import (
 COLUMN = 760  # reading width of the conversation
 BUBBLE_WIDTH = int(COLUMN * 0.78)
 AVATAR = 28
+INPUT_PADDING = 12
 MAX_LINES = 6  # the composer grows to this many lines, then scrolls
-MAX_CHARS = 1000
+SHORT_PAGE = 340  # px: below this the page keeps to what is needed to talk to Eva
+NARROW_PAGE = 480
+TRANSCRIPT_ROOM = 48  # px the composer leaves for the conversation when it grows
 # Only what this build can really do. Translation is demo data, so it is not suggested.
 SUGGESTIONS = (
     ("clock", "Remind me to stretch in 10 minutes"),
@@ -83,7 +87,7 @@ class PromptEdit(QPlainTextEdit):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.textChanged.connect(self._limit)
+        self._max_lines = MAX_LINES
         self.document().documentLayout().documentSizeChanged.connect(lambda _s: self._fit())
         self._fit()
 
@@ -109,24 +113,22 @@ class PromptEdit(QPlainTextEdit):
             return
         super().keyPressEvent(event)
 
-    def _limit(self) -> None:
-        text = self.toPlainText()
-        if len(text) > MAX_CHARS:
-            self.blockSignals(True)
-            self.setPlainText(text[:MAX_CHARS])
-            self.moveCursor(QTextCursor.MoveOperation.End)
-            self.blockSignals(False)
-            self.textChanged.emit()
+    def fit_into(self, height: int) -> None:
+        """Grow to no more lines than ``height`` has room for, and never less than one."""
+        lines = (height - INPUT_PADDING) // self.fontMetrics().lineSpacing()
+        self._max_lines = max(1, min(MAX_LINES, lines))
+        self._fit()
+        self.ensureCursorVisible()
 
     def _fit(self) -> None:
         needed = round(self.document().size().height())
-        lines = max(1, min(MAX_LINES, needed))
+        lines = max(1, min(self._max_lines, needed))
         line = self.fontMetrics().lineSpacing()
-        self.setFixedHeight(lines * line + 12)
+        self.setFixedHeight(lines * line + INPUT_PADDING)
         # A scrollbar only once the box stops growing; before that it is just a stray bar.
         self.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
-            if needed > MAX_LINES
+            if needed > self._max_lines
             else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
 
@@ -172,8 +174,7 @@ class PendingStrip(QFrame):
         row.setContentsMargins(14, 8, 8, 8)
         row.setSpacing(10)
         row.addWidget(IconLabel("shield_check", role="accent_text", size=18))
-        self.text_label = label("")
-        self.text_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.text_label = ElidedLabel()
         self.countdown_label = label("", role="small")
         self.review_button = button("Review", name="Review the waiting request")
         self.review_button.clicked.connect(self._review)
@@ -181,8 +182,17 @@ class PendingStrip(QFrame):
         row.addWidget(self.countdown_label)
         row.addWidget(self.review_button)
         self._request_id: str | None = None
+        self._views: list[RequestView] = []
+        self._brief = False
+
+    def set_brief(self, brief: bool) -> None:
+        """In a narrow window the request itself matters most: the top bar says it is waiting."""
+        if brief != self._brief:
+            self._brief = brief
+            self.show_views(self._views)
 
     def show_views(self, views: list[RequestView]) -> None:
+        self._views = views
         if not views:
             self._request_id = None
             self.hide()
@@ -190,8 +200,10 @@ class PendingStrip(QFrame):
         first = views[0]
         self._request_id = first.id
         more = f" and {len(views) - 1} more" if len(views) > 1 else ""
-        self.text_label.setText(f"Waiting for your approval: {first.title.rstrip('?')}{more}")
-        self.countdown_label.setText(f"Expires in {clock_text(first.seconds_left)}")
+        what, left = f"{first.title.rstrip('?')}{more}", clock_text(first.seconds_left)
+        self.text_label.setText(what if self._brief else f"Waiting for your approval: {what}")
+        self.countdown_label.setText(left if self._brief else f"Expires in {left}")
+        self.countdown_label.setAccessibleName(f"Expires in {left}")
         self.show()
 
     def _review(self) -> None:
@@ -221,7 +233,7 @@ class ConversationPage(QWidget):
         column.addWidget(self.lead, 2)
         self.hero = self._build_hero()
         column.addWidget(self.hero)
-        self.hidden_note = label(HIDDEN_CONVERSATION, role="small")
+        self.hidden_note = wrapped(HIDDEN_CONVERSATION, role="small")
         self.hidden_note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.hidden_note.hide()
         column.addWidget(self.hidden_note)
@@ -240,6 +252,8 @@ class ConversationPage(QWidget):
         self.transcript_scroll.setWidgetResizable(True)
         self.transcript_scroll.setWidget(holder)
         self.transcript_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        # Without this Qt keeps 70 px for it and squeezes the message box instead.
+        self.transcript_scroll.setMinimumHeight(1)
         # Follow new messages. The range grows only after word-wrapped lines are laid out, so
         # scrolling happens on rangeChanged, not right after the message is added.
         self._follow = False
@@ -249,7 +263,9 @@ class ConversationPage(QWidget):
 
         # Composer.
         self.input = PromptEdit()
-        self.draft = HeldDraft(self.input, "\n")
+        self.draft = HeldDraft(self.input)
+        self.saved_bar = SavedTextBar(self.draft, self.input.setFocus)
+        self.draft.changed = self._saved_changed
         self.input.submitted.connect(self._send)
         self.input.textChanged.connect(self._text_changed)
         self.input.installEventFilter(self)
@@ -274,23 +290,27 @@ class ConversationPage(QWidget):
         self.shortcut_hint = label(SHORTCUT_HINT, role="caption")
         self.hint = label("", role="caption")
         self.hint.setAccessibleName("Conversation status")
-        hints = QHBoxLayout()
+        self.hint_row = QWidget()
+        hints = QHBoxLayout(self.hint_row)
         hints.setContentsMargins(6, 0, 6, 0)
-        hints.addWidget(IconLabel("keyboard", size=14))
-        hints.addWidget(self.shortcut_hint, 1)
+        self.shortcut_icon = IconLabel("keyboard", size=14)
+        hints.addWidget(self.shortcut_icon)
+        hints.addWidget(self.shortcut_hint)
+        hints.addStretch(1)
         hints.addWidget(self.hint)
 
-        dock = QWidget()
-        dock.setMaximumWidth(COLUMN)
-        dock_box = QVBoxLayout(dock)
+        self.dock = QWidget()
+        self.dock.setMaximumWidth(COLUMN)
+        dock_box = QVBoxLayout(self.dock)
         dock_box.setContentsMargins(24, 4, 24, 16)
         dock_box.setSpacing(8)
         dock_box.addWidget(self.pending_strip)
+        dock_box.addWidget(self.saved_bar)
         dock_box.addWidget(self.composer)
-        dock_box.addLayout(hints)
+        dock_box.addWidget(self.hint_row)
         bottom = QHBoxLayout()
         bottom.addStretch(1)
-        bottom.addWidget(dock, 100)
+        bottom.addWidget(self.dock, 100)
         bottom.addStretch(1)
 
         layout = QVBoxLayout(self)
@@ -323,7 +343,7 @@ class ConversationPage(QWidget):
         self.hero_orb = Orb(168, reduce_motion=self._controller.reduce_motion)
         self.hero_orb.set_state(self._controller.presence)
         box.addWidget(self.hero_orb, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.greeting_label = label("", role="display")
+        self.greeting_label = wrapped("", role="display")
         self.greeting_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         box.addWidget(self.greeting_label)
         self.today_label = wrapped("", role="muted")
@@ -394,7 +414,7 @@ class ConversationPage(QWidget):
 
     def _send(self) -> None:
         text = self.input.text()
-        if not text.strip():
+        if not text.strip() or message_length(text) > MAX_INPUT:
             return
         self.input.setText("")
         self._controller.send(text)
@@ -405,10 +425,56 @@ class ConversationPage(QWidget):
 
     def _text_changed(self) -> None:
         has_text = bool(self.input.text())
+        length = message_length(self.input.text())
         self.clear_button.setVisible(has_text)
-        self.send_button.setEnabled(bool(self.input.text().strip()))
+        self.send_button.setEnabled(0 < length <= MAX_INPUT)
+        self._sync_hint()
         if has_text:
             self._controller.touch()
+
+    def _sync_hint(self) -> None:
+        """What stops a message from being sent, or that Eva waits for an answer."""
+        length = message_length(self.input.text())
+        too_long = length > MAX_INPUT
+        if too_long:
+            text = limit_text(length)
+        else:
+            waiting = self._controller.core.awaiting_answer
+            text = "Eva is waiting for your answer." if waiting else ""
+        if text != self.hint.text():
+            self.hint.setText(text)
+            self.hint.setProperty("tone", "error" if too_long else None)
+            restyle(self.hint)
+            self.fit()
+
+    def _saved_changed(self) -> None:
+        self.saved_bar.sync()
+        self.fit()
+
+    def fit(self) -> None:
+        """Share a short or narrow page: the message box always keeps a full line, then come
+        the request waiting for approval, the earlier unsent text and the conversation."""
+        short = self.height() < SHORT_PAGE
+        bar = self.transcript_scroll.verticalScrollBar()
+        said = bool(self.hint.text())
+        waiting = not self.pending_strip.isHidden()
+        self.pending_strip.set_brief(self.width() < NARROW_PAGE)
+        self.hero_orb.setVisible(not short)
+        self.saved_bar.set_room(not (short and waiting))
+        self.hint_row.setVisible(said or not short)
+        needed = self.hint.sizeHint().width() + self.shortcut_hint.sizeHint().width() + 80
+        for part in (self.shortcut_icon, self.shortcut_hint):
+            part.setVisible(not (said and self.width() < needed))
+        inside = self.width() - 2 * 24 - bar.sizeHint().width()
+        for chip in self.suggestion_buttons:  # one that does not fit would be cut off
+            chip.setVisible(chip.sizeHint().width() <= inside)
+        parts = [p for p in (self.pending_strip, self.saved_bar, self.hint_row) if not p.isHidden()]
+        around = 4 + 16 + 16 + sum(p.sizeHint().height() + 8 for p in parts)
+        self.input.fit_into(self.height() - around - TRANSCRIPT_ROOM)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self.fit()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
         if watched is self.input and event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
@@ -442,6 +508,7 @@ class ConversationPage(QWidget):
             self._hidden_upto = None
         self._apply_hiding()
         self._refresh_coming_up()
+        self._sync_hint()  # pause, lock and stop drop an open question
 
     def _apply_hiding(self) -> None:
         upto = self._hidden_upto or 0
@@ -456,7 +523,10 @@ class ConversationPage(QWidget):
         self.hidden_note.setVisible(upto > 0)
 
     def _refresh_pending(self) -> None:
+        was_hidden = self.pending_strip.isHidden()
         self.pending_strip.show_views(self._controller.pending())
+        if self.pending_strip.isHidden() is not was_hidden:
+            self.fit()
 
     def _setting_changed(self, _key: str) -> None:
         self.refresh_greeting()
@@ -477,7 +547,7 @@ class ConversationPage(QWidget):
             row.addStretch(1)
             row.addWidget(IconLabel("bell", role="accent_text", size=16))
             title = reminder.title if not reminder.hidden else HIDDEN_TITLE
-            row.addWidget(label(title))
+            row.addWidget(ElidedLabel(title))
             row.addWidget(label(reminder.when_text, role="small"))
             row.addStretch(1)
             self._coming.addLayout(row)
@@ -504,8 +574,7 @@ class ConversationPage(QWidget):
             row.command_chosen.connect(self.suggest)
             self._lines.addWidget(row)
         self._shown = len(messages)
-        waiting = self._controller.core.awaiting_answer
-        self.hint.setText("Eva is waiting for your answer." if waiting else "")
+        self._sync_hint()
         self._follow = True
         bar = self.transcript_scroll.verticalScrollBar()
         bar.setValue(bar.maximum())

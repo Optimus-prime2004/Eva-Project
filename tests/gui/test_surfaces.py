@@ -9,11 +9,15 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 from pytestqt.qtbot import QtBot
 
-from eva.core.application import Delivered
+from eva.core.application import Delivered, EvaCore
+from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.overlay import Overlay
+from eva.desktop.ui.pages.settings import MOTION_CHOICES
 from eva.desktop.ui.widgets import wrapped
 from tests.gui.conftest import Ui
 from tests.gui.test_desktop import open_approval
+from tests.helpers import ZONE
 
 SECRET = "remind me about the clinic"
 LONG_LINK = "https://example.com/" + "a1b2c3d4" * 18
@@ -68,7 +72,7 @@ def test_clearing_while_paused_stops_promising_the_text_back(ui: Ui, qtbot: QtBo
     assert "comes back" not in home.input.placeholderText()
 
 
-# -- long unbroken text ---------------------------------------------------------------------------
+# -- long unbroken text ------------------------------------
 
 
 def test_a_long_unbroken_word_wraps_inside_its_label(qtbot: QtBot) -> None:
@@ -99,7 +103,7 @@ def test_the_approval_window_shows_all_of_a_long_link(ui: Ui, qtbot: QtBot) -> N
     assert exact.heightForWidth(exact.width()) >= 2 * exact.fontMetrics().lineSpacing()
 
 
-# -- the reminder card ----------------------------------------------------------------------------
+# -- the reminder card ------------------------------------
 
 
 def _due_card(ui: Ui, text: str) -> None:
@@ -145,7 +149,7 @@ def test_a_masked_card_waits_for_resume(ui: Ui, qtbot: QtBot) -> None:
     assert card.dismiss_button.isEnabled()
 
 
-# -- the approval window --------------------------------------------------------------------------
+# -- the approval window ------------------------------------
 
 
 def test_review_restores_a_minimised_approval_window(ui: Ui, qtbot: QtBot) -> None:
@@ -183,7 +187,7 @@ def test_approve_sends_the_digest_of_the_details_on_screen(ui: Ui, qtbot: QtBot)
     assert sent == [shown]
 
 
-# -- the timer ------------------------------------------------------------------------------------
+# -- the timer ------------------------------------
 
 
 def test_a_tick_that_keeps_failing_slows_down(ui: Ui, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -208,3 +212,83 @@ def test_a_tick_that_keeps_failing_slows_down(ui: Ui, monkeypatch: pytest.Monkey
     ui.controller.reminder_delivered.connect(got.extend)
     ui.controller.tick()  # the disk has room again: the reminder still arrives, once
     assert [card.title for card in got] == ["Stretch"]
+
+
+# -- answers from Privacy and security that must match what happened ---------------------------
+
+
+@pytest.mark.parametrize(
+    "button", ["delete_reminders_button", "clear_button", "factory_reset_button", "clean_button"]
+)
+def test_a_delete_refused_by_the_lock_says_so(ui: Ui, qtbot: QtBot, button: str) -> None:
+    # Eva can be locked from the tray while the question is on screen.
+    from eva.desktop.ui.pages.privacy import LOCKED_RESULT
+
+    page = ui.window.privacy_page
+    _due_card(ui, "stretch")
+    asked = []
+    left = []
+    ui.controller.factory_reset_requested.connect(lambda: left.append(True))
+
+    def lock_then_agree(confirmation: object) -> bool:
+        asked.append(confirmation)
+        ui.controller.lock()
+        return True
+
+    page.ask = lock_then_agree
+    if button == "clean_button":
+        ui.controller.lock()  # nothing to clean up is not the reason either
+    getattr(page, button).click()
+    ui.controller.unlock()
+    assert page.result_label.text() == LOCKED_RESULT
+    assert left == [] and len(ui.controller.reminders()) == 1
+
+
+def test_an_unfinished_check_is_not_called_leftover_data() -> None:
+    from eva.core.application import ClearReport, ClearStep
+    from eva.desktop.ui.pages.privacy import clear_result_text
+
+    steps = (ClearStep("records", True), ClearStep("backups", True), ClearStep("verify", False))
+    text = clear_result_text(ClearReport(steps))
+    assert "could not confirm" in text and "was not removed" not in text
+
+
+# -- clean-up on hold ------------------------------------
+
+
+def test_a_hold_found_at_start_shows_at_once(ui: Ui, qtbot: QtBot) -> None:
+    ui.clock.advance(8 * 86400)
+    core = EvaCore.create(ui.env.store, ui.clock, ui.env.keyring.audit_mac, ZONE)
+    controller = DesktopController(core, reduce_motion=True)
+    window = MainWindow(controller)
+    qtbot.addWidget(window)
+    controller.startup()  # no tick yet: those are up to 30 seconds apart
+    assert core.retention_status().held
+    assert window.retention_banner.isVisibleTo(window)
+
+
+# -- motion ------------------------------------
+
+
+def _orbs_still(window: MainWindow) -> list[bool]:
+    orbs = (window.topbar.orb, window.home.hero_orb, window.overlay.mark)
+    return [orb._reduce_motion for orb in orbs]
+
+
+def test_motion_follows_windows_again_without_a_restart(ui: Ui, qtbot: QtBot) -> None:
+    windows = {"still": False}
+    controller = DesktopController(ui.core, reduce_motion=lambda: windows["still"])
+    window = MainWindow(controller)
+    qtbot.addWidget(window)
+    combo = window.settings_page.motion
+    assert _orbs_still(window) == [False] * 3
+    combo.setCurrentIndex([v for _t, v in MOTION_CHOICES].index(True))
+    assert _orbs_still(window) == [True] * 3 and controller.reduce_motion
+    combo.setCurrentIndex([v for _t, v in MOTION_CHOICES].index(None))
+    assert _orbs_still(window) == [False] * 3 and not controller.reduce_motion
+    windows["still"] = True  # changed in Windows while Eva runs
+    controller.refresh_motion()
+    assert _orbs_still(window) == [True] * 3
+    controller.set_setting("ui.reduce_motion", False)
+    controller.refresh_motion()  # the owner's own choice wins over Windows
+    assert _orbs_still(window) == [False] * 3

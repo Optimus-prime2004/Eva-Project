@@ -10,6 +10,7 @@ from eva.desktop.ui.icons import icon
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.widgets import (
     Chip,
+    ElidedLabel,
     IconButton,
     ink,
     label,
@@ -49,7 +50,8 @@ class TopBar(QWidget):
         self.title_label.setAccessibleName("Page")
         self.orb = Orb(28, reduce_motion=reduce_motion)
         self.orb.setToolTip(f"Eva status: {OrbState.READY.label}")
-        self.status_label = label(OrbState.READY.label, role="small")
+        self.status_label = ElidedLabel(OrbState.READY.label)
+        self.status_label.setProperty("role", "small")
         self.status_label.setAccessibleName("Eva status")
         row.addWidget(self.title_label)
         self._title_gap = row.count()

@@ -294,6 +294,30 @@ class WrappedLabel(QLabel):
         painter.end()
 
 
+class ElidedLabel(QLabel):
+    """One line that ends in "…" when it has no room; the tooltip holds all of it."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt override
+        super().setText(text)
+        self.setToolTip(text)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        return QSize(self.fontMetrics().horizontalAdvance("…") * 3, super().sizeHint().height())
+
+    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt override
+        area = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, area.width())
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(area, int(self.alignment() | Qt.AlignmentFlag.AlignVCenter), text)
+        painter.end()
+
+
 def wrapped(text: str = "", **properties: object) -> QLabel:
     widget = WrappedLabel(text)
     for key, value in properties.items():
@@ -667,6 +691,8 @@ class Banner(QFrame):
         self.action_row = QHBoxLayout()
         self.action_row.setSpacing(8)
         row.addLayout(self.action_row)
+        self._brief = False
+        self.set_text(text)
 
     def add_action(self, widget: QPushButton) -> QPushButton:
         self.action_row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -674,6 +700,15 @@ class Banner(QFrame):
 
     def set_text(self, text: str) -> None:
         self.text_label.setText(text)
+        self.setAccessibleDescription(text)
+        self.setToolTip(text if self._brief else "")
+
+    def set_brief(self, brief: bool) -> None:
+        """Title and actions only, for a window too short for the whole notice."""
+        if brief != self._brief:
+            self._brief = brief
+            self.text_label.setVisible(not brief)
+            self.set_text(self.text_label.text())
 
 
 class EmptyState(QWidget):
@@ -765,6 +800,8 @@ class FlowLayout(QLayout):
         lines: list[list[QLayoutItem]] = [[]]
         used = 0
         for item in self._items:
+            if item.isEmpty():  # hidden
+                continue
             width = item.sizeHint().width()
             if lines[-1] and used + self._gap + width > rect.width():
                 lines.append([])

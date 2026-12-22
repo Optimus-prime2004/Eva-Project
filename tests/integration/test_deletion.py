@@ -236,8 +236,9 @@ def test_factory_reset_removes_only_evas_files(tmp_path: Path) -> None:
     layout = ensure_layout(root)
     report = factory_reset(layout, wait=0)
     assert report.complete and report.failed == () and report.kept == ()
-    for name in ("eva.db", "eva.db-wal", "eva.db-shm", "eva.lock"):
+    for name in ("eva.db", "eva.db-wal", "eva.db-shm"):
         assert not (root / name).exists(), name
+    assert (root / "eva.lock").exists()  # belongs to whoever holds it, never deleted here
     assert not any(layout.keys.glob("*"))
     assert not any(layout.logs.glob("eva.log*"))
     assert not any(layout.backups.glob("eva.db.bak-*"))
@@ -351,3 +352,38 @@ def test_factory_reset_removes_old_copies_before_the_database(tmp_path: Path) ->
     (layout.backups / "eva.db.bak-v1-20261201T000000").write_bytes(b"copy")
     removed = factory_reset(layout, wait=0).removed
     assert removed.index("backups/eva.db.bak-v1-20261201T000000") < removed.index("eva.db")
+
+
+# -- what the report says -------------------------------------------------------------------------
+
+
+class _NoCancel(FlakyStore):
+    """Canceling the waiting requests fails; deleting every record still works."""
+
+    def fail_cancel(self, core: EvaCore, monkeypatch: pytest.MonkeyPatch) -> None:
+        def fail(_code: str) -> int:
+            raise OSError("disk I/O error")
+
+        monkeypatch.setattr(core._approvals, "cancel_all_pending", fail)
+
+
+def test_requests_the_next_step_removed_are_not_reported_as_left(
+    env: Env, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _NoCancel(env.store)
+    core = core_on(store, env, clock)
+    fill(core, clock)
+    store.fail_cancel(core, monkeypatch)
+    report = core.clear_personal_data()
+    assert report.failed == () and report.complete
+    assert core.pending() == []
+
+
+def test_requests_are_reported_when_nothing_removed_them(
+    env: Env, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _NoCancel(env.store, fail="delete_personal_records", times=99)
+    core = core_on(store, env, clock)
+    fill(core, clock)
+    store.fail_cancel(core, monkeypatch)
+    assert core.clear_personal_data().failed == ("requests", "records", "verify")

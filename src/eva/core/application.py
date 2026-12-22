@@ -11,7 +11,12 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
-from eva.core.assistant.interpreter import ControlKind, RuleInterpreter
+from eva.core.assistant.interpreter import (
+    MAX_INPUT,
+    ControlKind,
+    RuleInterpreter,
+    message_length,
+)
 from eva.core.assistant.samples import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
 from eva.core.audit.events import ChainResult, MacFn
 from eva.core.capabilities import E0_CAPABILITIES, Capability, CapabilityState
@@ -119,7 +124,7 @@ CLEAR_ATTEMPTS = 3
 
 @dataclass(frozen=True)
 class ClearStep:
-    """One part of Clear personal data: requests (cancel waiting ones), records (the database,
+    """One part of Clear personal data: requests (none left waiting), records (the database,
     in one transaction), compact (empty the write-ahead log), backups, verify (read back)."""
 
     name: str
@@ -326,9 +331,11 @@ class EvaCore:
         app preferences."""
         self._controls.require_unlocked()
         self._commands.new_session()
+        canceled = _attempt(self._cancel_for_clear)
+        cleared = _attempt(self._clear_records)  # removes every request, canceled or not
         steps = (
-            ClearStep("requests", _attempt(self._cancel_for_clear)),
-            ClearStep("records", _attempt(self._clear_records)),
+            ClearStep("requests", canceled or cleared),
+            ClearStep("records", cleared),
             ClearStep("compact", _attempt(self._store.compact)),
             ClearStep("backups", _attempt(self._remove_backups)),
         )
@@ -540,6 +547,7 @@ __all__ = [
     "HELP_INTRO",
     "HELP_TEXT",
     "HOTKEY_CHOICES",
+    "MAX_INPUT",
     "RETENTION_CHOICES",
     "TEXT_SCALES",
     "THEMES",
@@ -564,5 +572,6 @@ __all__ = [
     "SettingError",
     "TickReport",
     "Turn",
+    "message_length",
     "valid_hotkey",
 ]
