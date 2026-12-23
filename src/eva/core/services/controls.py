@@ -59,6 +59,8 @@ class ControlState:
             raise LockedError
 
     def set_paused(self, paused: bool) -> None:
+        if paused:  # first, like the others below: a full disk must not keep Eva working
+            self._paused = True
         self._save({PAUSED_KEY: paused}, "control.pause" if paused else "control.resume")
         self._paused = paused
 

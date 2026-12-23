@@ -12,7 +12,16 @@ from pathlib import Path
 import pytest
 
 import eva.infra.security.recovery as recovery
-from eva.core.application import NEW_RECOVERY_CODE, IdentityState, approval_of
+from eva.core.application import (
+    CLEAR_PERSONAL,
+    CONFIRM_CLOCK,
+    DELETE_HISTORY,
+    NEW_RECOVERY_CODE,
+    EvaCore,
+    IdentityState,
+    NotVerifiedError,
+    approval_of,
+)
 from eva.core.clock import ManualClock
 from eva.infra.security.keyring import KeyRing
 from eva.infra.security.recovery import (
@@ -496,3 +505,134 @@ def test_an_upgrade_that_fails_leaves_the_e0_database_as_it_was(
     conn.close()
     assert versions == (2,) and "auth_credentials" not in tables
     assert core_for(make_env(root, demo=False), ManualClock(T0)).identity
+
+
+# -- found by the E1a review --------------------------------------------------------------------
+
+
+def _cut(own: Owned, what: str) -> None:
+    """Take entries off the end of the history the way someone with the file could."""
+    db = own.env.store.connection
+    if what == "end mark":
+        db.execute("DELETE FROM settings WHERE key='activity.end'")
+        return
+    keep = "(SELECT MAX(seq) FROM activity_log) - 3" if what == "newest" else "0"
+    db.execute("INSERT INTO audit_purge_guard (active) VALUES (1)")
+    db.execute(f"DELETE FROM activity_log WHERE seq > {keep}")  # noqa: S608 - fixed text
+    db.execute("DELETE FROM audit_purge_guard")
+
+
+def _restart(own: Owned) -> EvaCore:
+    """Close Eva, start it again and unlock it, as the owner would."""
+    own.env = reopen(own.env)
+    own.core = core_for(own.env, own.clock)
+    own.core.startup()
+    own.core.unlock(own.proof(own.core.unlock_action()))
+    return own.core
+
+
+@pytest.mark.parametrize("what", ["newest", "all", "end mark"])
+def test_a_cut_made_while_eva_was_closed_is_still_noticed_after_unlocking(
+    own: Owned, what: str
+) -> None:
+    for _ in range(3):
+        own.core.lock()
+        own.core.unlock(own.proof(own.core.unlock_action()))
+    _cut(own, what)
+    core = _restart(own)
+    assert not core.verify_history().ok
+    assert "Entries are missing here: the history was changed outside Eva" in [
+        e.summary for e in core.activity()
+    ]
+    # Later entries, another start, clean-up and a new data key don't make it look whole.
+    assert not _restart(own).verify_history().ok
+    own.clock.advance(100 * 86400)
+    core = _restart(own)
+    core.run_retention(confirm_clock=True, proof=own.proof(CONFIRM_CLOCK))
+    assert not core.verify_history().ok
+    replace_code(own)
+    assert not core.verify_history().ok
+    # Only the owner's own choice to delete the history starts a clean one.
+    core.delete_history(own.proof(DELETE_HISTORY))
+    assert core.verify_history().ok
+
+
+def test_an_untouched_history_stays_whole_through_everything(own: Owned) -> None:
+    core = _restart(own)
+    own.clock.advance(100 * 86400)
+    core = _restart(own)
+    core.run_retention(confirm_clock=True, proof=own.proof(CONFIRM_CLOCK))
+    assert core.verify_history().ok
+    replace_code(own)
+    core.delete_history(own.proof(DELETE_HISTORY))
+    core.clear_personal_data(own.proof(CLEAR_PERSONAL))
+    assert _restart(own).verify_history().ok
+
+
+def test_the_first_code_needs_the_owner_too(tmp_path: Path) -> None:
+    own = owned(tmp_path, code=False)
+    code = own.core.new_recovery_code()
+    with pytest.raises(NotVerifiedError):
+        own.core.confirm_recovery_code(code)
+    assert own.core.identity is IdentityState.UNFINISHED
+    assert not own.core.use_recovery_code(code).ok
+    own.core.confirm_recovery_code(code, own.proof(NEW_RECOVERY_CODE))
+    assert own.core.identity is IdentityState.READY
+
+
+def test_deleting_the_code_file_gives_nobody_a_new_code(own: Owned) -> None:
+    (own.env.data_dir / "keys" / recovery.RECOVERY_FILE).unlink()
+    core = _restart(own)
+    assert core.identity is IdentityState.UNFINISHED
+    with pytest.raises(NotVerifiedError):
+        core.confirm_recovery_code(core.new_recovery_code())
+
+
+@pytest.mark.parametrize("late", ["compact", "delete_backups"])
+def test_trouble_after_the_change_does_not_hide_that_the_code_changed(
+    own: Owned, monkeypatch: pytest.MonkeyPatch, late: str
+) -> None:
+    def trouble(*_a: object, **_k: object) -> None:
+        raise sqlite3.OperationalError("disk I/O error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(own.env.store), late, trouble)
+        code = replace_code(own)  # no error: the new code works, and that is what counts
+    assert own.core.use_recovery_code(code).ok
+    assert "Recovery code replaced" in [e.summary for e in own.core.activity()]
+
+
+def test_a_code_changed_just_before_a_power_cut_is_told_at_the_next_start(
+    own: Owned, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shots = dict(_snapshots(own, monkeypatch, tmp_path / "shots"))
+    folder = shots["after the database"]
+    settle_key_change(folder / "keys", stored_key_check(folder / "eva.db"), FakeProtector())
+    env = make_env(folder, demo=False)
+    copy = Owned(env, own.clock, core_for(env, own.clock), own.code)
+    assert copy.core.code_change_untold
+    copy.core.unlock(copy.proof(copy.core.unlock_action()))
+    assert "Recovery code replaced" in [e.summary for e in copy.core.activity()]
+    copy.core.code_change_told()
+    assert not copy.core.code_change_untold
+    before = shots["before the database"]
+    settle_key_change(before / "keys", stored_key_check(before / "eva.db"), FakeProtector())
+    assert not core_for(make_env(before, demo=False), own.clock).code_change_untold
+
+
+def test_a_first_code_that_cannot_be_saved_is_not_recorded_as_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own = owned(tmp_path, code=False)
+
+    def full(_path: Path, _data: bytes) -> None:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(recovery, "write_durably", full)
+        with pytest.raises(OSError, match="disk full"):
+            own.core.confirm_recovery_code(
+                own.core.new_recovery_code(), own.proof(NEW_RECOVERY_CODE)
+            )
+    assert own.core.identity is IdentityState.UNFINISHED
+    assert "Recovery code created" not in [e.summary for e in own.core.activity()]

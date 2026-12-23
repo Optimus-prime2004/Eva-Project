@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+from PySide6.QtGui import QAccessible, QKeySequence
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -507,3 +508,252 @@ def test_the_code_is_in_view_on_the_shortest_screen(start: Start, qtbot: QtBot, 
     recovery = app.window.show_recovery()
     recovery.fit_to(QRect(0, 0, 683, 336))
     qtbot.waitUntil(lambda: _wholly_visible(recovery.input), timeout=1000)
+
+
+# -- found by the E1a review --------------------------------------------------------------------
+
+
+def _lose_the_hello_key(app: App) -> None:
+    """What a PIN reset does: Windows forgets the key, Eva still knows its public half."""
+    app.hello.keys.clear()
+
+
+def test_hello_lost_before_there_is_a_code_still_leads_somewhere(
+    start: Start, qtbot: QtBot
+) -> None:
+    app = start(code=False, locked=True)
+    _lose_the_hello_key(app)
+    page = app.window.lock_page
+    qtbot.mouseClick(page.unlock_button, LEFT)
+    said = page.status.text()
+    assert "no recovery code" in said and "use your recovery code" not in said
+    assert page.recovery_button.isVisible()
+    assert page.recovery_button.text() == "Windows Hello no longer works"
+    qtbot.mouseClick(page.recovery_button, LEFT)
+    dialog = app.window._identity_dialog
+    assert isinstance(dialog, RecoveryDialog) and not dialog.input.isVisible()
+    asked: list[bool] = []
+    app.controller.fresh_start_requested.connect(lambda: asked.append(True))
+    app.window.ask = lambda c: c.typed_word == "fresh"
+    qtbot.mouseClick(dialog.fresh_button, LEFT)
+    assert asked == [True]
+
+
+def test_a_damaged_record_without_a_code_does_not_ask_for_one(start: Start, qtbot: QtBot) -> None:
+    app = start(code=False, locked=True)
+    app.env.store.connection.execute("DELETE FROM auth_credentials")
+    app.core._identity.refresh()
+    app.controller.identity_changed.emit()
+    page = app.window.lock_page
+    assert page.unlock_button.text() == "Start fresh"
+    assert "no recovery code" in page.detail.text()
+    qtbot.mouseClick(page.unlock_button, LEFT)
+    dialog = app.window._identity_dialog
+    assert isinstance(dialog, RecoveryDialog) and not dialog.input.isVisible()
+
+
+def test_a_windows_lock_before_setup_clears_the_screen_and_no_more(
+    start: Start, qtbot: QtBot
+) -> None:
+    app = start(enrolled=False)
+    app.say(qtbot)
+    app.window.home.input.setText("remind me to call the bank")
+    app.controller.lock_with_windows()
+    assert not app.controller.locked
+    assert "bank" not in _text(app.window) + app.window.home.input.text()
+    app.say(qtbot, "help")
+    assert "remind me" in app.last_reply()
+
+
+def _full_disk(*_a: object, **_k: object) -> None:
+    raise OSError("disk full")
+
+
+@pytest.mark.parametrize("control", ["lock", "lockdown", "private", "pause"])
+def test_the_screen_follows_a_control_that_cannot_be_saved(
+    start: Start, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, control: str
+) -> None:
+    app = start()
+    window = app.approval(qtbot)
+    qtbot.mouseClick(window.approve_button, LEFT)
+    assert "bank" in _text(app.window)
+    monkeypatch.setattr(app.core._controls, "_save", _full_disk)
+    act: dict[str, Callable[[], None]] = {
+        "lock": app.controller.lock,
+        "lockdown": app.controller.start_lockdown,
+        "private": lambda: app.controller.set_private(True),
+        "pause": app.controller.toggle_pause,
+    }
+    with pytest.raises(OSError, match="disk full"):
+        act[control]()
+    assert "bank" not in _text(app.window)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_a_code_that_cannot_be_saved_says_so_and_can_be_tried_again(
+    start: Start, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, first: bool
+) -> None:
+    app = start(code=not first)
+    dialog = app.window.show_recovery_code()
+    code = dialog.code_label.text()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    dialog.copy_input.setText(code)
+    with monkeypatch.context() as patch:
+        patch.setattr("eva.infra.security.recovery.write_durably", _full_disk)
+        with qtbot.captureExceptions() as raised:
+            qtbot.mouseClick(dialog.main_button, LEFT)
+    assert len(raised) == 1  # it still reaches the log
+    assert dialog.step() is Step.COPY and dialog.main_button.isEnabled()
+    assert "went wrong" in dialog.status_label.text()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    assert dialog.step() is Step.DONE and app.core.use_recovery_code(code).ok
+
+
+def test_a_code_changed_after_its_window_closed_is_told(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    dialog = app.window.show_recovery_code()
+    code = dialog.code_label.text()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    dialog.copy_input.setText(code)
+    app.hello.hold = True
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    dialog.reject()  # and then the owner does answer the prompt
+    app.hello.answer_now()
+    assert app.core.use_recovery_code(code).ok
+    assert "new recovery code" in app.last_reply()
+    assert not app.core.code_change_untold
+
+
+def test_private_mode_takes_the_conversation_off_the_screen(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    app.say(qtbot)
+    app.window.home.input.setText("and the bank again")
+    app.window.privacy_page.private_toggle.click()
+    app.window.show_page(app.window.home)
+    assert "bank" not in _text(app.window) + app.window.home.input.text()
+    assert len(app.core.pending()) == 1  # the request itself still waits in its own window
+    assert "stays on Home" in app.window.private_banner.text_label.text()
+
+
+def test_a_yes_that_came_too_late_for_the_reminder_says_that(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    app.hello.hold = True
+    app.say(qtbot, "remind me to stretch in 1 minute")
+    (window,) = app.window.approval_windows()
+    qtbot.waitUntil(window.approve_button.isEnabled, timeout=2500)
+    qtbot.mouseClick(window.approve_button, LEFT)
+    app.clock.advance(61)
+    app.hello.answer_now()
+    assert "The reminder time passed" in window.status_label.text()
+    assert "did not confirm" not in window.status_label.text()
+
+
+def test_leave_to_set_up_again_ends_with_its_window(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    qtbot.mouseClick(app.window.privacy_page.hello_button, LEFT)
+    dialog = app.window._identity_dialog
+    assert isinstance(dialog, SetupDialog) and app.core.may_enrol
+    qtbot.mouseClick(dialog.second_button, LEFT)
+    assert not app.core.may_enrol
+
+
+def test_setting_up_again_too_late_says_why(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    qtbot.mouseClick(app.window.privacy_page.hello_button, LEFT)
+    dialog = app.window._identity_dialog
+    assert isinstance(dialog, SetupDialog)
+    app.clock.advance(600)
+    app.hello.prompts.clear()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    assert app.hello.prompts == [] and "too long" in dialog.status_label.text()
+
+
+def test_a_windows_lock_ends_setting_up_after_the_recovery_code(start: Start, qtbot: QtBot) -> None:
+    app = start(locked=True)
+    dialog = _recovery(app, qtbot)
+    dialog.input.setText(app.code)
+    qtbot.mouseClick(dialog.continue_button, LEFT)
+    qtbot.waitUntil(lambda: isinstance(app.window._identity_dialog, SetupDialog), timeout=1000)
+    setup = app.window._identity_dialog
+    assert setup is not None
+    app.controller.lock_with_windows()
+    assert not setup.isVisible()  # what it would need is gone; the lock screen starts again
+
+
+def test_a_typed_code_can_be_pasted_but_never_copied(start: Start, qtbot: QtBot) -> None:
+    app = start(locked=True)
+    hidden: list[int] = []
+    app.controller.hide_from_capture = hidden.append
+    dialog = _recovery(app, qtbot)
+    assert hidden == [int(dialog.winId())]
+    clipboard = QApplication.clipboard()
+    clipboard.setText("something else")
+    dialog.input.setText(app.code)
+    for keys in ("copy", "cut"):
+        dialog.input.selectAll()
+        sequence = QKeySequence.StandardKey.Copy if keys == "copy" else QKeySequence.StandardKey.Cut
+        for combination in QKeySequence.keyBindings(sequence):
+            qtbot.keySequence(dialog.input, combination)
+    assert clipboard.text() == "something else" and dialog.input.text() == app.code
+    assert dialog.input.contextMenuPolicy() is Qt.ContextMenuPolicy.NoContextMenu
+    app.controller.lock_with_windows()
+    assert dialog.input.text() == ""
+
+
+def _spoken(widget: QLabel) -> str:
+    return QAccessible.queryAccessibleInterface(widget).text(QAccessible.Text.Name)
+
+
+def test_a_screen_reader_gets_the_words_of_every_label(start: Start, qtbot: QtBot) -> None:
+    app = start(code=False)
+    roots: list[QWidget] = [app.approval(qtbot), app.window, app.window.overlay]
+    dialog = app.window.show_recovery_code()
+    dialog.say("A message")
+    roots.append(dialog)
+    app.controller.verify_history()
+    app.window.activity_page.verify()
+    page = app.window.privacy_page
+    page._say_owner("A problem")
+    page.result_label.setText("A result")
+    app.window.lock_page.say("Another problem")
+    silent = [
+        (label.text(), _spoken(label))
+        for root in roots
+        for label in root.findChildren(QLabel)
+        if label.text() and label.text() not in _spoken(label)
+    ]
+    assert silent == []
+    assert dialog.code_label.focusPolicy() is Qt.FocusPolicy.StrongFocus
+
+
+def test_a_refused_resume_is_said_beside_the_button(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    app.controller.toggle_pause()
+    app.window.show_page(app.window.reminders_page)
+    app.hello.answer = HelloStatus.CANCELED
+    app.window.hide()
+    app.window.pause_or_resume()  # what the tray does
+    assert app.window.isVisible()  # Windows shows the prompt only for a window in front
+    assert "canceled" in app.window.paused_banner.text_label.text()
+    app.hello.answer = HelloStatus.OK
+    app.window.pause_or_resume()
+    app.window.pause_or_resume()
+    assert "canceled" not in app.window.paused_banner.text_label.text()
+
+
+def test_copies_from_before_the_upgrade_are_told_also_without_a_code(
+    start: Start, qtbot: QtBot
+) -> None:
+    app = start(enrolled=False)
+    backups = app.env.data_dir / "backups"
+    backups.mkdir(exist_ok=True)
+    (backups / "eva.db.bak-v2-20261221T060000").write_bytes(b"synthetic")
+    assert app.core.upgrade_copies() == 1
+    dialog = app.window.show_setup()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    assert dialog.step() is Step.CODE
+    qtbot.mouseClick(dialog.second_button, LEFT)  # Later
+    assert dialog.step() is Step.DONE and dialog.copies.isVisible()
+    assert "no recovery code" in dialog.done_label.text()
+    qtbot.mouseClick(dialog.delete_copies_button, LEFT)
+    assert app.core.upgrade_copies() == 0

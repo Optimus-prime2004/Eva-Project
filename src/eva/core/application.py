@@ -95,6 +95,7 @@ from eva.core.services.settings import (
 from eva.core.timeutil import utc_iso
 
 DEVICE_KEY = "device.id"
+CODE_CHANGE_KEY = "identity.code_change_untold"
 _SETTLED = frozenset(
     {
         RequestState.COMPLETED,
@@ -391,6 +392,10 @@ class EvaCore:
     def unlock_action(self) -> Protected:
         return LEAVE_LOCKDOWN if self._controls.lockdown else UNLOCK
 
+    def end_enrolment(self) -> None:
+        """The set-up window closed: being verified for it ends too."""
+        self._identity.end_enrolment()
+
     def allow_enrolment(self, proof: Proof | None) -> None:
         """Set Windows Hello up again, with the present one. The recovery code is the other way."""
         self._require_open()
@@ -416,22 +421,45 @@ class EvaCore:
     def recovery_code_copied(self, typed: str, code: str) -> bool:
         return self._need_vault().same(typed, code)
 
+    @property
+    def has_recovery_code(self) -> bool:
+        return self._vault is not None and self._vault.exists()
+
     def confirm_recovery_code(self, code: str, proof: Proof | None = None) -> None:
-        """The owner copied the code correctly. The first one just starts to work; one that
-        replaces another needs the owner, and changes the data key."""
+        """The owner copied the code correctly, and is verified for this: also for the first one,
+        because whoever holds a code and a copy of the folder can read the data. A code that
+        replaces another changes the data key too."""
         self._require_open()
         vault = self._need_vault()
+        self._identity.verify(proof, NEW_RECOVERY_CODE)
+        now = self._clock.now()
         if self._identity.state is IdentityState.UNFINISHED:
-            vault.save(code)
-            action = "identity.code_created"
+            with self._store.transaction() as tx:
+                self._recorder.record(tx, now, "security", action_type="identity.code_created")
+                vault.save(code)  # last: if it can't be saved, it was not created either
         else:
-            self._identity.verify(proof, NEW_RECOVERY_CODE)
-            vault.replace(code, reseal)
-            action = "identity.code_replaced"
+
+            def change(tx: Tx, old: MacFn, new: MacFn) -> None:
+                """In the one transaction that ends the old code, so it can't go unrecorded."""
+                reseal(tx, old, new)
+                tx.set_setting(CODE_CHANGE_KEY, True)
+                recorder = ActivityRecorder(new, self._device_id)
+                recorder.record(tx, now, "security", action_type="identity.code_replaced")
+
+            vault.replace(code, change)
+            # Made with the old key; the owner is told beforehand, and again if one stays.
+            _attempt(self._remove_backups)
         self._identity.refresh()
-        self._record_security(action)
-        if action == "identity.code_replaced":
-            self._store.delete_backups()  # made with the old key; the owner is told beforehand
+
+    @property
+    def code_change_untold(self) -> bool:
+        """The code was replaced, but Eva stopped before it could say so."""
+        with self._store.transaction() as tx:
+            return tx.get_setting(CODE_CHANGE_KEY) is True
+
+    def code_change_told(self) -> None:
+        with self._store.transaction() as tx:
+            tx.set_setting(CODE_CHANGE_KEY, False)
 
     def use_recovery_code(self, code: str) -> CodeCheck:
         """The right code lets the owner set up Windows Hello again. By itself it opens nothing,
@@ -481,6 +509,7 @@ class EvaCore:
     # -- lifecycle ----------------------------------------------------------------------------
 
     def startup(self) -> AppStartup:
+        self._activity.check_end()
         reconciled = self._execution.reconcile_on_startup()
         report = self._scheduler.startup()
         self._retention_check()
@@ -741,10 +770,17 @@ class EvaCore:
 
     def pause(self) -> int:
         """Block new requests and cancel everything waiting. Persists across restarts."""
+        return self._take_away(lambda: self._controls.set_paused(True), "paused")
+
+    def _take_away(self, switch: Callable[[], None], reason: str) -> int:
+        """Pause, Lock and Lockdown: what waits is canceled even if the switch can't be saved."""
         self._identity.cancel_all()
-        self._controls.set_paused(True)
         self._commands.reset()
-        return self._approvals.cancel_all_pending("paused")
+        try:
+            switch()
+        finally:
+            canceled = self._approvals.cancel_all_pending(reason)
+        return canceled
 
     def resume(self, proof: Proof | None = None) -> None:
         self._require_open()
@@ -753,12 +789,15 @@ class EvaCore:
 
     def lock(self, *, by_windows: bool = False) -> int:
         """``by_windows``: Windows locked, switched user or went to sleep. An Eva that is locked
-        already only drops what was waiting, however often Windows says so."""
-        self._identity.cancel_all()
-        if not (by_windows and self._controls.locked):
-            self._controls.set_locked(True, by_windows=by_windows)
-        self._commands.reset()
-        return self._approvals.cancel_all_pending("locked")
+        already only drops what was waiting, however often Windows says so. So does one without
+        an owner: nothing private is open in it, and on a PC without Windows Hello nothing could
+        ever end that lock."""
+
+        def switch() -> None:
+            if not (by_windows and (self._controls.locked or self.needs_setup)):
+                self._controls.set_locked(True, by_windows=by_windows)
+
+        return self._take_away(switch, "locked")
 
     def unlock(self, proof: Proof | None = None) -> None:
         action = self.unlock_action()
@@ -783,10 +822,7 @@ class EvaCore:
         self._controls.set_private(on)
 
     def start_lockdown(self) -> int:
-        self._identity.cancel_all()
-        self._controls.set_lockdown(True)
-        self._commands.reset()
-        return self._approvals.cancel_all_pending("locked")
+        return self._take_away(lambda: self._controls.set_lockdown(True), "locked")
 
     def stop(self) -> int:
         self._identity.cancel_all()

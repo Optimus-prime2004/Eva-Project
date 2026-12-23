@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, IdentityState
 from eva.desktop.ui.approval_window import NOT_VERIFIED_TEXT, ApprovalWindow
 from eva.desktop.ui.brand import app_icon
-from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.controller import NOT_VERIFIED, DesktopController, failure_text
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog, SetupDialog, Step
 from eva.desktop.ui.onboarding import OnboardingDialog
@@ -50,6 +50,17 @@ CODE_NOTICE = (
 RECOVERY_LEAD = (
     "The right code lets you set up Windows Hello again. By itself it does not unlock Eva or "
     "approve anything. After five wrong codes you have to wait between tries."
+)
+NO_CODE_LEAD = (
+    "Try Windows Hello again first. If Windows no longer has Eva's key, for example after a PIN "
+    "reset, Eva can't open this data again, because there is no recovery code for it. Eva can set "
+    "the data aside, without deleting it, and start fresh."
+)
+COPIES_NOTICE = " Eva also keeps a copy from before the upgrade for 7 days."
+PAUSED_TEXT = "New requests are blocked and reminder text is hidden until you resume."
+PRIVATE_TEXT = (
+    "Reminder text stays out of notices. What you type stays on Home until you start a new "
+    "conversation."
 )
 DEMO_TEXT = "Demo: synthetic data only, no real authentication."
 
@@ -152,10 +163,12 @@ class MainWindow(QMainWindow):
         sidebar.collapse_toggled.connect(self._collapse_toggled)
         topbar.theme_requested.connect(self._theme_requested)
         topbar.pause_button.clicked.connect(c.toggle_pause)
+        c.resume_refused.connect(self.paused_banner.set_text)
         topbar.lock_button.clicked.connect(c.lock)
         self.lock_page.unlock_requested.connect(self.unlock)
         self.lock_page.setup_requested.connect(self.show_setup)
         self.lock_page.recovery_requested.connect(self.show_recovery)
+        self.lock_page.fresh_start_requested.connect(self.show_no_way_back)
         self.reminders_page.setup_requested.connect(self.show_setup)
         self.privacy_page.setup_requested.connect(self.show_setup)
         self.privacy_page.code_requested.connect(self.show_recovery_code)
@@ -188,7 +201,7 @@ class MainWindow(QMainWindow):
         box.setSpacing(8)
         self.paused_banner = Banner(
             "warning",
-            "New requests are blocked and reminder text is hidden until you resume.",
+            PAUSED_TEXT,
             title="Eva is paused",
         )
         resume = self.paused_banner.add_action(button("Resume", name="Resume Eva", kind="primary"))
@@ -218,7 +231,7 @@ class MainWindow(QMainWindow):
         self.identity_button.clicked.connect(self._set_up)
         self.private_banner = Banner(
             "info",
-            "Reminder text stays out of notices and off the Home page.",
+            PRIVATE_TEXT,
             title="Private mode is on",
         )
         leave = self.private_banner.add_action(button("Turn off", name="Turn Private mode off"))
@@ -296,6 +309,13 @@ class MainWindow(QMainWindow):
             return  # the lock screen offers the only way there is
         self._controller.unlock(lambda _result, problem: self.lock_page.say(problem))
 
+    def pause_or_resume(self) -> None:
+        """From the tray. Resuming asks Windows Hello, which shows its prompt reliably only for a
+        window in front, and the answer is told here."""
+        if self._controller.paused:
+            self.bring_to_front()
+        self._controller.toggle_pause()
+
     def show_setup(self) -> SetupDialog:
         return self._open_setup(Step.HELLO)
 
@@ -316,8 +336,16 @@ class MainWindow(QMainWindow):
             lead=RECOVERY_LEAD,
             check=self._controller.use_recovery_code,
             wait=self._controller.recovery_wait,
+            hide_from_capture=self._controller.hide_from_capture,
         )
         dialog.accepted.connect(lambda: QTimer.singleShot(0, self, self.show_setup))
+        dialog.fresh_start.connect(self._fresh_start)
+        self._present(dialog)
+        return dialog
+
+    def show_no_way_back(self) -> RecoveryDialog:
+        """Windows Hello is lost and there is no code: only a fresh start is left."""
+        dialog = RecoveryDialog(self, lead=NO_CODE_LEAD, check=None, title="Start fresh?")
         dialog.fresh_start.connect(self._fresh_start)
         self._present(dialog)
         return dialog
@@ -346,6 +374,8 @@ class MainWindow(QMainWindow):
             self.identity_button.setText("Set up Windows Hello")
         else:
             title, text = CODE_NOTICE
+            if state is IdentityState.UNFINISHED and self._controller.upgrade_copies():
+                text += COPIES_NOTICE
             self.identity_button.setText("Create a recovery code")
         self.identity_banner.set_title(title)
         self.identity_banner.set_text(text)
@@ -357,8 +387,7 @@ class MainWindow(QMainWindow):
         self._notify(self.asking_banner, asking)
 
     def _left_private(self, _result: None, problem: str) -> None:
-        if problem:
-            self.private_banner.set_text(problem)
+        self.private_banner.set_text(problem or PRIVATE_TEXT)
 
     def close_all_popups(self) -> None:
         if self._identity_dialog is not None:
@@ -421,8 +450,10 @@ class MainWindow(QMainWindow):
                 return
             if outcome.ok:
                 window.hide()
-            else:
+            elif outcome.code == NOT_VERIFIED:
                 window.explain(NOT_VERIFIED_TEXT)
+            else:  # Windows Hello said yes, but the request could not run any more
+                window.explain(failure_text(outcome.code))
 
         return self._controller.approve(request_id, digest, settled).code
 
@@ -496,6 +527,8 @@ class MainWindow(QMainWindow):
         paused, locked = self._controller.paused, self._controller.locked
         self.topbar.set_paused(paused)
         self.topbar.set_locked(locked)
+        if not paused:
+            self.paused_banner.set_text(PAUSED_TEXT)  # without an earlier refusal
         self._notify(self.paused_banner, paused and not locked)
         self.sidebar.setVisible(not locked)
         if paused and not locked:  # pausing canceled them; their details leave the screen too
@@ -511,6 +544,8 @@ class MainWindow(QMainWindow):
                 self._onboarding.hide()
             if self._controller.lockdown and self._identity_dialog is not None:
                 self._identity_dialog.done(0)
+            if isinstance(self._identity_dialog, RecoveryDialog):
+                self._identity_dialog.forget()
         elif self._stack.currentWidget() is self._lock_page:
             index = max(0, [b.isChecked() for b in self.sidebar.nav_buttons()].index(True))
             self._stack.setCurrentIndex(index)

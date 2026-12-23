@@ -113,7 +113,7 @@ class Overlay(QWidget):
         entry.addWidget(self.send_button)
 
         self.limit_label = wrapped("", tone="error")
-        self.limit_label.setAccessibleName("Message length")
+        self.limit_label.setAccessibleDescription("Message length")
         self.limit_label.setVisible(False)
         self.input.textChanged.connect(self._text_changed)
 
@@ -123,7 +123,7 @@ class Overlay(QWidget):
 
         self._demo = "Demo. " if controller.demo else ""
         self.state_label = label(self._demo + controller.presence.label, role="caption")
-        self.state_label.setAccessibleName("Eva status")
+        self.state_label.setAccessibleDescription("Eva status")
         self.stop_button = button("Stop", name="Stop pending requests", kind="ghost")
         self.pause_button = IconButton(
             "pause", "Pause everything", text="Pause everything", kind="warning", role="warning"

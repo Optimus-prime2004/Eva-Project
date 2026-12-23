@@ -404,7 +404,9 @@ class SettingRow(QWidget):
         row.addLayout(text, 1)
         if control is not None:
             row.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
-            if not control.accessibleName():
+            if isinstance(control, QLabel):  # a name would replace what the label says
+                control.setAccessibleDescription(title)
+            elif not control.accessibleName():
                 control.setAccessibleName(title)
 
 

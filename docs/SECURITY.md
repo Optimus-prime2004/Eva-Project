@@ -156,9 +156,9 @@ A normal folder is in one of these states. No setting and no error moves it to a
 | State | Means | What works |
 |---|---|---|
 | Not set up | No owner yet | Conversation, sample translation, Pause, Stop, Lock, Deny. Private data, approvals and protected changes are refused. Reminders approved earlier still arrive, without their text |
-| Unfinished | Windows Hello is set up, the recovery code is not confirmed | Everything; Eva keeps offering the code |
+| Unfinished | Windows Hello is set up, the recovery code is not confirmed | Everything; Eva keeps offering the code. If Windows loses Eva's key now, only a fresh start is left, and the lock screen offers it |
 | Ready | Both are set up | Everything |
-| Damaged | The owner's record is missing or was changed outside Eva | Nothing private. Only the recovery code leads on |
+| Damaged | The owner's record is missing or was changed outside Eva | Nothing private. Only the recovery code leads on; if there is none, only a fresh start |
 
 **Asking.** Before a protected action the core makes a challenge: canonical JSON naming the purpose, the device, a random nonce, the expiry, and the exact request and its digest, or the exact setting and its new value. Windows Hello signs it. The core, not the adapter, checks the signature. A challenge works once, dies with the request, at its time limit (wall clock and monotonic clock), and at every lock and pause.
 
@@ -166,22 +166,23 @@ A normal folder is in one of these states. No setting and no error moves it to a
 |---|---|
 | Every approval (creating or canceling a reminder), Unlock, Resume | Pause, Stop, Lock, Deny, closing an approval window |
 | Factory reset, Clear personal data, deleting history or reminder history | Turning Private mode or Lockdown on |
-| Replacing the recovery code, setting up Windows Hello again | Longer retention |
+| Creating or replacing the recovery code, setting up Windows Hello again | Longer retention |
 | Shorter retention, ending Private mode or Lockdown, confirming the clock after a clean-up hold | Theme, text size, motion, name, shortcut |
 
-**Windows Hello's limits, measured in A1.** The first signature after creating a credential comes without a prompt, so set-up uses it up and asks for a second one. Eva can't take a prompt back, so a late answer is refused by Eva's own rules.
+**Windows Hello's limits, measured in A1.** The first signature after creating a credential comes without a prompt, so set-up uses it up and asks for a second one. Confirming the recovery code asks again. Being verified to set up Windows Hello again ends with the set-up window, with a lock, or after 5 minutes. Eva can't take a prompt back, so a late answer is refused by Eva's own rules.
 
-**Locked by Windows.** Eva locks itself, hides private content and cancels waiting approvals when Windows locks, switches user, disconnects or goes to sleep, and again when it wakes. If Windows refuses to report this, the Privacy page and the activity history say so. A normal folder with an owner always starts locked.
+**Locked by Windows.** Eva locks itself, hides private content and cancels waiting approvals when Windows locks, switches user, disconnects or goes to sleep, and again when it wakes. If Windows refuses to report this, the Privacy page and the activity history say so. A normal folder with an owner always starts locked. **Exception:** before Windows Hello is set up there is no owner and nothing private is open, and on a PC without Windows Hello nothing could end a lock. Eva then clears the conversation and cancels what waits, but does not lock. Lock itself still does, until Windows Hello is set up. If a Pause, Lock, Private mode or Lockdown can't be saved, for example on a full disk, it still holds until Eva closes.
 
-**Private mode** leaves reminder text out of cards and Home, and the name out of the greeting; the Reminders page still shows it. **Lockdown** is Lock plus no quick ask, and it survives a restart.
+**Private mode** starts a new conversation and leaves reminder text out of cards and the name out of the greeting. What the owner types afterwards stays on Home until the next new conversation, and the Reminders page still shows everything. **Lockdown** is Lock plus no quick ask, and it survives a restart.
 
 ### 7.2 The recovery code (E1a)
 
-- 26 random characters (130 bits), shown once, in a window that Windows leaves out of screenshots. Eva never saves, logs or copies it, and it goes from the screen when Eva locks. The owner types it back before it counts.
+- 26 random characters (130 bits), shown once, in a window that Windows leaves out of screenshots. Eva never saves, logs or copies it, and it goes from the screen when Eva locks. The owner types it back and answers Windows Hello before it counts. The fields it is typed into accept a paste but don't give the text back to the clipboard; the windows are left out of screenshots too, and a Windows lock empties them (at start-up, before Eva is open, only closing the window does).
 - It wraps the data key (Argon2id, 64 MiB, 3 passes, 4 lanes, then AES-256-GCM) in `keys\recovery.v1.bin`.
 - By itself it opens no reminder and approves nothing. It lets the owner set up Windows Hello again, and at start-up it restores a data key that Windows can't open. The old key file is kept under another name.
 - After five wrong codes there is a wait before each further try, doubling from 1 second to 15 minutes. The count is saved before each check, and closing Eva starts the wait again. Wrong codes are told to the owner after the next unlock.
-- Replacing it changes the data key too: every encrypted field and the history are sealed again in one transaction, and the key files change in two steps that start-up finishes or undoes. Copies from before upgrades are deleted, because the old key opens them.
+- Replacing it changes the data key too: every encrypted field and the history are sealed again in one transaction, and the key files change in two steps that start-up finishes or undoes. Copies from before upgrades are deleted, because the old key opens them; Eva says so if one stays. The change is recorded in the same transaction, and if Eva stops before it could say that the old code is dead, it says so after the next unlock.
+- Someone who deletes the code's file does not get a new code: that needs Windows Hello.
 
 ### 7.3 What each layer guarantees
 
@@ -190,15 +191,15 @@ A normal folder is in one of these states. No setting and no error moves it to a
 | Windows Hello signature (Eva's own check) | Someone at your unlocked PC approving, unlocking, resuming or changing security in Eva; an approval used twice, late, or for other content | A program running as you that reads or changes Eva's files, code or memory instead of asking Eva |
 | DPAPI around the data key (encryption) | Another Windows account, or a copy of the folder on another PC, reading the encrypted fields | Any program running as you: Windows opens the key for it **without Windows Hello** |
 | Recovery code around the data key (encryption) | Losing access after a PIN reset, a new account or a new PC; guessing | Whoever holds both the code and a copy of the folder |
-| Sealed activity history | Changed, removed or cut-off entries going unnoticed | Someone who can use the data key; an older copy of the whole folder being put back |
+| Sealed activity history | Changed, removed or cut-off entries going unnoticed. A cut is found at the next start or entry and recorded in the history itself, so Verify keeps failing until the owner deletes the history | Someone who can use the data key; an older copy of the whole folder being put back |
 
 Someone who can edit the data folder as you can also remove every trace of the owner, code file included. Eva then sees a folder that was never set up. This is the DPAPI limit again, not a way past encryption for anyone else. An option that adds Windows Hello to the encryption is evaluated in `enhanced-privacy-evaluation.md`; it is not built.
 
 ### 7.4 Moving an E0 folder to E1a, and fresh start
 
 - Opening an E0 folder first copies the database, then adds the new tables in one transaction. The approvals table is rebuilt with identical rows so that it can hold signatures; no other row changes. The folder is then "not set up", and the demo click is gone from it for good. The E0 version refuses to open it.
-- The copy from before the upgrade could be opened by the E0 version without Windows Hello. Set-up says so and offers to delete it at once; otherwise it goes after 7 days.
-- **Fresh start**, when neither Windows Hello nor the code works: after a typed word, Eva closes and moves its files into a new folder beside the old one. Nothing is deleted or decrypted, so it needs no proof. If a file can't move, or Eva is stopped halfway, everything goes back.
+- The copy from before the upgrade could be opened by the E0 version without Windows Hello. Set-up says so and offers to delete it at once, also when the owner leaves the recovery code for later, and Home repeats it until there is a code; otherwise it goes after 7 days.
+- **Fresh start**, when neither Windows Hello nor the code works: after a typed word, Eva closes and moves its files into a new folder beside the old one. Nothing is deleted or decrypted, so it needs no proof. If a file can't move, or Eva is stopped halfway, everything goes back; if a file is held open so that it can't, Eva does not start and names both folders and its note, `fresh-start.txt`.
 
 ## 8. Cryptography and key management
 

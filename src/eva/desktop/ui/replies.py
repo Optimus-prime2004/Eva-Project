@@ -96,5 +96,5 @@ class ReplyView(QWidget):
         paragraph = wrapped(text)
         paragraph.setTextFormat(Qt.TextFormat.PlainText)
         paragraph.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        paragraph.setAccessibleName(self._name)
+        paragraph.setAccessibleDescription(self._name)
         self._box.addWidget(paragraph)

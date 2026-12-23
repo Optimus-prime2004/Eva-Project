@@ -11,7 +11,14 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from eva.core.application import EvaCore, HelloReply, HelloStatus, Proof, Protected
+from eva.core.application import (
+    NEW_RECOVERY_CODE,
+    EvaCore,
+    HelloReply,
+    HelloStatus,
+    Proof,
+    Protected,
+)
 from eva.core.clock import ManualClock
 from eva.infra.security.recovery import AttemptLimiter, FileRecoveryVault
 from tests.helpers import T0, ZONE, Env, FakeProtector, make_env
@@ -146,7 +153,7 @@ def owned(tmp_path: Path, *, code: bool = True) -> Owned:
     text = ""
     if code:
         text = core.new_recovery_code()
-        core.confirm_recovery_code(text)
+        core.confirm_recovery_code(text, proof_for(core, NEW_RECOVERY_CODE))
     return Owned(env, clock, core, text)
 
 

@@ -99,7 +99,9 @@ NORMAL_ON_DEMO_TEXT = (
 FRESH_STUCK_TEXT = (
     "An earlier fresh start did not finish, and Eva could not put every file back. Nothing was "
     "deleted: your data is partly in this folder and partly in the folder next to it whose name "
-    'has "-old-" in it. Close other programs that use these files, then start Eva again.'
+    'has "-old-" in it. Close other programs that use these files, then start Eva again. If there '
+    "is no such folder, nothing was moved: delete the note fresh-start.txt from Eva's data folder "
+    "and start Eva."
 )
 MIGRATION_ERROR_TEXT = (
     "Eva's database was changed or comes from a newer version, so Eva won't open it. "
@@ -261,8 +263,9 @@ def compose(
 
     if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
         tray = EvaTray(
-            controller, window.bring_to_front, window.overlay.toggle, leave, window.unlock
-        )
+            controller, window.bring_to_front, window.overlay.toggle, leave, window.unlock,
+            window.pause_or_resume,
+        )  # fmt: skip
         tray.show()
         window.set_hide_on_close(True)
         controller.reminder_delivered.connect(
@@ -399,6 +402,8 @@ def run_app(argv: list[str]) -> int:
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     demo = DEMO_FLAG in argv
+    if demo:  # Windows adds this to the title of every window, confirmations included
+        app.setApplicationDisplayName("Eva (demo)")
     try:
         layout = DataLayout(data_dir(demo=demo))
     except DemoFolderError:
@@ -533,6 +538,8 @@ def _open_or_recover(
 def _ask_for_code(
     layout: DataLayout, protector: KeyProtector, limiter: AttemptLimiter, clock: Clock, text: str
 ) -> str | int:
+    from eva.infra.windows.system import hide_from_capture
+
     path = recovery_file(layout.keys, stored_key_check(layout.database))
 
     def check(code: str) -> CodeCheck:
@@ -548,6 +555,7 @@ def _ask_for_code(
         lead=text + (WITH_CODE_TEXT if path else WITHOUT_CODE_TEXT),
         check=check if path else None,
         wait=limiter.wait_seconds,
+        hide_from_capture=hide_from_capture,
     )
 
     def fresh() -> None:

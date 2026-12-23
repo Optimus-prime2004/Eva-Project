@@ -5,7 +5,9 @@ with its own MAC tag, so the remaining chain still verifies and a forged anchor 
 Retention removes the oldest prefix the same way once entries are older than RETENTION.
 
 An end mark, sealed the same way and written with every entry, holds the newest entry's number
-and MAC, so entries cut off the end are noticed too.
+and MAC, so entries cut off the end are noticed too. It is checked before each new entry: if it
+does not hold, an entry saying so goes in first. That entry is part of the chain itself, so nothing
+recorded later makes the history look whole again; only deleting the history does.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from eva.core.ports import Store, Tx
 
 ANCHOR_KEY = "activity.anchor"
 END_KEY = "activity.end"
+GAP = "history.gap"  # entries were cut off before this one
 RETENTION = timedelta(days=90)  # ARCHITECTURE.md §14 D9
 _ANCHOR_CONTEXT = b"eva:v1:activity-anchor:"
 _END_CONTEXT = b"eva:v1:activity-end:"
@@ -57,15 +60,17 @@ def _end_value(mac: MacFn, seq: int, row_mac: bytes) -> dict[str, JsonValue]:
     return {"seq": seq, "mac": row_mac.hex(), "tag": tag.hex()}
 
 
+def _is_gap(row: ChainedEvent) -> bool:
+    return row.event.category == "security" and row.event.action_type == GAP
+
+
 def seal_end(tx: Tx, mac: MacFn) -> None:
     """Write the end mark for the entries as they are now."""
-    rows = tx.activity_rows()
-    seq, last = (rows[-1].seq or 0, rows[-1].row_mac) if rows else (0, GENESIS)
-    tx.set_setting(END_KEY, _end_value(mac, seq, last))
+    tx.set_setting(END_KEY, _end_value(mac, *(tx.last_activity() or (0, GENESIS))))
 
 
-def _end_holds(raw: JsonValue, rows: list[ChainedEvent], mac: MacFn) -> bool:
-    seq, last = (rows[-1].seq or 0, rows[-1].row_mac) if rows else (0, GENESIS)
+def _end_holds(raw: JsonValue, last_entry: tuple[int, bytes] | None, mac: MacFn) -> bool:
+    seq, last = last_entry or (0, GENESIS)
     if not isinstance(raw, dict) or not isinstance(raw.get("tag"), str):
         return False
     wanted = _end_value(mac, seq, last)
@@ -77,7 +82,7 @@ def reseal_activity(tx: Tx, old: MacFn, new: MacFn) -> None:
     """Carry the history over to a new data key. An entry, anchor or end mark that was not
     genuine under the old key is not made genuine: Verify still reports it."""
     rows = tx.activity_rows()
-    end_held = _end_holds(tx.get_setting(END_KEY), rows, old)
+    end_held = _end_holds(tx.get_setting(END_KEY), tx.last_activity(), old)
     raw = tx.get_setting(ANCHOR_KEY)
     stored = _read_anchor(raw)
     old_prev = new_prev = GENESIS if raw is None or stored is None else stored[0]
@@ -118,8 +123,20 @@ class ActivityRecorder:
         event = ActivityEvent(
             ts, self._device_id, category, action_type, decision, outcome, receipt_id, error_code
         )
-        prev = tx.last_activity_mac() or self.anchor(tx)
-        row = chain(event, prev, self._mac)
+        self.check_end(tx, ts)
+        return self._append(tx, event)
+
+    def check_end(self, tx: Tx, ts: datetime) -> None:
+        """Before anything is added: a new entry must not cover up that older ones are gone."""
+        if not _end_holds(tx.get_setting(END_KEY), tx.last_activity(), self._mac):
+            self.note_gap(tx, ts)
+
+    def note_gap(self, tx: Tx, ts: datetime) -> None:
+        self._append(tx, ActivityEvent(ts, self._device_id, "security", GAP))
+
+    def _append(self, tx: Tx, event: ActivityEvent) -> int:
+        last = tx.last_activity()
+        row = chain(event, self.anchor(tx) if last is None else last[1], self._mac)
         seq = tx.append_activity(row)
         tx.set_setting(END_KEY, _end_value(self._mac, seq, row.row_mac))
         return seq
@@ -154,7 +171,7 @@ class ActivityService:
         with self._store.transaction() as tx:
             rows = tx.activity_rows()
             raw = tx.get_setting(ANCHOR_KEY)
-            end = tx.get_setting(END_KEY)
+            end_holds = _end_holds(tx.get_setting(END_KEY), tx.last_activity(), self._mac)
         if raw is None:
             anchor = GENESIS
         else:
@@ -165,9 +182,19 @@ class ActivityService:
                 return ChainResult(False, 0, 0)
             anchor = stored[0]
         result = verify_chain(rows, anchor, self._mac)
-        if result.ok and not _end_holds(end, rows, self._mac):
+        if not result.ok:
+            return result
+        gap = next((i for i, row in enumerate(rows) if _is_gap(row)), None)
+        if gap is not None:
+            return ChainResult(False, gap, gap)  # entries before this one are missing
+        if not end_holds:
             return ChainResult(False, len(rows), len(rows))  # the newest entries are missing
         return result
+
+    def check_end(self) -> None:
+        """At start-up, so a cut shows even if nothing else is recorded."""
+        with self._store.transaction() as tx:
+            self._recorder.check_end(tx, self._clock.now())
 
     def delete_all(self, action: str = "history.delete") -> int:
         """Delete every row, keep the chain verifiable, and record that history was deleted."""
@@ -183,6 +210,7 @@ class ActivityService:
             last = rows[-1]
             removed = tx.purge_activity_through(last.seq or 0)
             tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
+        seal_end(tx, self._mac)  # the owner deleted these: nothing is missing
         self._recorder.record(tx, now, "security", action_type=action)
         return removed
 
@@ -202,6 +230,7 @@ class ActivityService:
         prefix is removed (stopping at the first newer row), so the chain stays contiguous."""
         cutoff = now - retention
         with self._store.transaction() as tx:
+            self._recorder.check_end(tx, now)
             rows = tx.activity_rows()
             prefix = []
             for row in rows:
@@ -213,6 +242,9 @@ class ActivityService:
             last = prefix[-1]
             removed = tx.purge_activity_through(last.seq or 0)
             tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
+            seal_end(tx, self._mac)
+            if any(_is_gap(row) for row in prefix):
+                self._recorder.note_gap(tx, now)  # clean-up doesn't make the history whole
             self._recorder.record(tx, now, "security", action_type="history.retention")
         return removed
 
@@ -248,6 +280,7 @@ _SECURITY = {
     "identity.code_used": "Recovery code used",
     "identity.code_wrong": "Wrong recovery code entered",
     "session.not_watched": "Windows did not report screen locks to Eva",
+    GAP: "Entries are missing here: the history was changed outside Eva",
     "history.delete": "Activity history deleted",
     "history.retention": "Old activity history removed",
     "data.retention": "Old reminders and requests removed",

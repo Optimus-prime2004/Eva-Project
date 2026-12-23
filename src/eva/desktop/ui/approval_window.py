@@ -153,13 +153,13 @@ class ApprovalWindow(QWidget):
         band.addStretch(1)
         band.addWidget(IconLabel("clock", role="text_muted", size=16))
         self.countdown_label = label("", role="small")
-        self.countdown_label.setAccessibleName("Time left")
+        self.countdown_label.setAccessibleDescription("Time left")
         band.addWidget(self.countdown_label)
 
         self.expiry_bar = ExpiryBar()
 
         self.title_label = label(view.title, role="title")
-        self.title_label.setAccessibleName("Request")
+        self.title_label.setAccessibleDescription("Request")
         lead = wrapped(
             "Eva will do this only if you approve it here. Nothing typed in the chat can "
             "approve a request.",
@@ -186,7 +186,7 @@ class ApprovalWindow(QWidget):
                 self._add_detail(ROW_ICONS.get(name, "info"), name, wrapped(value, role="detail"))
         self.request_label = label(view.display_id, role="mono")
         self.request_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.request_label.setAccessibleName("Request number")
+        self.request_label.setAccessibleDescription("Request number")
         self._add_detail("info", "Request", self.request_label)
 
         # How this approval is verified, on a band of its own; a demo says it verifies nothing.
@@ -201,7 +201,7 @@ class ApprovalWindow(QWidget):
             Qt.AlignmentFlag.AlignTop,
         )
         self.verification_label = wrapped(view.approval_label, role="detail")
-        self.verification_label.setAccessibleName("Verification")
+        self.verification_label.setAccessibleDescription("Verification")
         notice.addWidget(self.verification_label, 1)
 
         self.status_label = wrapped("", status=True)
@@ -293,7 +293,7 @@ class ApprovalWindow(QWidget):
         row.addWidget(label(name, role="field"))
         shown = wrapped(value, role="exact" if name in EXACT_ROWS else "value")
         exact = ", exact text" if name in EXACT_ROWS else ""
-        shown.setAccessibleName(f"{name}{exact}")
+        shown.setAccessibleDescription(f"{name}{exact}")
         shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         row.addWidget(shown)
         self._first.addLayout(row)
@@ -304,8 +304,8 @@ class ApprovalWindow(QWidget):
         self._grid.addWidget(IconLabel(icon_name, size=16), row, 0, middle)
         self._grid.addWidget(label(name, role="field"), row, 1, middle)
         self._grid.addWidget(value, row, 2)
-        if not value.accessibleName():
-            value.setAccessibleName(name)
+        if not value.accessibleDescription():
+            value.setAccessibleDescription(name)
         self._values[name] = value
 
     def fit_to(self, area: QRect) -> None:

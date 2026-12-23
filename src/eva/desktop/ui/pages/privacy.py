@@ -196,7 +196,7 @@ class PrivacyPage(QWidget):
         owner.add_row(self.code_row)
         page.add(owner)
         self.owner_result = wrapped("", tone="error")
-        self.owner_result.setAccessibleName("Windows Hello result")
+        self.owner_result.setAccessibleDescription("Windows Hello result")
         self.owner_result.hide()
         page.add(self.owner_result)
         page.add(wrapped(DEMO_NOTE if controller.demo else HELLO_LIMITS, role="small"))
@@ -240,8 +240,9 @@ class PrivacyPage(QWidget):
         controls.add_row(
             SettingRow(
                 "Private mode",
-                "Leaves reminder text out of notices and off the Home page, and your name out of "
-                "the greeting, for when others can see your screen. Reminders still shows them.",
+                "Starts a new conversation, and leaves reminder text out of notices and your name "
+                "out of the greeting, for when others can see your screen. What you type stays on "
+                "Home, and Reminders still shows everything.",
                 self.private_toggle,
             )
         )
@@ -288,7 +289,7 @@ class PrivacyPage(QWidget):
         preview_box = QHBoxLayout(preview_row)
         preview_box.setContentsMargins(4, 0, 0, 0)
         self.preview_label = wrapped("", role="small")
-        self.preview_label.setAccessibleName("Clean-up preview")
+        self.preview_label.setAccessibleDescription("Clean-up preview")
         self.clean_button = button("Clean up now", name="Clean up old data now")
         self.clean_button.clicked.connect(self._clean_now)
         preview_box.addWidget(self.preview_label, 1)
@@ -337,7 +338,7 @@ class PrivacyPage(QWidget):
         )
         page.add(deletion)
         self.result_label = wrapped("", role="small")
-        self.result_label.setAccessibleName("Deletion result")
+        self.result_label.setAccessibleDescription("Deletion result")
         page.add(self.result_label)
         page.finish()
 

@@ -551,10 +551,14 @@ class SqliteTx:
         return int(cur.lastrowid or 0)
 
     def last_activity_mac(self) -> bytes | None:
+        last = self.last_activity()
+        return None if last is None else last[1]
+
+    def last_activity(self) -> tuple[int, bytes] | None:
         row = self._c.execute(
-            "SELECT row_mac FROM activity_log ORDER BY seq DESC LIMIT 1"
+            "SELECT seq, row_mac FROM activity_log ORDER BY seq DESC LIMIT 1"
         ).fetchone()
-        return None if row is None else _mac_bytes(row[0])
+        return None if row is None else (int(row[0]), _mac_bytes(row[1]))
 
     def activity_rows(self) -> list[ChainedEvent]:
         rows = self._c.execute(

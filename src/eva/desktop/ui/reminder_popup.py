@@ -65,7 +65,7 @@ class ReminderPopup(QWidget):
         self.heading.setStyleSheet("font-weight: 600;")
         self.count_label = label("", role="caption")
         self.title_label = wrapped("", role="heading")
-        self.title_label.setAccessibleName("Reminder")
+        self.title_label.setAccessibleDescription("Reminder")
         self.when_label = wrapped("", role="small")
         self.late_label = wrapped("", tone="warning")
         self.dismiss_button = button("Dismiss", name="Dismiss reminder", kind="primary")

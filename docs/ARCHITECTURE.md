@@ -306,7 +306,7 @@ Evaluation order (first failing rule wins):
 |---|---|---|
 | Emergency pause (top bar, tray, quick ask, typed `pause everything`) | Cancels every pending approval, stops executing work at the next safe point, kills workers (E1+), blocks new actions until resumed with Windows Hello. Since E0.1, reminder text is hidden in cards and lists until Resume. The paused state is stored and survives a restart | E0, E0.1 |
 | Lock (top bar, tray, quick ask) | Since E0.1 enforced in `EvaCore` and the policy engine: private reads, settings changes, deletes, dismissing cards, resume and new requests are refused (`LockedError`); pending approvals are canceled; the screen shows only the lock page and reminder cards read "A reminder is due". The lock is stored and survives a restart. Since E1a, unlocking needs Windows Hello, Eva locks when Windows locks, sleeps or switches user, and a folder with an owner always starts locked | E0 (screen), E0.1 (core), E1a (Hello, Windows) |
-| Private mode (Privacy page) | Reminder text stays out of cards and Home, the name out of the greeting. Turning it off needs Windows Hello | E1a |
+| Private mode (Privacy page) | Starts a new conversation; reminder text stays out of cards, the name out of the greeting. What is typed afterwards stays on Home. Turning it off needs Windows Hello | E1a |
 | Lockdown (Privacy page) | Lock, plus no quick ask. Survives a restart; ending it needs Windows Hello | E1a |
 | Remote kill switch | One control disables all remote requests and revokes pending approvals (spec §4) | E3/E5; E0 shows it as "Remote access: off, not available in this build" |
 | Guest, Sleep, Remote, Security | Authority-reducing modes from spec §6A | Guest with E2; layout modes in P2 |
@@ -638,7 +638,7 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 - **Dialogs:** destructive actions ask first with Cancel focused; Clear personal data needs the typed word "clear" and Factory reset "reset". Dialogs scroll on short screens with their buttons in view.
 
 - **Setting up (E1a):** Windows Hello, the recovery code, typing it back, done. One dialog, a scrolling body and fixed buttons; the code comes first on its page, so it never sits below the edge of a short window.
-- **Lock screen (E1a):** one main button for the one way in: Unlock with Windows Hello, Set up Windows Hello, Use recovery code, or Unlock (demo).
+- **Lock screen (E1a):** one main button for the one way in: Unlock with Windows Hello, Set up Windows Hello, Use recovery code, Start fresh (no code left), or Unlock (demo). Under Unlock, a second way: the recovery code, or, without one, "Windows Hello no longer works".
 - **Start-up recovery (E1a):** the same recovery dialog, when Windows can't open the key: type the code, or start fresh.
 - **Demo folder (E1a):** a strip above the top bar, "(demo)" in the title, and a line on the approval window, reminder card, quick ask, lock screen and tray.
 

@@ -568,7 +568,7 @@ def test_short_messages_stay_on_one_line(ui: Ui, qtbot: QtBot) -> None:
     said = [
         w
         for w in ui.window.home.transcript.findChildren(QLabel)
-        if w.accessibleName() == "You said"
+        if w.accessibleDescription() == "You said"
     ]
     assert len(said) == 1
     text = said[0]
@@ -580,7 +580,7 @@ def test_long_messages_wrap_inside_the_window(ui: Ui, qtbot: QtBot) -> None:
     ui.window.resize(600, 600)
     ui.say(qtbot, "remind me to " + "really " * 30 + "stretch in 10 minutes")
     labels = ui.window.home.transcript.findChildren(QLabel)
-    said = next(w for w in labels if w.accessibleName() == "You said")
+    said = next(w for w in labels if w.accessibleDescription() == "You said")
     qtbot.waitUntil(said.isVisible, timeout=1000)
     right = said.mapTo(ui.window, QPoint(said.width(), 0)).x()
     assert right <= ui.window.width()

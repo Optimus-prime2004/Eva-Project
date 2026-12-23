@@ -1,7 +1,8 @@
 """Setting up Windows Hello and the recovery code, and using that code later.
 
-The recovery code is on screen once, in one window that Windows leaves out of screenshots. It is
-never put on the clipboard, saved or logged, and it goes as soon as Eva locks or the window closes.
+The recovery code is on screen once, in one window that Windows leaves out of screenshots, and so
+is the window it is typed in later. Eva never puts it on the clipboard, saves or logs it, and it
+goes as soon as Eva locks or the window closes.
 """
 
 from __future__ import annotations
@@ -10,7 +11,14 @@ from collections.abc import Callable
 from enum import IntEnum
 
 from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication, QHideEvent, QResizeEvent, QShowEvent
+from PySide6.QtGui import (
+    QGuiApplication,
+    QHideEvent,
+    QKeyEvent,
+    QKeySequence,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -53,7 +61,8 @@ HELLO_POINTS = (
     (
         "key",
         "Windows asks twice now",
-        "Once to create Eva's key in Windows, and once to check that it works.",
+        "Once to create Eva's key in Windows, and once to check that it works. It asks again "
+        "when you confirm your recovery code.",
     ),
 )
 NOT_AVAILABLE = (
@@ -83,6 +92,10 @@ AGAIN_TEXT = (
     "seen it, replace it in Privacy and security."
 )
 REPLACED_TEXT = "Your new recovery code works now. The old one no longer opens anything."
+LATER_TEXT = (
+    "Windows Hello is set up. You have no recovery code yet: without one, a PIN reset would leave "
+    "your data closed for good. Eva keeps offering it."
+)
 FRESH_START = Confirmation(
     "Set your data aside and start fresh?",
     "Eva will close and move its files into a new folder beside its data folder. Nothing is "
@@ -175,7 +188,7 @@ class SetupDialog(_FittedDialog):
         ):
             self._stack.addWidget(scrolled(page, name))
         self.status_label = wrapped("", role="small")
-        self.status_label.setAccessibleName("Setup status")
+        self.status_label.setAccessibleDescription("Setup status")
         self.status_label.hide()
         self.second_button = button("Not now", kind="ghost")
         self.main_button = button("Set up Windows Hello", kind="primary")
@@ -212,7 +225,8 @@ class SetupDialog(_FittedDialog):
         inner.setContentsMargins(16, 18, 16, 18)
         self.code_label = wrapped("", role="code")
         self.code_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        self.code_label.setAccessibleName("Recovery code")
+        self.code_label.setAccessibleDescription("Recovery code")
+        self.code_label.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # so a screen reader gets there
         inner.addWidget(self.code_label)
         box.addWidget(frame)  # above the explanation: never below the edge of a short window
         box.addWidget(wrapped(CODE_NOTE))
@@ -309,6 +323,10 @@ class SetupDialog(_FittedDialog):
             self.copy_input.setText("")
             self._go(Step.CODE)
             return
+        copies = self._controller.upgrade_copies() if self.step() is Step.CODE else 0
+        if copies and not self._replacing:
+            self._finish(LATER_TEXT)  # these must not go unmentioned
+            return
         self.reject()
 
     def _enrol(self) -> None:
@@ -336,12 +354,14 @@ class SetupDialog(_FittedDialog):
         if not self._code or not self._controller.recovery_code_copied(typed, self._code):
             self.say("That doesn't match the code. Compare your copy with it again.", problem=True)
             return
-        self.say(ANSWER_PROMPT if self._replacing else "Saving")
+        self.say(ANSWER_PROMPT)
         self.main_button.setEnabled(False)
         self._controller.confirm_recovery_code(self._code, self._confirmed)
 
     def _confirmed(self, result: bool | None, problem: str) -> None:
         if self._gone:
+            if result:
+                self._controller.tell_code_change()
             return
         if not result:
             self.main_button.setEnabled(True)
@@ -349,6 +369,7 @@ class SetupDialog(_FittedDialog):
             return
         self.copy_input.setText("")
         self._finish(REPLACED_TEXT if self._replacing else READY_TEXT)
+        self._controller.code_change_told()
 
     def _finish(self, text: str) -> None:
         self.done_label.setText(text)
@@ -380,7 +401,10 @@ class SetupDialog(_FittedDialog):
         self.copy_input.setText("")
 
     def _controls(self) -> None:
-        if self._controller.locked and self.step() is not Step.HELLO:
+        # On the first step the lock may be the reason for being here, unless it also took away
+        # the leave to set up: then this window can do nothing more.
+        on_first = self.step() is Step.HELLO and self._controller.core.may_enrol
+        if self._controller.locked and not on_first:
             self.reject()
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
@@ -392,6 +416,8 @@ class SetupDialog(_FittedDialog):
         if not event.spontaneous():
             self._gone = True
             self._forget_code()
+            if self._start is Step.HELLO:
+                self._controller.end_enrolment()
 
 
 class RecoveryDialog(_FittedDialog):
@@ -409,10 +435,12 @@ class RecoveryDialog(_FittedDialog):
         check: Callable[[str], CodeCheck] | None,
         wait: Callable[[], int] = lambda: 0,
         title: str = "Use your recovery code",
+        hide_from_capture: Callable[[int], object] = lambda _window: None,
     ) -> None:
         super().__init__(parent, title)
         self._check = check
         self._wait = wait
+        self._hide_from_capture = hide_from_capture
         self.code = ""  # the code that worked
         page, box = _step_page("key" if check else "alert", title)
         box.addWidget(wrapped(lead, role="muted"))
@@ -421,7 +449,7 @@ class RecoveryDialog(_FittedDialog):
         self.input.returnPressed.connect(self._try)
         box.addWidget(self.input)
         self.status_label = wrapped("", tone="error")
-        self.status_label.setAccessibleName("Recovery result")
+        self.status_label.setAccessibleDescription("Recovery result")
         self.status_label.hide()
         box.addWidget(self.status_label)
         box.addStretch(1)
@@ -471,6 +499,10 @@ class RecoveryDialog(_FittedDialog):
         self.status_label.setText(text)
         self.status_label.setVisible(bool(text))
 
+    def forget(self) -> None:
+        """Windows locked: what was typed so far must not wait on the screen."""
+        self.input.setText("")
+
     def _sync_wait(self) -> None:
         left = self._wait() if self._check is not None else 0
         self.continue_button.setEnabled(left == 0)
@@ -484,15 +516,35 @@ class RecoveryDialog(_FittedDialog):
             self._timer.stop()
             self._say("")
 
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self._hide_from_capture(int(self.winId()))
+
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802 - Qt override
         super().hideEvent(event)
         if not event.spontaneous():
             self._timer.stop()
-            self.input.setText("")
+            self.forget()
+
+
+class _CodeField(QLineEdit):
+    """Takes a paste but gives nothing back: Windows can keep a history of its clipboard."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.setDragEnabled(False)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
+        keys = QKeySequence.StandardKey
+        if event.matches(keys.Copy) or event.matches(keys.Cut):
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 def _code_input() -> QLineEdit:
-    field = QLineEdit()
+    field = _CodeField()
     field.setAccessibleName("Recovery code")
     field.setPlaceholderText("XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX")
     field.setMaxLength(64)

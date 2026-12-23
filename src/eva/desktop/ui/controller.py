@@ -102,6 +102,10 @@ _PROBLEMS = {
     ),
     "bad_key": "This PC's Windows Hello uses a key that Eva can't check. Nothing was changed.",
     "no_recovery": "A demo folder has no recovery code.",
+    "enrol_expired": (
+        "That took too long, so Eva has to check again that it is you. Close this window and "
+        "start again."
+    ),
     HelloStatus.CANCELED: "Windows Hello was canceled, so nothing was changed.",
     HelloStatus.NOT_FOUND: (
         "Windows no longer has the Hello key that Eva uses. This happens after a PIN reset or on "
@@ -119,6 +123,16 @@ _PROBLEMS = {
     ),
     HelloStatus.FAILED: "Windows Hello reported a problem, so nothing was changed. Try again.",
 }
+NO_CODE_PROBLEM = (
+    "Windows no longer has the Hello key that Eva uses. This happens after a PIN reset or on "
+    "another PC. There is no recovery code for this data either, so what is left is to start "
+    "fresh: Eva's lock screen offers it."
+)
+FAILED_PROBLEM = "Something went wrong inside Eva, so this may not be done. Check, then try again."
+REPLACED_NOTICE = (
+    "Your new recovery code works now, and the old one no longer opens anything. If you don't "
+    "have the new one on paper, replace it again in Privacy and security."
+)
 WAITING = "waiting"  # approve(): Windows Hello is asking; the answer comes through ``done``
 BUSY = "busy"  # approve(): another prompt is open; the request still waits
 NOT_VERIFIED = "not_verified"  # approve(): no yes from Windows Hello; the request is canceled
@@ -132,6 +146,11 @@ def _ignore(_result: object, _problem: str) -> None:
 
 def problem_text(code: str) -> str:
     return _PROBLEMS.get(code, _PROBLEMS["not_verified"])
+
+
+def failure_text(code: str) -> str:
+    """Why an approval that was given did not end in the action."""
+    return _FAILURE_TEXT.get(code, "That request could not be completed.")
 
 
 @dataclass(frozen=True)
@@ -162,6 +181,7 @@ class DesktopController(QObject):
     identity_changed = Signal()  # Windows Hello or the recovery code was set up or replaced
     asking_changed = Signal(bool)  # a Windows Hello prompt is open
     fresh_start_requested = Signal()  # the app closes, then sets its data folder aside
+    resume_refused = Signal(str)  # why Eva is still paused
 
     def __init__(
         self,
@@ -357,12 +377,17 @@ class DesktopController(QObject):
         def carry_out(proof: Proof | None) -> T | None:
             try:
                 result = work(proof)
+            except SettingError:
+                done(None, "Eva does not accept that value.")
             except SetupNeededError:
                 done(None, SETUP_PROBLEM)
             except LockedError:
                 done(None, LOCKED_PROBLEM)
             except NotVerifiedError as refused:
-                done(None, problem_text(refused.code))
+                done(None, self._problem(refused.code))
+            except Exception:  # whoever asked must not wait for ever; the log gets the error
+                done(None, FAILED_PROBLEM)
+                raise
             else:
                 done(result, "")
                 return result
@@ -373,8 +398,13 @@ class DesktopController(QObject):
         if self._core.locked and not while_locked:  # don't ask for a PIN that can't help
             done(None, LOCKED_PROBLEM)
             return None
-        self._ask(action, answered, lambda code: done(None, problem_text(code)))
+        self._ask(action, answered, lambda code: done(None, self._problem(code)))
         return None
+
+    def _problem(self, code: str) -> str:
+        if code == HelloStatus.NOT_FOUND and not self._core.has_recovery_code:
+            return NO_CODE_PROBLEM
+        return problem_text(code)
 
     @property
     def asking(self) -> bool:
@@ -401,7 +431,7 @@ class DesktopController(QObject):
         hello = self._hello
         if hello is None or hello.busy or not self._core.may_enrol:
             code = HelloStatus.UNAVAILABLE if hello is None else HelloStatus.BUSY
-            done(None, problem_text(code if hello is None or hello.busy else "not_verified"))
+            done(None, problem_text(code if hello is None or hello.busy else "enrol_expired"))
             return
         name = f"Eva.Owner.{secrets.token_hex(8)}"
 
@@ -457,6 +487,13 @@ class DesktopController(QObject):
 
         self._with_owner(ENROL_AGAIN, allow, done)
 
+    def end_enrolment(self) -> None:
+        self._core.end_enrolment()
+
+    @property
+    def has_recovery_code(self) -> bool:
+        return self._core.has_recovery_code
+
     def new_recovery_code(self) -> str | None:
         try:
             return self._core.new_recovery_code()
@@ -467,7 +504,7 @@ class DesktopController(QObject):
         return self._core.recovery_code_copied(typed, code)
 
     def confirm_recovery_code(self, code: str, done: Done[bool]) -> None:
-        """The first code just starts to work. One that replaces another needs Windows Hello."""
+        """Needs Windows Hello, also for the first code."""
 
         def confirm(proof: Proof | None) -> bool:
             self._core.confirm_recovery_code(code, proof)
@@ -475,15 +512,17 @@ class DesktopController(QObject):
             self.activity_changed.emit()
             return True
 
-        if self._core.identity is not IdentityState.UNFINISHED:
-            self._with_owner(NEW_RECOVERY_CODE, confirm, done)
-            return
-        try:
-            confirm(None)
-        except LockedError:
-            done(None, LOCKED_PROBLEM)
-            return
-        done(True, "")
+        self._with_owner(NEW_RECOVERY_CODE, confirm, done)
+
+    def code_change_told(self) -> None:
+        if self._core.code_change_untold:
+            self._core.code_change_told()
+
+    def tell_code_change(self) -> None:
+        """A replaced code whose window could not say so any more: say it here."""
+        if self._core.code_change_untold:
+            self._say(REPLACED_NOTICE)
+            self._core.code_change_told()
 
     def use_recovery_code(self, code: str) -> CodeCheck:
         return self._core.use_recovery_code(code)
@@ -569,7 +608,12 @@ class DesktopController(QObject):
             return None
         self.messages.append(ChatMessage("you", text))
         self._set_presence(OrbState.PROCESSING)
-        turn = self._core.submit_text(text)
+        try:
+            turn = self._core.submit_text(text)
+        except Exception:  # "pause" may have worked without being saved: show how things are
+            self.conversation_changed.emit()
+            self._after_control()
+            raise
         self.messages.append(ChatMessage("eva", turn.reply_text, turn.label))
         self.conversation_changed.emit()
         if turn.control is not None:
@@ -644,7 +688,7 @@ class DesktopController(QObject):
             if not self._still_pending(request_id):
                 return
             self._core.cancel_request(request_id, "not_verified")
-            self._refused(f"{problem_text(code)} The request was canceled.")
+            self._refused(f"{self._problem(code)} The request was canceled.")
             finish(ApproveOutcome(False, NOT_VERIFIED))
 
         self._ask(action, got, failed)
@@ -665,7 +709,7 @@ class DesktopController(QObject):
             self._settle.start(SUCCESS_SETTLE_MS)
             self._approvals_moved()
         else:
-            self._refused(_FAILURE_TEXT.get(outcome.code, "That request could not be completed."))
+            self._refused(failure_text(outcome.code))
         return outcome
 
     def _refused(self, text: str) -> None:
@@ -864,7 +908,11 @@ class DesktopController(QObject):
         if self._core.paused:
             self._with_owner(RESUME, self._core.resume, self._resumed)
             return
-        canceled = self._core.pause()
+        try:
+            canceled = self._core.pause()
+        except Exception:
+            self._after_control()  # paused all the same, only not saved
+            raise
         suffix = (
             f" {canceled} pending request{'s' if canceled != 1 else ''} canceled."
             if canceled
@@ -875,7 +923,9 @@ class DesktopController(QObject):
 
     def _resumed(self, _result: None, problem: str) -> None:
         if self._core.paused:
-            self._say("Eva is locked. Unlock it, then resume." if self.locked else problem)
+            text = "Eva is locked. Unlock it, then resume." if self.locked else problem
+            self._say(text)
+            self.resume_refused.emit(text)
             return
         self._say("Eva resumed. New requests are allowed again.")
         self._after_control()
@@ -890,18 +940,22 @@ class DesktopController(QObject):
         self._after_control()
 
     def lock(self) -> None:
-        self._core.lock()
-        self._after_control()
+        try:
+            self._core.lock()
+        finally:  # locked even if that could not be saved, so the screen follows
+            self._after_control()
 
     def lock_with_windows(self) -> None:
-        """Windows locked, switched user or went to sleep. The screen follows even if saving
-        the lock failed: the core is closed either way."""
+        """Windows locked, switched user or went to sleep. Before Windows Hello is set up Eva
+        does not lock, since nothing could unlock it; it clears the screen instead."""
         if self._closed:
             return
         try:
             self._core.lock(by_windows=True)
         finally:
             self._after_control()
+        if not self._core.locked:
+            self.new_conversation()
 
     def unlock(self, done: Done[None] = _ignore) -> None:
         def unlock(proof: Proof | None) -> None:
@@ -913,6 +967,7 @@ class DesktopController(QObject):
     def _after_unlock(self) -> None:
         self.identity_changed.emit()
         self._after_control()
+        self.tell_code_change()
         wrong = self._core.take_recovery_warnings()
         if wrong:
             times = (
@@ -934,10 +989,14 @@ class DesktopController(QObject):
 
     def set_private(self, on: bool, done: Done[None] = _ignore) -> None:
         def change(proof: Proof | None) -> None:
-            self._core.set_private(on, proof)
-            self._after_control()
-            self.reminders_changed.emit()
-            self.settings_changed.emit("profile.display_name")
+            try:
+                self._core.set_private(on, proof)
+            finally:
+                if on:  # what was said so far may name reminders
+                    self.new_conversation()
+                self._after_control()
+                self.reminders_changed.emit()
+                self.settings_changed.emit("profile.display_name")
 
         if on:  # never needs the owner: it only hides more
             change(None)
@@ -946,8 +1005,10 @@ class DesktopController(QObject):
         self._with_owner(LEAVE_PRIVATE, change, done)
 
     def start_lockdown(self) -> None:
-        self._core.start_lockdown()
-        self._after_control()
+        try:
+            self._core.start_lockdown()
+        finally:
+            self._after_control()
 
     def _after_control(self) -> None:
         self.controls_changed.emit()

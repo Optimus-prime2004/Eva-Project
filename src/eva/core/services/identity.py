@@ -40,6 +40,7 @@ from eva.core.timeutil import utc_iso
 KIND_KEY = "folder.kind"
 OWNER_KEY = "identity.owner"
 CHALLENGE_TTL = timedelta(seconds=120)
+ENROL_WITHIN = 5 * 60  # seconds, from being verified to creating the new credential
 MIN_KEY_BITS = 2048
 _KIND_CONTEXT = b"eva:v1:folder-kind:"
 _OWNER_CONTEXT = b"eva:v1:owner:"
@@ -227,7 +228,8 @@ class IdentityService:
         self._device_id = device_id
         self._vault = vault
         self._open: dict[str, _Open] = {}
-        self._may_enrol = False  # the owner was just verified for it, by Hello or by the code
+        # Until when the owner, just verified by Hello or by the code, may enrol again. Monotonic.
+        self._enrol_until: float | None = None
         with store.transaction() as tx:
             self._demo = is_demo_mark(tx.get_setting(KIND_KEY), mac)
         self._credential: Credential | None = None
@@ -250,7 +252,9 @@ class IdentityService:
 
     @property
     def may_enrol(self) -> bool:
-        return self._may_enrol or self._state is IdentityState.NOT_SET_UP
+        if self._state is IdentityState.NOT_SET_UP:
+            return True
+        return self._enrol_until is not None and self._clock.monotonic() < self._enrol_until
 
     def refresh(self) -> IdentityState:
         """Read the state again. Anything that does not add up is DAMAGED, never "not set up":
@@ -346,7 +350,7 @@ class IdentityService:
     def cancel_all(self) -> None:
         """Pause, Stop, Lock and a Windows lock: a signature that arrives later is useless."""
         self._open.clear()
-        self._may_enrol = False
+        self.end_enrolment()
 
     def cancel_request(self, request_id: str) -> None:
         self._open = {
@@ -382,11 +386,14 @@ class IdentityService:
 
     def allow_enrolment(self) -> None:
         """The owner was verified, by Hello or by the recovery code, to replace the credential."""
-        self._may_enrol = True
+        self._enrol_until = self._clock.monotonic() + ENROL_WITHIN
+
+    def end_enrolment(self) -> None:
+        self._enrol_until = None
 
     def enrolment_challenge(self, public_key: bytes) -> Challenge:
         if self._demo or not self.may_enrol:
-            raise NotVerifiedError("not_verified")
+            raise NotVerifiedError("enrol_expired")
         if _rsa_key(public_key) is None:
             raise NotVerifiedError("bad_key")
         return self._issue(_enrolment(public_key), CHALLENGE_TTL)
@@ -395,7 +402,7 @@ class IdentityService:
         """Record the new credential once it has signed a challenge. Returns the name of the
         one it replaced, so Windows can forget it."""
         if self._demo or not self.may_enrol:
-            raise NotVerifiedError("not_verified")
+            raise NotVerifiedError("enrol_expired")
         now = self._clock.now()
         fresh = Credential(new_id(), "windows_hello", name, public_key, now)
         self._verify(proof, _enrolment(public_key), fresh)

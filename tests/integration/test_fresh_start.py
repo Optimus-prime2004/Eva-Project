@@ -103,10 +103,50 @@ def test_putting_back_never_replaces_a_file(tmp_path: Path) -> None:
     assert (layout.root / MARKER).exists()
 
 
-@pytest.mark.parametrize("name", ["", "..\\elsewhere", "../elsewhere", "C:\\Windows", ".."])
+@pytest.mark.parametrize("name", ["..\\elsewhere", "../elsewhere", "C:\\Windows", ".."])
 def test_an_edited_marker_cannot_reach_another_folder(tmp_path: Path, name: str) -> None:
     layout = _folder(tmp_path)
     before = _files(layout.root)
     (layout.root / MARKER).write_text(name)
     assert put_back(layout) is False
     assert _files(layout.root) == {**before, MARKER: name}
+
+
+# -- found by the E1a review --------------------------------------------------------------------
+
+
+def test_a_full_disk_leaves_no_trace_of_the_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = _folder(tmp_path)
+    before = _files(layout.root)
+
+    def full(_fd: int) -> None:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("eva.infra.security.keyring.os.fsync", full)
+        with pytest.raises(OSError, match="disk full"):
+            set_aside(layout, NOW)
+    assert _files(layout.root) == before
+    assert [p.name for p in tmp_path.iterdir()] == ["Eva"]
+    assert put_back(layout) is True
+
+
+@pytest.mark.parametrize("left", [b"", b"\0" * 26])
+def test_an_empty_marker_does_not_keep_eva_from_starting(tmp_path: Path, left: bytes) -> None:
+    # What a full disk or a power cut can leave: a note without a name, and nothing moved.
+    layout = _folder(tmp_path)
+    before = _files(layout.root)
+    (layout.root / MARKER).write_bytes(left)
+    assert put_back(layout) is True
+    assert _files(layout.root) == before
+
+
+@pytest.mark.parametrize("gone", ["keys", "eva.db"])
+def test_an_empty_marker_with_files_missing_is_not_ignored(tmp_path: Path, gone: str) -> None:
+    layout = _folder(tmp_path)
+    (layout.root / gone).rename(tmp_path / "elsewhere")
+    (layout.root / MARKER).write_bytes(b"")
+    assert put_back(layout) is False
+    assert (layout.root / MARKER).exists()

@@ -43,7 +43,8 @@ def compose(*args, **kwargs):
     def look():
         out["seen"] = {"locked": c.controller.locked, "setup": len(dialogs(SetupDialog)),
                        "reminders": 0 if c.controller.locked else len(c.core.reminders()),
-                       "title": c.window.windowTitle(), "demo": c.controller.demo}
+                       "title": c.window.windowTitle(), "demo": c.controller.demo,
+                       "app": appmod.QApplication.applicationDisplayName()}
         for d in dialogs(SetupDialog):
             d.main_button.click()
             out["seen"]["after setup"] = [c.controller.locked, len(c.core.reminders())]
@@ -121,7 +122,7 @@ def test_a_normal_folder_with_an_owner_starts_locked(tmp_path: Path) -> None:
     out = _start(root)
     assert out["code"] == 0 and out["notices"] == []
     assert out["seen"]["locked"] is True and out["seen"]["setup"] == 0
-    assert out["seen"]["title"] == "Eva"
+    assert out["seen"]["title"] == "Eva" and out["seen"]["app"] == "Eva"
 
 
 @pytest.mark.parametrize("loss", ["missing", "another Windows account"])
@@ -185,4 +186,21 @@ def test_a_new_demo_folder_says_what_it_is_and_has_made_up_reminders(tmp_path: P
     out = _start(tmp_path / "Eva", flag="--demo")
     assert out["seen"]["demo"] is True and "demo" in out["seen"]["title"]
     assert out["seen"]["reminders"] == 3
+    # Windows adds this name to the title of every window, confirmations and the tour included.
+    assert out["seen"]["app"] == "Eva (demo)"
     assert _start(tmp_path / "Eva", flag="--demo")["seen"]["reminders"] == 3  # only once
+
+
+def test_an_empty_fresh_start_note_does_not_stop_eva(tmp_path: Path) -> None:
+    root, _code = _normal_folder(tmp_path)
+    (root / "fresh-start.txt").write_text("")
+    out = _start(root)
+    assert out["code"] == 0 and out["notices"] == []
+    assert not (root / "fresh-start.txt").exists()
+
+
+def test_a_fresh_start_note_eva_cannot_use_is_named(tmp_path: Path) -> None:
+    root, _code = _normal_folder(tmp_path)
+    (root / "fresh-start.txt").write_text("somewhere else")
+    out = _start(root)
+    assert out["code"] == 6 and "fresh-start.txt" in out["notices"][0]

@@ -152,7 +152,7 @@ class SettingsPage(QWidget):
         personal.add_row(SettingRow("Preferred name", NAME_HELP, name_box))
         page.add(personal)
         self.name_status = label("", role="small")
-        self.name_status.setAccessibleName("Name status")
+        self.name_status.setAccessibleDescription("Name status")
         self.name_status.setVisible(False)  # takes no room until there is something to say
         page.add(self.name_status)
 
@@ -178,7 +178,7 @@ class SettingsPage(QWidget):
             )
         )
         self.hotkey_status = wrapped("Not registered in this session.", role="small")
-        self.hotkey_status.setAccessibleName("Shortcut status")
+        self.hotkey_status.setAccessibleDescription("Shortcut status")
         quick.add_row(_padded(self.hotkey_status))
         self.on_top_toggle = Toggle("Keep quick ask above other windows")
         self.on_top_toggle.toggled.connect(self._on_top)

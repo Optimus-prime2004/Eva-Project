@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import json
 import secrets
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -299,7 +300,9 @@ class FileRecoveryVault:
         self._ring.adopt(new.dek)
         with contextlib.suppress(OSError):  # a file held open: the next start finishes this
             settle_key_change(self._dir, new.key_check(), self._protector)
-        self._store.compact()  # pages written with the old key leave the write-ahead log
+        # The new code counts from here. Tidying up must not make it look as if it failed.
+        with contextlib.suppress(sqlite3.Error):
+            self._store.compact()  # pages written with the old key leave the write-ahead log
 
     def check(self, code: str) -> CodeCheck:
         path = recovery_file(self._dir, self._ring.key_check())

@@ -609,3 +609,74 @@ def test_opening_a_normal_folder_without_the_flag_is_the_default(tmp_path: Path)
         assert not core_for(env, ManualClock(T0 + timedelta(days=1))).demo
     finally:
         store.close()
+
+
+# -- found by the E1a review --------------------------------------------------------------------
+
+
+def test_a_windows_lock_before_setup_leaves_eva_usable(tmp_path: Path) -> None:
+    # Without Windows Hello on the PC nothing could ever end that lock, and nothing private is open.
+    env, clock = make_env(tmp_path, demo=False), ManualClock(T0)
+    core = core_for(env, clock)
+    core.submit_text("remind me to stretch")  # a question is open; leaving forgets it
+    core.lock(by_windows=True)
+    assert not core.locked and not core.awaiting_answer
+    assert not core_for(reopen(env), clock).locked
+    core = core_for(reopen(env), clock)
+    core.lock()  # the owner's own Lock stays until Windows Hello is set up
+    core.lock(by_windows=True)
+    assert core.locked
+
+
+@pytest.mark.parametrize("control", ["pause", "lock", "windows lock", "lockdown", "private"])
+def test_a_control_works_even_when_it_cannot_be_saved(
+    own: Owned, monkeypatch: pytest.MonkeyPatch, control: str
+) -> None:
+    request(own.core)
+
+    def full(*_a: object, **_k: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(own.core._controls, "_save", full)
+    act: dict[str, Callable[[], object]] = {
+        "pause": own.core.pause,
+        "lock": own.core.lock,
+        "windows lock": lambda: own.core.lock(by_windows=True),
+        "lockdown": own.core.start_lockdown,
+        "private": lambda: own.core.set_private(True),
+    }
+    with pytest.raises(OSError, match="disk full"):
+        act[control]()
+    assert {
+        "pause": own.core.paused, "lock": own.core.locked, "windows lock": own.core.locked,
+        "lockdown": own.core.lockdown, "private": own.core.private,
+    }[control]  # fmt: skip
+    if control != "private":  # what waited is canceled all the same
+        assert own.core._approvals.pending() == []
+
+
+def test_resume_that_cannot_be_saved_stays_paused(
+    own: Owned, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own.core.pause()
+
+    def full(*_a: object, **_k: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(own.core._controls, "_save", full)
+    with pytest.raises(OSError, match="disk full"):
+        own.core.resume(own.proof(RESUME))
+    assert own.core.paused
+
+
+@pytest.mark.parametrize("ends", ["time", "dialog"])
+def test_leave_to_enrol_again_runs_out(own: Owned, ends: str) -> None:
+    own.core.allow_enrolment(own.proof(ENROL_AGAIN))
+    assert own.core.may_enrol
+    if ends == "time":
+        own.clock.advance(5 * 60)
+    else:
+        own.core.end_enrolment()
+    assert not own.core.may_enrol
+    with pytest.raises(NotVerifiedError):
+        own.core.enrolment_challenge(public_bytes(rsa_key(1)))

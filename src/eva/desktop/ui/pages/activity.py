@@ -68,7 +68,7 @@ class ActivityPage(QWidget):
         )
         self.delete_button.setAccessibleName("Delete activity history")
         self.verify_label = label("", role="small")
-        self.verify_label.setAccessibleName("Verification result")
+        self.verify_label.setAccessibleDescription("Verification result")
         self.verify_button.clicked.connect(self.verify)
         self.delete_button.clicked.connect(self._confirm_delete)
 

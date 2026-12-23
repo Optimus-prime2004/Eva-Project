@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from eva.infra.paths import DataLayout
+from eva.infra.security.keyring import write_durably
 
 MARKER = "fresh-start.txt"
 # The key goes first: a new Eva must never find an old key and write data that needs it.
@@ -32,7 +33,11 @@ def set_aside(layout: DataLayout, now: datetime) -> FreshStartReport:
     target = _free_name(root, now)
     target.mkdir()
     marker = root / MARKER
-    marker.write_text(target.name, encoding="utf-8")
+    try:
+        write_durably(marker, target.name.encode())  # whole, or not there at all
+    except BaseException:
+        target.rmdir()
+        raise
     for name in PARTS:
         source = root / name
         if not os.path.lexists(source):
@@ -50,7 +55,10 @@ def put_back(layout: DataLayout) -> bool:
     marker = layout.root / MARKER
     if not marker.exists():
         return True
-    name = marker.read_text(encoding="utf-8").strip()
+    name = marker.read_text(encoding="utf-8", errors="replace").strip("\0 \r\n")
+    if not name and layout.database.exists() and layout.keys.exists():
+        marker.unlink()  # cut short while it was written, so before anything had moved
+        return True
     if Path(name).name != name or not name.startswith(f"{layout.root.name}-old-"):
         return False  # not a name this module gives: the marker was changed
     target = layout.root.parent / name

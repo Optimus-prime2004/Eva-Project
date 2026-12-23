@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
@@ -29,7 +29,7 @@ class _Way:
     detail: str
     tone: str | None
     action: str
-    recovery: bool  # whether a recovery code could help
+    second: str = ""  # the other way, for when the first no longer works
 
 
 WAYS = {
@@ -39,7 +39,6 @@ WAYS = {
         "Demo: synthetic data only, no real authentication. Anyone at this PC can unlock it.",
         "warning",
         "Unlock (demo)",
-        False,
     ),
     IdentityState.NOT_SET_UP: _Way(
         "Eva is locked",
@@ -47,7 +46,6 @@ WAYS = {
         "Windows Hello is not set up for Eva yet. Setting it up also unlocks Eva.",
         None,
         "Set up Windows Hello",
-        False,
     ),
     IdentityState.UNFINISHED: _Way(
         "Eva is locked",
@@ -55,7 +53,7 @@ WAYS = {
         "Windows asks for your PIN, fingerprint or face.",
         None,
         "Unlock with Windows Hello",
-        False,
+        "Windows Hello no longer works",
     ),
     IdentityState.READY: _Way(
         "Eva is locked",
@@ -63,7 +61,7 @@ WAYS = {
         "Windows asks for your PIN, fingerprint or face.",
         None,
         "Unlock with Windows Hello",
-        True,
+        "Use recovery code",
     ),
     IdentityState.DAMAGED: _Way(
         "Eva can't check that it is you",
@@ -72,15 +70,19 @@ WAYS = {
         "Your recovery code lets you set up Windows Hello again.",
         "warning",
         "Use recovery code",
-        True,
     ),
 }
+NO_CODE_DETAIL = (
+    "There is no recovery code for this data, so Eva can't check that you are its owner any more. "
+    "It can set the data aside, without deleting it, and start fresh."
+)
 
 
 class LockPage(QWidget):
     unlock_requested = Signal()
     setup_requested = Signal()
     recovery_requested = Signal()
+    fresh_start_requested = Signal()  # neither Windows Hello nor a code is left
 
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
@@ -102,7 +104,7 @@ class LockPage(QWidget):
         self.note = wrapped("", role="muted")
         self.detail = wrapped("")
         self.status = wrapped("", tone="error")
-        self.status.setAccessibleName("Unlock result")
+        self.status.setAccessibleDescription("Unlock result")
         self.status.hide()
         for text in (self.headline, self.note, self.detail, self.status):
             text.setAlignment(middle)
@@ -113,7 +115,7 @@ class LockPage(QWidget):
         self.unlock_button.clicked.connect(self._unlock)
         inner.addWidget(self.unlock_button, 0, middle)
         self.recovery_button = button("Use recovery code", kind="ghost")
-        self.recovery_button.clicked.connect(self.recovery_requested)
+        self.recovery_button.clicked.connect(self._other_way)
         inner.addWidget(self.recovery_button, 0, middle)
 
         row = QHBoxLayout()
@@ -135,7 +137,7 @@ class LockPage(QWidget):
         self.sync()
 
     def sync(self) -> None:
-        way = WAYS[self._controller.identity]
+        way = self._way()
         lockdown = self._controller.lockdown
         self.headline.setText("Lockdown is on" if lockdown else way.headline)
         self.note.setText(f"{way.note} {LOCKDOWN}" if lockdown else way.note)
@@ -145,12 +147,18 @@ class LockPage(QWidget):
         self.detail.style().polish(self.detail)
         self.unlock_button.setText(way.action)
         self.unlock_button.setAccessibleName(way.action)
-        self.recovery_button.setVisible(
-            way.recovery and self._controller.identity is IdentityState.READY
-        )
+        self.recovery_button.setText(way.second)
+        self.recovery_button.setAccessibleName(way.second)
+        self.recovery_button.setVisible(bool(way.second))
         if not self._controller.locked:
             self.say("")
         self._refit()
+
+    def _way(self) -> _Way:
+        state = self._controller.identity
+        if state is IdentityState.DAMAGED and not self._controller.has_recovery_code:
+            return replace(WAYS[state], detail=NO_CODE_DETAIL, action="Start fresh")
+        return WAYS[state]
 
     def say(self, problem: str) -> None:
         self.status.setText(problem)
@@ -185,6 +193,12 @@ class LockPage(QWidget):
         if state is IdentityState.NOT_SET_UP:
             self.setup_requested.emit()
         elif state is IdentityState.DAMAGED:
-            self.recovery_requested.emit()
+            self._other_way()
         else:
             self.unlock_requested.emit()
+
+    def _other_way(self) -> None:
+        if self._controller.has_recovery_code:
+            self.recovery_requested.emit()
+        else:
+            self.fresh_start_requested.emit()

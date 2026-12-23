@@ -22,6 +22,7 @@ class EvaTray(QSystemTrayIcon):
         on_quick_ask: Callable[[], None],
         on_quit: Callable[[], None],
         on_unlock: Callable[[], None] | None = None,
+        on_pause: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(app_icon())
         self._controller = controller
@@ -34,7 +35,7 @@ class EvaTray(QSystemTrayIcon):
         self._quit = QAction("Quit Eva", self._menu)
         self._open.triggered.connect(on_open)
         self._ask.triggered.connect(on_quick_ask)
-        self._pause.triggered.connect(controller.toggle_pause)
+        self._pause.triggered.connect(on_pause or controller.toggle_pause)
         self._lock.triggered.connect(self._toggle_lock)
         self._quit.triggered.connect(on_quit)
         for action in (self._open, self._ask):

@@ -143,7 +143,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-e1a-tes
 | 66 | Finish the welcome | "Use Windows Hello with Eva" opens. Close it with **Not now**: Home offers to set it up, and Reminders shows only that offer | |
 | 67 | Click **Set up Windows Hello** and answer both prompts | Windows asks twice. Then the recovery code appears | |
 | 68 | While the code shows, press PrtScn or use Snipping Tool | The code's window is missing or black in the picture | |
-| 69 | Write the code on paper, click **I wrote it down** and type it back, once wrong and once right | The wrong one is refused. The right one ends set-up | |
+| 69 | Write the code on paper, click **I wrote it down** and type it back, once wrong and once right | The wrong one is refused. The right one asks for Windows Hello once more and ends set-up | |
 | 70 | Type `remind me to water the plants in 3 minutes` and click **Approve once** | The Windows Hello prompt appears in front, or in the taskbar. Nothing is created until you answer it. Then the reminder is set | |
 | 71 | Do it again, and **Cancel** the prompt | The request is canceled; no reminder | |
 | 72 | Do it again, and leave the prompt open for more than 2 minutes. Then answer it | The request expires on time. Your late answer creates nothing | |
@@ -152,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-e1a-tes
 | 75 | Click **Pause everything**, then **Resume** | Pause is immediate; Resume asks for Windows Hello | |
 | 76 | Start a reminder request, then press **Win+L**. Sign in to Windows again | Eva is locked, the approval window is gone, no reminder was created | |
 | 77 | Put the PC to sleep and wake it | Eva is locked | |
-| 78 | Privacy and security: turn **Private mode** on, look at Home, turn it off | On needs nothing; reminder text and your name leave Home. Off asks for Windows Hello | |
+| 78 | Privacy and security: turn **Private mode** on, look at Home, turn it off | On needs nothing; the conversation and your name leave Home. Off asks for Windows Hello | |
 | 79 | Click **Start Lockdown**, press Win+Alt+E, then end Lockdown | Quick ask does not open; Eva's lock screen comes forward. Ending it asks for Windows Hello | |
 | 80 | Under clean-up, choose a shorter period and cancel the prompt | The old period comes back | |
 | 81 | Lock Eva, click **Use recovery code**, type five wrong codes | Eva makes you wait before the next try. After you unlock, it tells you about the wrong codes | |
