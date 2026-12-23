@@ -1,6 +1,6 @@
 # EVA — Status
 
-Snapshot: 2026-12-23. **E0, with its refinements, is accepted and merged into `main`** (`7ae2810`, on GitHub). **E1a (identity) is built on `Vallidev`** and waits for the owner's review and their own check with Windows Hello. E1b (voice) is not authorized. Plan: `superpowers/plans/2026-12-22-e1-proposal.md`.
+Snapshot: 2026-12-24. **E0, with its refinements, is accepted and merged into `main`** (`7ae2810`, on GitHub). **E1a (identity) is built on `Vallidev`** and waits for the owner's review and their own check with Windows Hello. E1b (voice) is not authorized. Plan: `superpowers/plans/2026-12-22-e1-proposal.md`.
 
 ## Works now (tested)
 
@@ -47,7 +47,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 
 ## Pending
 
-1. The owner's own check of E1a with real Windows Hello prompts, on a new synthetic folder: `manual-test-checklist-windows.md`, part E1a. No automated test may show a real prompt.
+1. The owner's own check of E1a with real Windows Hello prompts, on new synthetic folders: `manual-test-checklist-windows.md`, part E1a (items 66 to 90). No automated test may show a real prompt.
 2. The owner's review of E1a. Nothing is merged into `main` before that.
 3. The rest of the manual checklist.
 

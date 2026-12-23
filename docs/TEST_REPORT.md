@@ -6,7 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
-| E1a | **1,237 passed** (offscreen) + **491 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (64 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 85) | n/a | Measured (below) |
+| E1a | **1,280 passed** (offscreen) + **521 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (64 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 90) | n/a | Measured (below) |
 | Correction pass | **978 passed** (offscreen) + **389 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (65 items) | n/a | Measured (below) |
 | E0.2 | **911 passed** (offscreen) + **325 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (60 items) | n/a | Measured (below) |
 | E0.1 | **821 passed** (offscreen) + **266 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: real launches, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (13 supported combinations ok, 2 below Eva's minimum window) | **Pending**: `docs/manual-test-checklist-windows.md` (53 items) | n/a | Measured (below) |
@@ -25,6 +25,40 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-24 — E1a, restricted setup mode — final check
+
+On `Vallidev` at `7c29336` (all code of E1a; later commits change documents and screenshots only).
+
+    ruff check src tests scripts                      All checks passed!
+    ruff format --check src tests scripts             143 files already formatted
+    python -m mypy                                    Success: no issues found in 94 source files
+    python -m pytest (8 processes, offscreen)         1280 passed (759 + 38 + 41 + 192 + 82 + 37 + 41 + 90)
+    EVA_GUI_REAL=1 python -m pytest tests/gui         521 passed in 375.90s, real desktop
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found
+    capture_screenshots.py                            64 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+1,280 tests: 347 unit, 412 integration, 521 GUI.
+
+**What the owner's decision of 2026-12-23 changed.** Each of its twelve rules was compared with the code. The gaps, each confirmed by a test that failed first: a set-up whose Windows prompt was open still finished after a Windows lock; open questions stayed through a lock and blocked the way to unlock; quick ask, an unsaved name and a half-typed code at start-up stayed; the conversation stayed when the core had trouble; Eva did not ask Windows again after a refusal to report its lock screen.
+
+**Moving E0 data and putting copies back** (`test_migration_restore.py`, synthetic folders made with the released E0 code, a stand-in for Windows' key protection): the upgrade keeps everything through set-up, a restart and a key change; the copy equals the E0 database; copies put back before set-up, over an owner's data, after a key change, and as a whole folder never open without Windows Hello or the recovery code. A one-time check with the real E0 code: it opens the copy with every reminder and refuses the upgraded folder.
+
+**Do the tests notice?** The new rules and fixes were undone one at a time in a copy. Six were not noticed at first (one of them found by the reviewer): for five, a test was made stricter or added; the sixth line was redundant and was removed. In the end a test failed for each of the 29.
+
+**Idle CPU, three runs of `measure.ps1 -Seconds 60`, % of one core (of all 12):**
+
+| State | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Window visible | 0.365 (0.0304) | 0.338 (0.0282) | 0.208 (0.0174) |
+| Window minimised | **5.260 (0.4383)** | 0.078 (0.0065) | 0.026 (0.0022) |
+| Tray only | 0 | 0 | 0 |
+| Normal folder, locked | **1.250 (0.1042)** | 0 | 0 |
+
+Run 1 is over the target of 1 % of one core in two states. It did not happen again in runs 2 and 3, on the same code with nothing else started, and its cause is unknown. Memory 102.6 to 117.2 MB; start 0.94 to 1.12 s.
+
+**Not run:** the same as in the run below. In addition, what Windows does with an open Windows Hello prompt at a real Win+L is not known; the tests cover both possible answers.
 
 ### 2026-12-23 — E1a — final check
 
@@ -71,7 +105,10 @@ A fresh reviewer agent (no earlier context) read all of E1a in a copy, with synt
 |---|---|---|---|
 | Review | `93d7139` | 0 critical, 8 important, 10 minor | All 18 confirmed in the code and fixed; 40 new test cases failed first |
 | Re-review | `ba651bf` | The 18 are resolved, two with small gaps; 1 important, 7 minor | All 8 fixed; 16 new test cases failed first |
-| Final re-check | `1f46d19` | The 8 are resolved; 0 critical, 0 important, 4 minor | Verdict: **ready**. The four are recorded, not fixed (`STATUS.md` M17 to M19; one was a gap in `SECURITY.md` §7.1, now closed) |
+| Final re-check | `1f46d19` | The 8 are resolved; 0 critical, 0 important, 4 minor | Verdict: **ready**. The four are recorded, not fixed (`STATUS.md` M17 to M19; one was a gap in `SECURITY.md` §7.1, now closed). M17 to M19 were fixed later, see the next rows |
+| Restricted setup mode | `557a4bf` | 0 critical, 0 important, 6 minor; none of the twelve rules could be broken, 24 late answers to old prompts included | All 6 fixed |
+| Re-check | `34254d3` | The 6 are resolved; 7 minor, 5 of them wording in the documents | All 7 fixed |
+| Last look, by reading only | `7c29336` | The 7 are resolved; 2 small wording points | Verdict: **ready** if the tests pass, which they did. Both corrected |
 
 The important ones, all fixed:
 

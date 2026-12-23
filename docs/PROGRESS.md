@@ -3,7 +3,7 @@
 ## Current state
 
 **Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a (identity) is built, reviewed and pushed to `Vallidev` (2026-12-23); it waits for the owner's review.
-**Automated checks:** see the E1a run in `TEST_REPORT.md` (1,237 tests offscreen; the 491 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
+**Automated checks:** see the E1a run in `TEST_REPORT.md` (1,280 tests offscreen; the 521 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
 **Next step:** the owner's own check with Windows Hello (`manual-test-checklist-windows.md`, part E1a) and their review. No merge into `main` and no E1b before the owner approves each.
 
 ## Milestones
@@ -110,3 +110,12 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - The GUI tests on the real desktop found one more fault, a message box cut by 2 px in the smallest demo window. Fixed, and every check run again.
 - Decision for the owner to confirm: before Windows Hello is set up, a Windows lock clears the conversation and cancels what waits, but does not lock Eva.
 - Pushed to `Vallidev` only.
+
+### 2026-12-24 — Restricted setup mode
+
+- The owner's decision after an outside review: before Windows Hello is set up, Eva is in restricted setup mode, and a Windows lock clears what is open and returns to it. With an owner, Eva always locks. This settles the open point above.
+- Compared the code with all twelve rules; closed the gaps, test first. M17, M18 and M19 are fixed.
+- Tested moving E0 data and putting copies back, on synthetic folders only.
+- Same independent reviewer, three rounds: 0 critical, 0 important, 15 minor points, all fixed; verdict "ready".
+- Lock and Lockdown stay available before set-up (decision E1a-2), and say what ends them.
+- Pushed to `Vallidev` only. Next: the owner's own test with real Windows Hello prompts.
