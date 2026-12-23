@@ -168,6 +168,7 @@ A normal folder is in one of these states. No setting and no error moves it to a
 | Factory reset, Clear personal data, deleting history or reminder history | Turning Private mode or Lockdown on |
 | Creating or replacing the recovery code, setting up Windows Hello again | Longer retention |
 | Shorter retention, ending Private mode or Lockdown, confirming the clock after a clean-up hold | Theme, text size, motion, name, shortcut |
+| | Deleting the copy kept from before an upgrade: a confirmation while Eva is unlocked. It removes a way around Windows Hello and exposes nothing |
 
 **Windows Hello's limits, measured in A1.** The first signature after creating a credential comes without a prompt, so set-up uses it up and asks for a second one. Confirming the recovery code asks again. Being verified to set up Windows Hello again ends with the set-up window, with a lock, or after 5 minutes. Eva can't take a prompt back, so a late answer is refused by Eva's own rules.
 

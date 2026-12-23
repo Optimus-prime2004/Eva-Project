@@ -48,6 +48,8 @@ AVATAR = 28
 INPUT_PADDING = 12
 MAX_LINES = 6  # the composer grows to this many lines, then scrolls
 SHORT_PAGE = 340  # px: below this the page keeps to what is needed to talk to Eva
+# px above, between and below the parts at the bottom; a short page needs the room for text.
+DOCK, DOCK_SHORT = (4, 8, 16), (0, 4, 4)
 NARROW_PAGE = 480
 TRANSCRIPT_ROOM = 48  # px the composer leaves for the conversation when it grows
 # Only what this build can really do. Translation is demo data, so it is not suggested.
@@ -304,9 +306,7 @@ class ConversationPage(QWidget):
 
         self.dock = QWidget()
         self.dock.setMaximumWidth(COLUMN)
-        dock_box = QVBoxLayout(self.dock)
-        dock_box.setContentsMargins(24, 4, 24, 16)
-        dock_box.setSpacing(8)
+        self._dock_box = dock_box = QVBoxLayout(self.dock)
         dock_box.addWidget(self.pending_strip)
         dock_box.addWidget(self.saved_bar)
         dock_box.addWidget(self.composer)
@@ -465,6 +465,9 @@ class ConversationPage(QWidget):
         waiting = not self.pending_strip.isHidden()
         self.pending_strip.set_brief(self.width() < NARROW_PAGE)
         self.hero_orb.setVisible(not short)
+        above, between, below = DOCK_SHORT if short else DOCK
+        self._dock_box.setContentsMargins(24, above, 24, below)
+        self._dock_box.setSpacing(between)
         self.saved_bar.set_room(not (short and waiting))
         self.hint_row.setVisible(said or not short)
         needed = self.hint.sizeHint().width() + self.shortcut_hint.sizeHint().width() + 80
@@ -474,7 +477,7 @@ class ConversationPage(QWidget):
         for chip in self.suggestion_buttons:  # one that does not fit would be cut off
             chip.setVisible(chip.sizeHint().width() <= inside)
         parts = [p for p in (self.pending_strip, self.saved_bar, self.hint_row) if not p.isHidden()]
-        around = 4 + 16 + 16 + sum(p.sizeHint().height() + 8 for p in parts)
+        around = above + below + 16 + sum(p.sizeHint().height() + between for p in parts)
         self.input.fit_into(self.height() - around - TRANSCRIPT_ROOM)
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override

@@ -51,7 +51,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 2. The owner's review of E1a. Nothing is merged into `main` before that.
 3. The rest of the manual checklist.
 
-**Before you open your real data with this version:** it is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it at the end of set-up. The code on `main` is still E0.
+**Before you open your real data with this version:** it is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it at the end of set-up or in Privacy and security. The code on `main` is still E0.
 
 ## Known limitations
 
@@ -107,5 +107,13 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | M14 | Text over 1,000 characters was cut without a message | Kept whole, not sent, with a message |
 | M15 | Clear personal data could name "requests" as not removed when they were | Names only what is still there |
 | M16 | `EvaTray.notify_approval` was never called | Removed |
+
+### Minor issues found by the E1a review, not fixed
+
+| # | Issue | Effect |
+|---|---|---|
+| M17 | If Eva can't read its state right after the first recovery code was saved, the window reports an error although the code works | The next try says that a code exists; the one after that works |
+| M18 | Before Windows Hello is set up, the Lockdown button and the tray's Lock don't say that only setting it up ends the lock | The Lock button in the window and in quick ask does say so |
+| M19 | If saving fails while setting up Windows Hello again, the next click says "That took too long" | The way out it gives is right, the reason is not |
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

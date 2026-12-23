@@ -40,6 +40,8 @@ def _composer_is_usable(ui: Ui) -> None:
     home = ui.window.home
     line = home.input.fontMetrics().lineSpacing()
     assert home.input.height() >= line, "less than one line of text"
+    # The maximum is what the box asks for; Qt resets the minimum with the style sheet.
+    assert home.input.height() == home.input.maximumHeight(), "squeezed: its text is cut off"
     for widget in (home.composer, home.input, home.send_button):
         assert _inside(widget, ui.window), widget.accessibleName() or widget.objectName()
 
