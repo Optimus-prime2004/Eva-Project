@@ -111,6 +111,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 - 2026-12-22 (E0 final review): without a tray icon, closing the window left Eva running with nothing on screen; it now quits. Errors raised inside Qt callbacks were lost under `pythonw`; they are now written to `eva.log` as type and code location only.
 
 ### Security
+- 2026-12-23 (E1a, restricted setup mode): before Windows Hello is set up, a Windows lock, sleep or user switch cancels a set-up under way, takes back open questions, clears conversation, drafts, quick ask and an unsaved name, and returns to restricted setup mode. Any lock closes open questions. The recovery window at start-up empties when Windows locks. Eva keeps asking Windows to report its lock screen after a refusal.
 
 - 2026-12-22 (correction pass): tooltips show the owner's text as text. At commit `2b3f915`, the first of this pass, a tooltip read it as HTML and loaded images it named; earlier builds had no such tooltips. Eva never deletes a lock file it does not hold.
 - 2026-12-22 (E0.2 independent review): Factory reset removes old copies first, touches only Eva's own file names and never follows a linked folder. Approving always sends the digest of the details on screen, and an approval that fails can still be canceled. A new encryption key is forced to disk before it is used.

@@ -639,7 +639,8 @@ A separate rounded floating window: drag it by the grip (its position is remembe
 
 - **Setting up (E1a):** Windows Hello, the recovery code, typing it back, done. One dialog, a scrolling body and fixed buttons; the code comes first on its page, so it never sits below the edge of a short window.
 - **Lock screen (E1a):** one main button for the one way in: Unlock with Windows Hello, Set up Windows Hello, Use recovery code, Start fresh (no code left), or Unlock (demo). Under Unlock, a second way: the recovery code, or, without one, "Windows Hello no longer works".
-- **Start-up recovery (E1a):** the same recovery dialog, when Windows can't open the key: type the code, or start fresh.
+- **Start-up recovery (E1a):** the same recovery dialog, when Windows can't open the key: type the code, or start fresh. A Windows lock empties it.
+- **When the owner leaves (E1a):** `lock_with_windows` locks, or before set-up clears the conversation; `owner_left` then takes back open questions and, before set-up, closes quick ask, drops an unsaved name and shows Home.
 - **Demo folder (E1a):** a strip above the top bar, "(demo)" in the title, and a line on the approval window, reminder card, quick ask, lock screen and tray.
 
 ### 9.8 Accessibility and copy

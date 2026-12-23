@@ -9,13 +9,13 @@ Snapshot: 2026-12-23. **E0, with its refinements, is accepted and merged into `m
 | Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 1 s after launch | Real launches; `measure.ps1`; `gui/test_app.py` |
 | Welcome | First launch only: what Eva is, theme, an optional display name, the shortcut and the safety controls. Skippable; nothing is collected unless you type it | `gui/test_redesign.py` |
 | Windows Hello (E1a) | In a normal folder every approval, unlock, resume and protected change needs its own Windows Hello signature, checked by Eva's core for exactly that action. Canceled, late, reused or changed ones count for nothing. Eva never sees a PIN, fingerprint or face | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_hello_adapter.py` (with a software key; real prompts only in task A1 so far) |
-| Before set-up (E1a) | Conversation, Pause, Stop, Lock and Deny work. Reminders, history and approvals stay closed; reminders approved earlier arrive without their text | `test_identity.py`, `gui/test_owner_flows.py` |
+| Restricted setup mode (E1a) | Before Windows Hello is set up: set-up, conversation, Pause, Stop, Lock and Deny work. Reminders, history and approvals stay closed; reminders approved earlier arrive without their text. A Windows lock cancels a set-up under way, clears what was typed or open and comes back to this mode | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_restricted_setup.py` |
 | Recovery code (E1a) | Shown once, typed back, needed only when Windows Hello or the Windows key is lost. Replacing it changes the encryption key too and survives being cut short at any step. Waits after five wrong codes | `test_recovery.py`, `gui/test_startup_identity.py` |
-| Windows lock (E1a) | Eva locks and cancels waiting approvals when Windows locks, sleeps or switches user. A folder with an owner always starts locked | `gui/test_hello_adapter.py` (Windows' own messages, sent only to Eva's window) |
+| Windows lock (E1a) | Eva locks and cancels waiting approvals when Windows locks, sleeps or switches user. Windows unlocking never opens Eva. A folder with an owner always starts locked | `gui/test_hello_adapter.py` (Windows' own messages, sent only to Eva's windows), `gui/test_restricted_setup.py`, `test_migration_restore.py` |
 | Private mode and Lockdown (E1a) | Private mode keeps reminder text off Home and out of cards. Lockdown locks Eva and switches quick ask off, also after a restart. Turning either off needs Windows Hello | `test_identity.py`, `gui/test_owner_flows.py` |
 | Fresh start (E1a) | When nothing opens the data: Eva moves it into a folder beside the old one and starts again. Nothing is deleted | `test_fresh_start.py`, `gui/test_startup_identity.py` |
 | Demo folders (E1a) | `run.ps1 -Demo`: a folder of its own with made-up reminders, labelled in every window. A demo never opens a normal folder, or the other way round | `test_demo_folder.py`, `gui/test_startup_identity.py` |
-| Upgrade from E0 (E1a) | Adds the new tables after a copy; the E0 version refuses the result. Tested on folders made with the released E0 code | `test_identity.py`, `test_recovery.py` |
+| Upgrade from E0 (E1a) | Adds the new tables after a copy; the E0 version refuses the result. A copy put back never opens without Windows Hello or the recovery code. Tested on folders made with the released E0 code | `test_identity.py`, `test_recovery.py`, `test_migration_restore.py` |
 | Themes and text | Premium Dark, Premium Light and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
 | Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
 | Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
@@ -108,12 +108,12 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | M15 | Clear personal data could name "requests" as not removed when they were | Names only what is still there |
 | M16 | `EvaTray.notify_approval` was never called | Removed |
 
-### Minor issues found by the E1a review, not fixed
+### Minor issues found by the E1a review, all fixed on 2026-12-23
 
-| # | Issue | Effect |
+| # | Issue | Fix |
 |---|---|---|
-| M17 | If Eva can't read its state right after the first recovery code was saved, the window reports an error although the code works | The next try says that a code exists; the one after that works |
-| M18 | Before Windows Hello is set up, the Lockdown button and the tray's Lock don't say that only setting it up ends the lock | The Lock button in the window and in quick ask does say so |
-| M19 | If saving fails while setting up Windows Hello again, the next click says "That took too long" | The way out it gives is right, the reason is not |
+| M17 | If Eva can't read its state right after the first recovery code was saved, the window reported an error although the code worked | A saved code counts at once |
+| M18 | Before Windows Hello is set up, the Lockdown button and the tray's Lock didn't say that only setting it up ends the lock | Both say so |
+| M19 | If saving fails while setting up Windows Hello again, the next click said "That took too long" | It says that Eva has to check again that it is you |
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

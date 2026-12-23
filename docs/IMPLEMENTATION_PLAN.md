@@ -416,3 +416,16 @@ Changes from the plan, and why:
 - A factory reset takes Windows Hello only, not the recovery code directly. With the code, set up Windows Hello again first; without either, use a fresh start.
 - Eva does not ask Windows at start whether the session is locked. A folder with an owner always starts locked, and one without shows nothing private.
 - `approvals` had to be rebuilt after all, to tie a signature to its method. Its rows are copied unchanged.
+
+**Restricted setup mode (owner's decision of 2026-12-23).** Checked against the code; what was missing was added, test first:
+
+| Requirement | Before | Now |
+|---|---|---|
+| Before set-up: set-up in reach; Pause, Stop and Deny; no approvals or private data; no demo in a normal folder | Held | Unchanged |
+| Before set-up: a Windows lock cancels challenges | A set-up whose prompt was open still finished | Each set-up is an attempt that locks, pauses and closing end |
+| Before set-up: nothing typed or open stays | Conversation and drafts went; quick ask, an unsaved name, open questions and a code half typed at start-up stayed | All go, and Home shows |
+| With an owner: always lock with Windows | Held, but if Windows refused once to report its lock screen Eva did not ask again | Asks every 30 seconds |
+| With an owner: no unlock by Windows, by a restart, or by old answers; recovery only when Windows Hello is gone | Held | Unchanged; more tests |
+| Any lock with a question open | The question stayed and blocked the way to unlock | Answered with Cancel |
+
+Lock and Lockdown stay available before set-up (decision E1a-2) and say what ends them.

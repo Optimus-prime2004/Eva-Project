@@ -162,3 +162,17 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -DataDir D:\eva-e1a-tes
 | 85 | Last: **Factory reset**, type "reset", answer Windows Hello | Eva closes; `eva.db` and the keys are gone | |
 
 Afterwards delete `D:\eva-e1a-test`.
+
+### Before Windows Hello is set up: restricted setup mode
+
+Use another new folder, `D:\eva-e1a-setup`, with the same command. **Win+L** below means: lock Windows, then sign in again.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 86 | Finish the welcome and close the set-up with **Not now**. Type something on Home without sending it, open quick ask and type there too. Press **Win+L** | Both texts and the conversation are gone, and quick ask is closed. Eva is not locked: Home offers to set up Windows Hello | |
+| 87 | Click **Set up Windows Hello**. While Windows asks for your PIN, press **Win+L**. Answer the prompt if it is still there | Nothing is set up, and the window says that it was interrupted. Starting again works. Don't start again yet | |
+| 88 | Privacy and security: Factory reset and the other delete buttons are greyed out. Click **Start Lockdown**, read the question, don't answer it, press **Win+L** | It said that only setting up Windows Hello ends Lockdown. It is gone now, and Eva is not locked | |
+| 89 | Now set up Windows Hello. While the recovery code shows, press **Win+L** | Eva is locked and the code is off the screen. After you unlock, Eva offers a new code | |
+| 90 | Quit Eva while it is locked, and start it again | It is still locked and asks for Windows Hello | |
+
+Afterwards delete `D:\eva-e1a-setup`.
