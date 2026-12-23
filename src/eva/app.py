@@ -322,8 +322,8 @@ def _watch_session(
     again.timeout.connect(ask_again)
     if not session.start(handle):
         log_event("session.not_watched")
+        again.start()  # first: telling the owner may fail
         watched(False)
-        again.start()
 
     def stop() -> None:
         again.stop()
@@ -359,9 +359,12 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     controller.hide_from_capture = hide_from_capture
 
     def watched(yes: bool) -> None:
-        if not yes:
-            composition.core.record_unwatched_session()
         window.privacy_page.show_session_watched(watched=yes)
+        if not yes:
+            try:
+                composition.core.record_unwatched_session()
+            except Exception:  # a full disk, say: Eva still starts, and the page says it
+                log_event("session.not_recorded")
 
     stop_watching = _watch_session(app, window, controller.lock_with_windows, watched)
 

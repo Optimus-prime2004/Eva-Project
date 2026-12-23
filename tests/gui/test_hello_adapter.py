@@ -257,6 +257,10 @@ def start(self, window):
 SessionWatch.start = start
 import eva.app
 eva.app.WATCH_AGAIN_MS = 30
+if sys.argv[2] == "unsaved":
+    def full(_core):
+        raise OSError("disk full")
+    eva.app.EvaCore.record_unwatched_session = full
 app = QApplication([])
 c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,
             clock=ManualClock(T0), zone=ZONE, use_tray=False, reduce_motion=lambda: True)
@@ -323,8 +327,9 @@ def test_eva_says_so_when_windows_will_not_report_its_lock_screen(tmp_path: Path
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
-def test_eva_keeps_asking_until_windows_reports_its_lock_screen(tmp_path: Path) -> None:
-    seen = _session(tmp_path, "late")
+@pytest.mark.parametrize("how", ["late", "unsaved"])  # refused; and the disk is full too
+def test_eva_keeps_asking_until_windows_reports_its_lock_screen(tmp_path: Path, how: str) -> None:
+    seen = _session(tmp_path, how)
     assert "does not report" in str(seen["at first"])
     answers = seen["answers"]
     assert isinstance(answers, list)
@@ -394,8 +399,9 @@ from eva.infra.paths import ensure_layout
 from eva.infra.security.recovery import AttemptLimiter
 from tests.helpers import T0, FakeProtector
 from eva.infra.windows.session import SessionWatch
-real, answers = SessionWatch.start, []
+real, answers, watches = SessionWatch.start, [], []
 def start(self, window):
+    watches.append(self)
     # "late": Windows refuses at first, as it can just after the owner signs in.
     answers.append(real(self, window) and
                    (sys.argv[2] == "normal" or (sys.argv[2] == "late" and bool(answers))))
@@ -434,6 +440,7 @@ seen["result"] = appmod._ask_for_code(app, layout, FakeProtector(),
 seen["asked"], end = list(answers), time.monotonic() + 0.2
 while time.monotonic() < end:
     app.processEvents()
+seen["still watching"] = any(watch._window for watch in watches)
 seen["asked later"] = len(answers) - len(seen["asked"])
 print(json.dumps(seen))
 """
@@ -459,6 +466,7 @@ def test_a_code_typed_at_start_up_does_not_wait_through_a_windows_lock(
     owned(root)
     close_all_stores()
     seen = _child(AT_START, str(root), how)
+    assert seen["still watching"] is False
     assert seen["asked"] == ([True] if how == "normal" else [False, True])
     assert seen["still typing"] == "ABCDE-12345"
     assert seen["typed"] == "" and seen["open"] is True
