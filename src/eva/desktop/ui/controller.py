@@ -971,7 +971,7 @@ class DesktopController(QObject):
         try:
             self._core.lock(by_windows=True)
         finally:
-            if not self._core.locked:
+            if self.needs_setup:  # also behind a lock the owner chose: set-up would show it again
                 self.new_conversation()
             self.owner_left.emit()
             self._after_control()

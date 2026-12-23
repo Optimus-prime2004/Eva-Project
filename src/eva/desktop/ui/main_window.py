@@ -571,14 +571,15 @@ class MainWindow(QMainWindow):
         self._fit_lock_page()
 
     def _owner_left(self) -> None:
-        """Windows locked, slept or switched user. A lock hides the rest; without one, what was
-        open or typed goes, and Home with the way to set up is what is left."""
+        """Windows locked, slept or switched user. An owner's lock hides the rest; before there is
+        an owner, what was open or typed goes, and the way to set up is what is left."""
         take_back_questions()
-        if self._controller.locked:
+        if not self._controller.needs_setup:
             return
         self.overlay.hide()
         self.settings_page.forget()
-        self.show_page(self.home)
+        if not self._controller.locked:
+            self.show_page(self.home)
 
     def _refresh_retention(self) -> None:
         held = (

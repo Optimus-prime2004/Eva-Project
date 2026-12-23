@@ -88,6 +88,23 @@ def test_a_windows_lock_before_setup_leaves_nothing_typed_or_open(
     assert app.controller.pending() == [] and app.controller.activity() == []
 
 
+def test_a_windows_lock_clears_an_eva_that_was_locked_by_hand_before_setup(
+    start: Start,  # noqa: F811
+    qtbot: QtBot,
+) -> None:
+    app = start(enrolled=False)
+    app.say(qtbot, "remind me about the clinic")
+    app.window.home.input.setText("call the clinic")
+    app.window.settings_page.name_input.setText("Clinic Asha")
+    app.controller.lock()
+    app.controller.lock_with_windows()
+    assert app.controller.locked and app.window.is_content_hidden()  # the owner's lock holds
+    assert app.window.settings_page.name_input.text() == ""
+    app.controller.enrol(lambda _ok, _problem: None)
+    assert not app.controller.locked and app.controller.messages == []
+    assert "linic" not in _shown(app) and app.window.home.draft.offered == ()
+
+
 def test_a_draft_held_by_a_pause_does_not_survive_a_windows_lock_before_setup(
     start: Start,  # noqa: F811
     qtbot: QtBot,
@@ -250,6 +267,38 @@ def test_a_first_code_counts_as_soon_as_it_is_saved(
         with qtbot.captureExceptions():
             qtbot.mouseClick(dialog.main_button, LEFT)
     assert app.controller.identity is IdentityState.UNFINISHED
+
+
+def test_a_replaced_code_counts_as_soon_as_it_is_saved(
+    start: Start,  # noqa: F811
+    qtbot: QtBot,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = start()
+    dialog = app.window.show_recovery_code()
+    code = dialog.code_label.text()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    dialog.copy_input.setText(code)
+    monkeypatch.setattr(app.core._identity, "refresh", _no_disk)
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    assert dialog.step() is Step.DONE and app.controller.identity is IdentityState.READY
+    assert app.core.use_recovery_code(code).ok
+
+
+def test_the_hint_about_an_open_prompt_goes_when_it_is_answered(
+    start: Start,  # noqa: F811
+    qtbot: QtBot,
+) -> None:
+    app = start(enrolled=False)
+    app.hello.hold = True
+    first = app.window.show_setup()
+    qtbot.mouseClick(first.main_button, LEFT)
+    first.reject()
+    second = app.window.show_setup()
+    qtbot.mouseClick(second.main_button, LEFT)
+    assert "still open" in second.status_label.text()
+    app.hello.answer_now()
+    assert second.status_label.text() == "" and second.main_button.isEnabled()
 
 
 def test_trouble_while_setting_up_again_gives_the_right_reason(

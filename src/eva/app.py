@@ -21,7 +21,7 @@ from PySide6.QtCore import (
     qInstallMessageHandler,
     qVersion,
 )
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon, QWidget
 
 from eva import __version__
 from eva.core.application import CodeCheck, EvaCore, OwnerVerifier
@@ -284,11 +284,14 @@ def compose(
 
 
 def _watch_session(
-    app: QApplication, window: int, left: Callable[[], None]
-) -> tuple[Callable[[], bool], Callable[[], None]]:
-    """Call ``left`` when Windows locks, switches user or goes to sleep. ``window`` gets Windows'
-    messages. Returns how to ask Windows to report its lock screen (it may refuse), and how to
-    stop. It reports sleep without being asked."""
+    app: QApplication,
+    window: QWidget,
+    left: Callable[[], None],
+    watched: Callable[[bool], None] = lambda _: None,
+) -> Callable[[], None]:
+    """Call ``left`` when Windows locks, switches user or goes to sleep; ``window`` gets Windows'
+    messages. Returns how to stop. Windows can refuse to report its lock screen (never sleep):
+    ``watched`` then gets False, and True once it agrees, because Eva keeps asking."""
     from eva.infra.windows.hotkey import HotkeyEventFilter
     from eva.infra.windows.session import (
         WM_POWERBROADCAST,
@@ -307,13 +310,27 @@ def _watch_session(
         on_message={m: told(m) for m in (WM_WTSSESSION_CHANGE, WM_POWERBROADCAST)},
     )
     app.installNativeEventFilter(event_filter)
-    session = SessionWatch()
+    session, handle = SessionWatch(), int(window.winId())
+    again = QTimer(window)
+    again.setInterval(WATCH_AGAIN_MS)
+
+    def ask_again() -> None:
+        if session.start(handle):
+            again.stop()
+            watched(True)
+
+    again.timeout.connect(ask_again)
+    if not session.start(handle):
+        log_event("session.not_watched")
+        watched(False)
+        again.start()
 
     def stop() -> None:
+        again.stop()
         session.stop()
         app.removeNativeEventFilter(event_filter)
 
-    return lambda: session.start(window), stop
+    return stop
 
 
 def _wire_hotkey(app: QApplication, composition: Composition) -> None:
@@ -340,21 +357,13 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     )
     app.installNativeEventFilter(event_filter)
     controller.hide_from_capture = hide_from_capture
-    watch, stop_watching = _watch_session(app, int(window.winId()), controller.lock_with_windows)
-    again = QTimer(controller)
-    again.setInterval(WATCH_AGAIN_MS)
 
-    def watch_again() -> None:
-        if watch():
-            again.stop()
-            window.privacy_page.show_session_watched(watched=True)
+    def watched(yes: bool) -> None:
+        if not yes:
+            composition.core.record_unwatched_session()
+        window.privacy_page.show_session_watched(watched=yes)
 
-    again.timeout.connect(watch_again)
-    if not watch():
-        composition.core.record_unwatched_session()
-        window.privacy_page.show_session_watched(watched=False)
-        log_event("session.not_watched")
-        again.start()
+    stop_watching = _watch_session(app, window, controller.lock_with_windows, watched)
 
     def apply(text: str) -> None:
         if hotkey.register(int(window.winId()), text):
@@ -374,7 +383,6 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     composition.hotkey = hotkey
     composition.shutdown_hooks.append(hotkey.unregister)
     composition.shutdown_hooks.append(stop_watching)
-    composition.shutdown_hooks.append(again.stop)
     composition.shutdown_hooks.append(lambda: app.removeNativeEventFilter(event_filter))
 
 
@@ -607,9 +615,7 @@ def _ask_for_code(
         dialog.forget()
         take_back_questions()
 
-    watch, stop_watching = _watch_session(app, int(dialog.winId()), left)
-    if not watch():
-        log_event("session.not_watched")
+    stop_watching = _watch_session(app, dialog, left)
     try:
         chosen = dialog.exec()
         if chosen == FRESH_EXIT:

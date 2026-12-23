@@ -29,9 +29,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eva.core.application import CodeCheck, IdentityState
+from eva.core.application import CodeCheck, HelloStatus, IdentityState
 from eva.desktop.ui.brand import app_icon
-from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.controller import DesktopController, problem_text
 from eva.desktop.ui.dialogs import Confirmation
 from eva.desktop.ui.onboarding import point_row
 from eva.desktop.ui.widgets import (
@@ -206,6 +206,7 @@ class SetupDialog(_FittedDialog):
         layout.addWidget(self.status_label)
         layout.addLayout(footer)
         controller.controls_changed.connect(self._controls)
+        controller.asking_changed.connect(self._asking)
         self._go(start)
 
     # -- pages --------------------------------------------------------------------------------
@@ -392,6 +393,10 @@ class SetupDialog(_FittedDialog):
             else "Eva could not delete every copy. Close other programs that use Eva's data "
             "folder, then try again."
         )
+
+    def _asking(self, asking: bool) -> None:
+        if not asking and self.status_label.text() == problem_text(HelloStatus.BUSY):
+            self.say("")  # the prompt this was about has been answered
 
     # -- keeping the code private ----------------------------------------------------------------
 

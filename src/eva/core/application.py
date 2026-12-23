@@ -471,7 +471,7 @@ class EvaCore:
             vault.replace(code, change)
             # Made with the old key; the owner is told beforehand, and again if one stays.
             _attempt(self._remove_backups)
-            self._identity.refresh()
+            _attempt(self._identity.refresh)  # the new code counts, whatever reading it says
 
     @property
     def code_change_untold(self) -> bool:

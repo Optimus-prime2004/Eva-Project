@@ -161,11 +161,13 @@ def test_restarting_never_opens_an_eva_that_has_an_owner(tmp_path: Path, state: 
     enrol(core)
     if state != "no code":
         _with_code(core)
-    if state == "windows lock":
-        core.lock(by_windows=True)
-    elif state == "lockdown":
+    if state == "lockdown":
         core.start_lockdown()
-    unused = proof_for(core, core.unlock_action()) if core.locked else None
+    else:
+        core.lock(by_windows=True)
+    unused = proof_for(core, core.unlock_action())
+    if state not in ("windows lock", "lockdown"):
+        core.unlock(proof_for(core, core.unlock_action()))
     db = env.store.connection
     if state == "damaged":
         db.execute("DELETE FROM auth_credentials")

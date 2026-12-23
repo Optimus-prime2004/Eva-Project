@@ -362,18 +362,17 @@ for name, what in LEAVE.items():
     c.controller.send("remind me about the clinic")
     c.window.home.input.setText("the clinic")
     tell(c, *what)
-    for back in BACK:
-        tell(c, *back)
     seen["before"][name] = [c.controller.locked, c.controller.needs_setup,
                             len(c.controller.messages), c.window.home.input.text()]
 c.controller.enrol(lambda *_a: None)
 for name, what in LEAVE.items():
     c.controller.unlock()
     was = c.controller.locked
-    tell(c, *what)
+    tell(c, *what)  # what Windows says on return can lock too, so look before that
+    seen["after"][name] = [was, c.controller.locked, c.window.is_content_hidden()]
     for back in BACK:
         tell(c, *back)
-    seen["after"][name] = [was, c.controller.locked, c.window.is_content_hidden()]
+        seen["after"][name][1] &= c.controller.locked
 c.controller.unlock()
 c.shutdown()
 c = begin()
@@ -383,7 +382,7 @@ print(json.dumps(seen))
 """
 
 AT_START = """
-import ctypes, json, sys
+import ctypes, json, sys, time
 from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
@@ -394,6 +393,15 @@ from eva.desktop.ui.identity_dialogs import RecoveryDialog
 from eva.infra.paths import ensure_layout
 from eva.infra.security.recovery import AttemptLimiter
 from tests.helpers import T0, FakeProtector
+from eva.infra.windows.session import SessionWatch
+real, answers = SessionWatch.start, []
+def start(self, window):
+    # "late": Windows refuses at first, as it can just after the owner signs in.
+    answers.append(real(self, window) and
+                   (sys.argv[2] == "normal" or (sys.argv[2] == "late" and bool(answers))))
+    return answers[-1]
+SessionWatch.start = start
+appmod.WATCH_AGAIN_MS = 30
 app = QApplication([])
 appmod.install_theme(app, appmod.load_fonts())
 layout, clock = ensure_layout(Path(sys.argv[1])), ManualClock(T0)
@@ -423,6 +431,10 @@ def ask():
 QTimer.singleShot(200, leave)
 seen["result"] = appmod._ask_for_code(app, layout, FakeProtector(),
                                       AttemptLimiter(layout.keys, clock), clock, "Synthetic.")
+seen["asked"], end = list(answers), time.monotonic() + 0.2
+while time.monotonic() < end:
+    app.processEvents()
+seen["asked later"] = len(answers) - len(seen["asked"])
 print(json.dumps(seen))
 """
 
@@ -438,12 +450,28 @@ def test_without_an_owner_eva_returns_to_setup_and_with_one_it_locks(tmp_path: P
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
-def test_a_code_typed_at_start_up_does_not_wait_through_a_windows_lock(tmp_path: Path) -> None:
+@pytest.mark.parametrize("how", ["normal", "late"])
+def test_a_code_typed_at_start_up_does_not_wait_through_a_windows_lock(
+    tmp_path: Path, how: str
+) -> None:
     root = tmp_path / "Eva"
     root.mkdir()
     owned(root)
     close_all_stores()
-    seen = _child(AT_START, str(root))
+    seen = _child(AT_START, str(root), how)
+    assert seen["asked"] == ([True] if how == "normal" else [False, True])
     assert seen["still typing"] == "ABCDE-12345"
     assert seen["typed"] == "" and seen["open"] is True
     assert seen["chosen"] is True and seen["result"] == 2  # the question was taken back
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
+def test_eva_stops_asking_windows_when_the_recovery_window_closes(tmp_path: Path) -> None:
+    root = tmp_path / "Eva"
+    root.mkdir()
+    owned(root)
+    close_all_stores()
+    seen = _child(AT_START, str(root), "refused")
+    asked = seen["asked"]
+    assert isinstance(asked, list) and len(asked) > 1 and not any(asked)
+    assert seen["asked later"] == 0

@@ -275,7 +275,7 @@ class SettingsPage(QWidget):
     def forget(self) -> None:
         """Drop what was typed but not saved."""
         self.name_status.setVisible(False)
-        self.load()
+        self.name_input.setText(self._controller.display_name() or "")
 
     def _save_name(self) -> None:
         text = self.name_input.text().strip()
