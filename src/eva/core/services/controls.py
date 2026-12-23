@@ -8,7 +8,7 @@ the owner to be verified. Undoing one does; EvaCore checks that before it calls 
 from __future__ import annotations
 
 from eva.core.clock import Clock
-from eva.core.ports import Store
+from eva.core.ports import Store, Tx
 from eva.core.services.activity import ActivityRecorder
 
 PAUSED_KEY = "control.paused"
@@ -74,12 +74,16 @@ class ControlState:
         self._save({LOCKED_KEY: locked}, action)
         self._locked = locked
 
-    def end_lock(self) -> None:
-        """The owner was verified while setting up: open Eva, also after a Lockdown."""
+    def write_open(self, tx: Tx) -> None:
+        """The owner was verified while setting up: open Eva, also after a Lockdown, in the same
+        transaction that stores their credential. ``opened`` follows once it is committed."""
         if self._lockdown:
-            self.set_lockdown(False)
+            self.write(tx, {LOCKDOWN_KEY: False, LOCKED_KEY: False}, "control.lockdown_off")
         elif self._locked:
-            self.set_locked(False)
+            self.write(tx, {LOCKED_KEY: False}, "control.unlock")
+
+    def opened(self) -> None:
+        self._locked = self._lockdown = False
 
     def set_private(self, private: bool) -> None:
         if private:
@@ -96,6 +100,9 @@ class ControlState:
 
     def _save(self, values: dict[str, bool], action: str) -> None:
         with self._store.transaction() as tx:
-            for key, value in values.items():
-                tx.set_setting(key, value)
-            self._recorder.record(tx, self._clock.now(), "security", action_type=action)
+            self.write(tx, values, action)
+
+    def write(self, tx: Tx, values: dict[str, bool], action: str) -> None:
+        for key, value in values.items():
+            tx.set_setting(key, value)
+        self._recorder.record(tx, self._clock.now(), "security", action_type=action)

@@ -33,7 +33,7 @@ from eva.core.ports import Store, Tx
 
 ANCHOR_KEY = "activity.anchor"
 END_KEY = "activity.end"
-GAP = "history.gap"  # entries were cut off before this one
+GAP = "history.gap"  # entries before this one were changed or removed outside Eva
 RETENTION = timedelta(days=90)  # ARCHITECTURE.md §14 D9
 _ANCHOR_CONTEXT = b"eva:v1:activity-anchor:"
 _END_CONTEXT = b"eva:v1:activity-end:"
@@ -170,17 +170,10 @@ class ActivityService:
     def verify(self) -> ChainResult:
         with self._store.transaction() as tx:
             rows = tx.activity_rows()
-            raw = tx.get_setting(ANCHOR_KEY)
+            anchor = self._genuine_anchor(tx)
             end_holds = _end_holds(tx.get_setting(END_KEY), tx.last_activity(), self._mac)
-        if raw is None:
-            anchor = GENESIS
-        else:
-            stored = _read_anchor(raw)
-            if stored is None or not hmac.compare_digest(
-                stored[1], self._mac(_ANCHOR_CONTEXT + stored[0])
-            ):
-                return ChainResult(False, 0, 0)
-            anchor = stored[0]
+        if anchor is None:
+            return ChainResult(False, 0, 0)
         result = verify_chain(rows, anchor, self._mac)
         if not result.ok:
             return result
@@ -190,6 +183,18 @@ class ActivityService:
         if not end_holds:
             return ChainResult(False, len(rows), len(rows))  # the newest entries are missing
         return result
+
+    def _genuine_anchor(self, tx: Tx) -> bytes | None:
+        """Where the chain begins, or None if that was changed outside Eva."""
+        raw = tx.get_setting(ANCHOR_KEY)
+        if raw is None:
+            return GENESIS
+        stored = _read_anchor(raw)
+        if stored is None or not hmac.compare_digest(
+            stored[1], self._mac(_ANCHOR_CONTEXT + stored[0])
+        ):
+            return None
+        return stored[0]
 
     def check_end(self) -> None:
         """At start-up, so a cut shows even if nothing else is recorded."""
@@ -240,10 +245,12 @@ class ActivityService:
             if not prefix:
                 return 0
             last = prefix[-1]
+            anchor = self._genuine_anchor(tx)
+            whole = anchor is not None and verify_chain(prefix, anchor, self._mac).ok
             removed = tx.purge_activity_through(last.seq or 0)
             tx.set_setting(ANCHOR_KEY, _anchor_value(self._mac, last.row_mac))
             seal_end(tx, self._mac)
-            if any(_is_gap(row) for row in prefix):
+            if not whole or any(_is_gap(row) for row in prefix):
                 self._recorder.note_gap(tx, now)  # clean-up doesn't make the history whole
             self._recorder.record(tx, now, "security", action_type="history.retention")
         return removed
@@ -280,7 +287,7 @@ _SECURITY = {
     "identity.code_used": "Recovery code used",
     "identity.code_wrong": "Wrong recovery code entered",
     "session.not_watched": "Windows did not report screen locks to Eva",
-    GAP: "Entries are missing here: the history was changed outside Eva",
+    GAP: "The history before this point was changed outside Eva",
     "history.delete": "Activity history deleted",
     "history.retention": "Old activity history removed",
     "data.retention": "Old reminders and requests removed",

@@ -282,6 +282,9 @@ class FileRecoveryVault:
             raise RuntimeError("a recovery code exists; replacing it changes the data key")
         write_durably(self._dir / RECOVERY_FILE, wrap(code, self._ring))
 
+    def withdraw(self) -> None:
+        remove_file(self._dir / RECOVERY_FILE)
+
     def replace(self, code: str, reseal: Callable[[Tx, MacFn, MacFn], None]) -> None:
         old = KeyRing(self._ring.dek)
         new = KeyRing(secrets.token_bytes(32))

@@ -7,6 +7,7 @@ import logging
 import shutil
 import sqlite3
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -541,7 +542,7 @@ def test_a_cut_made_while_eva_was_closed_is_still_noticed_after_unlocking(
     _cut(own, what)
     core = _restart(own)
     assert not core.verify_history().ok
-    assert "Entries are missing here: the history was changed outside Eva" in [
+    assert "The history before this point was changed outside Eva" in [
         e.summary for e in core.activity()
     ]
     # Later entries, another start, clean-up and a new data key don't make it look whole.
@@ -636,3 +637,73 @@ def test_a_first_code_that_cannot_be_saved_is_not_recorded_as_made(
             )
     assert own.core.identity is IdentityState.UNFINISHED
     assert "Recovery code created" not in [e.summary for e in own.core.activity()]
+
+
+def _gaps(own: Owned) -> int:
+    with own.env.store.transaction() as tx:
+        return sum(r.event.action_type == "history.gap" for r in tx.activity_rows())
+
+
+@pytest.mark.parametrize("next_step", ["start-up", "entry", "clean-up"])
+def test_each_step_that_touches_the_history_notices_a_cut(own: Owned, next_step: str) -> None:
+    _cut(own, "newest")
+    if next_step == "start-up":
+        own.core._activity.check_end()
+    elif next_step == "entry":
+        own.core.lock()
+    else:  # removes every entry that is left
+        own.core._activity.apply_retention(own.clock.now() + timedelta(days=200))
+    assert _gaps(own) == 1
+
+
+@pytest.mark.parametrize("damage", ["changed", "cut in the middle", "cut at the front"])
+def test_clean_up_does_not_make_a_changed_history_look_whole(own: Owned, damage: str) -> None:
+    db = own.env.store.connection
+    if damage == "changed":
+        db.execute("DROP TRIGGER activity_log_no_update")
+        db.execute("UPDATE activity_log SET outcome='failed' WHERE seq=3")
+    else:
+        db.execute("INSERT INTO audit_purge_guard (active) VALUES (1)")
+        db.execute(f"DELETE FROM activity_log WHERE seq={3 if 'middle' in damage else 1}")  # noqa: S608
+        db.execute("DELETE FROM audit_purge_guard")
+    assert not own.core.verify_history().ok
+    own.core._activity.apply_retention(own.clock.now() + timedelta(days=200))
+    assert not own.core.verify_history().ok
+
+
+def test_a_first_code_whose_entry_is_not_saved_can_be_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own = owned(tmp_path, code=False)
+    code, proof = own.core.new_recovery_code(), own.proof(NEW_RECOVERY_CODE)
+
+    class NoRoomError(_LateError):
+        def execute(self, sql: str, *args: object) -> sqlite3.Cursor:
+            if sql == "COMMIT" and self.armed:
+                self.armed = False
+                raise sqlite3.OperationalError("database or disk is full")
+            return self._real.execute(sql, *args)
+
+    store = own.env.store
+    store.connection = NoRoomError(store.connection)  # type: ignore[assignment]
+    with pytest.raises(sqlite3.OperationalError):
+        own.core.confirm_recovery_code(code, proof)
+    assert own.core.identity is IdentityState.UNFINISHED
+    assert not own.core.use_recovery_code(code).ok
+    second = own.core.new_recovery_code()
+    own.core.confirm_recovery_code(second, own.proof(NEW_RECOVERY_CODE))
+    assert own.core.use_recovery_code(second).ok
+
+
+def test_old_copies_go_at_the_next_start_when_the_change_was_cut_short(
+    own: Owned, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backups = own.env.data_dir / "backups"
+    backups.mkdir(exist_ok=True)
+    (backups / "eva.db.bak-v2-20261221T060000").write_bytes(b"synthetic")
+    folder = dict(_snapshots(own, monkeypatch, tmp_path / "shots"))["after the database"]
+    settle_key_change(folder / "keys", stored_key_check(folder / "eva.db"), FakeProtector())
+    core = core_for(make_env(folder, demo=False), own.clock)
+    assert core.upgrade_copies() == 1
+    core.startup()
+    assert core.upgrade_copies() == 0

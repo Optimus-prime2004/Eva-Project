@@ -55,8 +55,8 @@ CONTROL_POINTS = (
     (
         "lock",
         "Lock",
-        "Hides Eva's content and refuses private actions. Eva also locks when Windows locks or "
-        "goes to sleep.",
+        "Hides Eva's content and refuses private actions. Once Windows Hello is set up, Eva also "
+        "locks when Windows locks or goes to sleep.",
     ),
     (
         "trash",

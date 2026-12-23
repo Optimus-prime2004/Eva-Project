@@ -152,6 +152,10 @@ class RecoveryVault(Protocol):
         """Wrap the current data key with the first code."""
         ...
 
+    def withdraw(self) -> None:
+        """Take back what save just wrote, because the rest of that step failed."""
+        ...
+
     def replace(self, code: str, reseal: Callable[[Tx, MacFn, MacFn], None]) -> None:
         """Make a new data key, move everything over to it, and wrap it with the new code. An
         interruption leaves the old key and code, or the new ones, never a mixture."""

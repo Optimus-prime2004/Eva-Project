@@ -13,12 +13,13 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from pytestqt.qtbot import QtBot
 
 from eva.app import compose, factory_reset_notice
 from eva.core.clock import ManualClock
 from eva.desktop.ui.instance import acquire_instance_lock
+from eva.desktop.ui.main_window import MainWindow
 from eva.infra.logging_setup import LOG_FILE, close_logging, configure_logging
 from eva.infra.paths import ensure_layout
 from eva.infra.storage.reset import ResetReport
@@ -41,6 +42,29 @@ def test_compose_builds_a_working_app(qtbot: QtBot, tmp_path: Path) -> None:
         composition.controller.send("remind me to stretch in 10 minutes")
         assert len(composition.core.pending()) == 1
         assert layout.database.exists() and any(layout.keys.iterdir())
+    finally:
+        composition.shutdown()
+
+
+def test_the_trays_resume_goes_through_the_window(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Windows shows its prompt reliably only for a window in front, so the tray must not skip it.
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    asked: list[bool] = []
+    monkeypatch.setattr(MainWindow, "pause_or_resume", lambda _self: asked.append(True))
+    monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", lambda: True)
+    monkeypatch.setattr(QSystemTrayIcon, "show", lambda _self: None)
+    composition = compose(
+        app, ensure_layout(tmp_path / "Eva"), protector=FakeProtector(), demo=True,
+        clock=ManualClock(T0), zone=ZONE, use_hotkey=False,
+    )  # fmt: skip
+    qtbot.addWidget(composition.window)
+    try:
+        assert composition.tray is not None
+        composition.tray._pause.trigger()
+        assert asked == [True]
     finally:
         composition.shutdown()
 

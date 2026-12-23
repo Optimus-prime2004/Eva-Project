@@ -22,15 +22,17 @@ from PySide6.QtCore import QTimer
 import eva.app as appmod
 import eva.infra.security.dpapi as dpapi
 import eva.infra.windows.hello as hello
+import eva.infra.windows.system as system
 from eva.desktop.ui.identity_dialogs import RecoveryDialog, SetupDialog
 from tests.helpers import FakeProtector
 from tests.owner import FakeHello
 flag, how, code = sys.argv[1:4]
 dpapi.DpapiKeyProtector = FakeProtector
+system.hide_from_capture = lambda window: out["hidden"].append(window)
 hello.HelloVerifier = FakeHello  # no start here can reach Windows Hello
 appmod.ask_confirmation = lambda _parent, c: c.typed_word == "fresh"
 appmod._wire_hotkey = lambda *_a: None  # never take the owner's shortcut
-out = {"notices": [], "lead": "", "seen": {}}
+out = {"notices": [], "lead": "", "seen": {}, "hidden": []}
 appmod._notice = lambda text, **_k: out["notices"].append(text)
 
 def dialogs(kind):
@@ -135,6 +137,7 @@ def test_the_recovery_code_opens_data_whose_key_is_gone(tmp_path: Path, loss: st
         key.write_bytes(b"sealed for someone else")
     out = _start(root, how="code", code=code)
     assert "recovery code opens it" in out["lead"]
+    assert len(out["hidden"]) == 1  # the window it is typed into stays out of screenshots
     # Still locked: the code only lets them set up Windows Hello again, and that is offered.
     assert out["seen"]["locked"] is True and out["seen"]["setup"] == 1
     assert out["seen"]["after setup"] == [False, 1]

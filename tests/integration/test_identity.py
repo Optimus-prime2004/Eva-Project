@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -680,3 +681,46 @@ def test_leave_to_enrol_again_runs_out(own: Owned, ends: str) -> None:
     assert not own.core.may_enrol
     with pytest.raises(NotVerifiedError):
         own.core.enrolment_challenge(public_bytes(rsa_key(1)))
+
+
+@pytest.mark.parametrize("lock", ["lock", "lockdown"])
+def test_setting_up_opens_eva_in_the_same_step_or_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lock: str
+) -> None:
+    env, clock = make_env(tmp_path, demo=False), ManualClock(T0)
+    core = core_for(env, clock)
+    core.lock() if lock == "lock" else core.start_lockdown()
+
+    def full(*_a: object, **_k: object) -> None:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(core._controls, "write", full)
+        with pytest.raises(OSError, match="disk full"):
+            enrol(core)
+    assert core.identity is IdentityState.NOT_SET_UP and core.locked
+    enrol(core)
+    assert core.identity is IdentityState.UNFINISHED and not core.locked
+    assert not core.lockdown
+
+
+def test_a_set_up_that_was_saved_but_reported_an_error_counts(tmp_path: Path) -> None:
+    env, clock = make_env(tmp_path, demo=False), ManualClock(T0)
+    core = core_for(env, clock)
+    real = env.store.connection
+
+    class Late:
+        def execute(self, sql: str, *args: object) -> object:
+            result = real.execute(sql, *args)
+            if sql == "COMMIT" and real.execute("SELECT 1 FROM auth_credentials").fetchone():
+                env.store.connection = real
+                raise sqlite3.OperationalError("disk I/O error")
+            return result
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(real, name)
+
+    env.store.connection = Late()  # type: ignore[assignment]
+    enrol(core)
+    assert env.store.connection is real  # the error did happen
+    assert core.identity is IdentityState.UNFINISHED and not core.locked

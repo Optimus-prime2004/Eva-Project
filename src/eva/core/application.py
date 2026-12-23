@@ -406,9 +406,19 @@ class EvaCore:
         return self._identity.enrolment_challenge(public_key)
 
     def finish_enrolment(self, name: str, public_key: bytes, proof: Proof) -> str | None:
-        """Store the owner's new credential, and open Eva: its signature just verified them."""
-        replaced = self._identity.finish_enrolment(name, public_key, proof)
-        self._controls.end_lock()
+        """Store the owner's new credential, and open Eva: its signature just verified them.
+        Returns the name of the one it replaced, so Windows can forget it."""
+        replaced = self.credential_name
+        try:
+            self._identity.finish_enrolment(name, public_key, proof, self._controls.write_open)
+        except NotVerifiedError:
+            raise
+        except Exception:  # what is stored decides, also when a commit worked but reported an error
+            self._identity.cancel_all()
+            self._identity.refresh()
+            if self.credential_name != name:
+                raise
+        self._controls.opened()
         return replaced
 
     # -- the recovery code ----------------------------------------------------------------------
@@ -434,9 +444,17 @@ class EvaCore:
         self._identity.verify(proof, NEW_RECOVERY_CODE)
         now = self._clock.now()
         if self._identity.state is IdentityState.UNFINISHED:
-            with self._store.transaction() as tx:
-                self._recorder.record(tx, now, "security", action_type="identity.code_created")
-                vault.save(code)  # last: if it can't be saved, it was not created either
+            saved = False
+            try:
+                with self._store.transaction() as tx:
+                    self._recorder.record(tx, now, "security", action_type="identity.code_created")
+                    vault.save(code)  # last: if it can't be saved, it was not created either
+                    saved = True
+            except Exception:
+                if saved:
+                    vault.withdraw()  # reported as failed, so it must not work either
+                self._identity.refresh()
+                raise
         else:
 
             def change(tx: Tx, old: MacFn, new: MacFn) -> None:
@@ -510,6 +528,8 @@ class EvaCore:
 
     def startup(self) -> AppStartup:
         self._activity.check_end()
+        if self.code_change_untold:  # Eva stopped before these were deleted
+            _attempt(self._remove_backups)
         reconciled = self._execution.reconcile_on_startup()
         report = self._scheduler.startup()
         self._retention_check()

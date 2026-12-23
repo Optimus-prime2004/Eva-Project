@@ -20,6 +20,7 @@ from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.identity_dialogs import RecoveryDialog, SetupDialog, Step
 from eva.desktop.ui.main_window import MainWindow
+from eva.desktop.ui.onboarding import CONTROL_POINTS
 from eva.desktop.ui.theme import install_theme
 from tests.helpers import T0, Env, make_env
 from tests.owner import CREDENTIAL, FakeHello, core_for, owned, rsa_key
@@ -757,3 +758,103 @@ def test_copies_from_before_the_upgrade_are_told_also_without_a_code(
     assert "no recovery code" in dialog.done_label.text()
     qtbot.mouseClick(dialog.delete_copies_button, LEFT)
     assert app.core.upgrade_copies() == 0
+
+
+def test_trouble_while_saving_set_up_never_costs_the_new_key(
+    start: Start, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = start(enrolled=False, locked=True)
+    dialog = app.window.show_setup()
+    with monkeypatch.context() as patch:
+        patch.setattr(app.core._identity, "refresh", _full_disk)  # just after it was saved
+        with qtbot.captureExceptions() as raised:
+            qtbot.mouseClick(dialog.main_button, LEFT)
+    assert len(raised) == 1 and len(app.hello.keys) == 1  # maybe Eva's now: never thrown away
+    assert "went wrong" in dialog.status_label.text() and dialog.main_button.isEnabled()
+    app.core._identity.refresh()
+    assert app.core.credential_name in app.hello.keys
+
+
+def test_trouble_after_set_up_does_not_hold_the_window(
+    start: Start, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = start(enrolled=False)
+    dialog = app.window.show_setup()
+    monkeypatch.setattr(app.core, "take_recovery_warnings", _full_disk)
+    with qtbot.captureExceptions() as raised:
+        qtbot.mouseClick(dialog.main_button, LEFT)
+    assert len(raised) == 1
+    assert dialog.step() is Step.CODE and dialog.main_button.isEnabled()
+
+
+def test_old_copies_can_be_deleted_from_privacy(start: Start, qtbot: QtBot) -> None:
+    app = start(code=False)
+    page = app.window.privacy_page
+    app.window.show_page(page)
+    assert not page.copies_row.isVisible()
+    backups = app.env.data_dir / "backups"
+    backups.mkdir(exist_ok=True)
+    (backups / "eva.db.bak-v2-20261221T060000").write_bytes(b"synthetic")
+    app.controller.identity_changed.emit()
+    said = app.window.identity_banner.text_label.text()
+    assert "without Windows Hello" in said and "Privacy and security" in said
+    assert page.copies_row.isVisible()
+    asked: list[str] = []
+    page.ask = lambda c: asked.append(c.title) is None
+    qtbot.mouseClick(page.copies_button, LEFT)
+    assert len(asked) == 1 and app.core.upgrade_copies() == 0
+    assert not page.copies_row.isVisible()
+    assert "without Windows Hello" not in app.window.identity_banner.text_label.text()
+
+
+def test_a_replacement_cut_short_is_told_once_after_the_next_unlock(
+    start: Start, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = start(locked=True)
+    with app.env.store.transaction() as tx:
+        tx.set_setting("identity.code_change_untold", True)
+    monkeypatch.setattr(app.core, "upgrade_copies", lambda: 1)  # and one copy would not go
+    qtbot.mouseClick(app.window.lock_page.unlock_button, LEFT)
+    told = [m.text for m in app.controller.messages if "new recovery code" in m.text]
+    assert len(told) == 1 and "copy" in told[0]
+    app.controller.lock()
+    qtbot.mouseClick(app.window.lock_page.unlock_button, LEFT)
+    assert len([m for m in app.controller.messages if "new recovery code" in m.text]) == 1
+
+
+def test_a_normal_replacement_is_not_told_again(start: Start, qtbot: QtBot) -> None:
+    app = start()
+    dialog = app.window.show_recovery_code()
+    code = dialog.code_label.text()
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    dialog.copy_input.setText(code)
+    qtbot.mouseClick(dialog.main_button, LEFT)
+    assert dialog.step() is Step.DONE and not app.core.code_change_untold
+
+
+@pytest.mark.parametrize("how", ["windows lock", "typed pause"])
+def test_the_screen_also_follows_when_it_was_not_a_button(
+    start: Start, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    app = start()
+    window = app.approval(qtbot)
+    qtbot.mouseClick(window.approve_button, LEFT)
+    monkeypatch.setattr(app.core._controls, "_save", _full_disk)
+    with pytest.raises(OSError, match="disk full"):
+        if how == "windows lock":
+            app.controller.lock_with_windows()
+        else:
+            app.controller.send("pause everything")
+    assert "bank" not in _text(app.window)
+
+
+def test_before_setup_nothing_promises_a_lock_with_windows(start: Start, qtbot: QtBot) -> None:
+    app = start(enrolled=False)
+    detail = app.window.privacy_page.lock_row.detail_label
+    assert "also locks when Windows" not in detail.text()
+    assert "Only setting up Windows Hello ends it" in detail.text()
+    assert "Windows Hello" in app.window.topbar.lock_button.toolTip()
+    assert any("Once Windows Hello is set up" in text for _i, _t, text in CONTROL_POINTS)
+    qtbot.mouseClick(app.window.show_setup().main_button, LEFT)
+    assert "also locks when Windows locks" in detail.text()
+    assert app.window.topbar.lock_button.toolTip() == "Lock Eva"

@@ -398,9 +398,11 @@ class IdentityService:
             raise NotVerifiedError("bad_key")
         return self._issue(_enrolment(public_key), CHALLENGE_TTL)
 
-    def finish_enrolment(self, name: str, public_key: bytes, proof: Proof) -> str | None:
-        """Record the new credential once it has signed a challenge. Returns the name of the
-        one it replaced, so Windows can forget it."""
+    def finish_enrolment(
+        self, name: str, public_key: bytes, proof: Proof, also: Callable[[Tx], None]
+    ) -> None:
+        """Record the new credential once it has signed a challenge, and do ``also`` with it, or
+        neither."""
         if self._demo or not self.may_enrol:
             raise NotVerifiedError("enrol_expired")
         now = self._clock.now()
@@ -416,9 +418,9 @@ class IdentityService:
             tx.set_setting(OWNER_KEY, _sealed(fresh.id, _OWNER_CONTEXT, self._mac))
             action = "identity.enrolled" if old is None else "identity.replaced"
             self._recorder.record(tx, now, "security", action_type=action)
+            also(tx)
         self.cancel_all()
         self.refresh()
-        return None if old is None else old.name
 
 
 def _names(record: object, action: Protected, device_id: str) -> bool:

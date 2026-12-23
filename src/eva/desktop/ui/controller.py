@@ -133,6 +133,10 @@ REPLACED_NOTICE = (
     "Your new recovery code works now, and the old one no longer opens anything. If you don't "
     "have the new one on paper, replace it again in Privacy and security."
 )
+COPIES_LEFT = (
+    " Eva could not delete a copy of your data from before an upgrade, and the old code may still "
+    "open it. Delete it in Privacy and security."
+)
 WAITING = "waiting"  # approve(): Windows Hello is asking; the answer comes through ``done``
 BUSY = "busy"  # approve(): another prompt is open; the request still waits
 NOT_VERIFIED = "not_verified"  # approve(): no yes from Windows Hello; the request is canceled
@@ -467,13 +471,16 @@ class DesktopController(QObject):
                     failed(refused.code)
                     return
                 except Exception:
-                    failed("not_verified")
+                    # It may be saved all the same. Forgetting the key could then close the
+                    # owner's data for good; a key that Eva doesn't use does no harm.
+                    self.asking_changed.emit(False)
+                    done(None, FAILED_PROBLEM)
                     raise
                 if old is not None:
                     hello.forget(old)
                 self.asking_changed.emit(False)
+                done(True, "")  # first: what follows can fail, and the window must not wait on it
                 self._after_unlock()
-                done(True, "")
 
             hello.sign(name, challenge.message, self.prompt_window(), signed)
 
@@ -521,7 +528,7 @@ class DesktopController(QObject):
     def tell_code_change(self) -> None:
         """A replaced code whose window could not say so any more: say it here."""
         if self._core.code_change_untold:
-            self._say(REPLACED_NOTICE)
+            self._say(REPLACED_NOTICE + (COPIES_LEFT if self._core.upgrade_copies() else ""))
             self._core.code_change_told()
 
     def use_recovery_code(self, code: str) -> CodeCheck:
@@ -538,6 +545,8 @@ class DesktopController(QObject):
             return self._core.delete_upgrade_copies()
         except LockedError:
             return False
+        finally:
+            self.identity_changed.emit()  # Home and Privacy mention them
 
     def request_fresh_start(self) -> None:
         """Cancel everything waiting, then ask the app to close and set its folder aside. This

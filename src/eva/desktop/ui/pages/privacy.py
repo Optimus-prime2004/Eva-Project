@@ -40,6 +40,23 @@ SESSION_UNWATCHED = (
     "Hides Eva's content and refuses private actions until you unlock. Windows does not report "
     "its lock screen to Eva in this session, so lock Eva yourself before you leave the PC."
 )
+LOCK_TEXT = (
+    "Hides Eva's content and refuses private actions until you unlock. Eva also locks when Windows "
+    "locks, switches user or goes to sleep."
+)
+LOCK_BEFORE_SETUP = (
+    "Hides Eva's content and refuses private actions. Only setting up Windows Hello ends it, so "
+    "don't lock Eva if you can't do that on this PC."
+)
+COPIES_TEXT = (
+    "The earlier version of Eva opens this copy without Windows Hello. Eva deletes it after 7 days."
+)
+DELETE_COPIES = Confirmation(
+    "Delete the copy from before the upgrade?",
+    "You can't go back to the earlier version of Eva with your data afterwards. Your reminders and "
+    "settings in this version stay. This cannot be undone.",
+    "Delete the copy",
+)
 HELLO_LIMITS = (
     "Windows Hello stops someone at your unlocked PC from approving, unlocking or resuming in "
     "Eva. It can't stop a harmful program that already runs under your Windows account: Windows "
@@ -178,6 +195,7 @@ class PrivacyPage(QWidget):
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
         self._controller = controller
+        self._unwatched = False
         self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
         page = PageColumn(self)
         page.add(wrapped(INTRO, role="muted"))
@@ -194,6 +212,12 @@ class PrivacyPage(QWidget):
         self.code_state = label("")
         self.code_row = SettingRow("Recovery code", "", _pair(self.code_state, self.code_button))
         owner.add_row(self.code_row)
+        self.copies_button = button("Delete the copy", kind="danger")
+        self.copies_button.clicked.connect(self._delete_copies)
+        self.copies_row = SettingRow(
+            "Copy from before the upgrade", COPIES_TEXT, self.copies_button
+        )
+        owner.add_row(self.copies_row)
         page.add(owner)
         self.owner_result = wrapped("", tone="error")
         self.owner_result.setAccessibleDescription("Windows Hello result")
@@ -227,14 +251,7 @@ class PrivacyPage(QWidget):
                 self.pause_button,
             )
         )
-        self.lock_row = controls.add_row(
-            SettingRow(
-                "Lock",
-                "Hides Eva's content and refuses private actions until you unlock. Eva also locks "
-                "when Windows locks, switches user or goes to sleep.",
-                self.lock_button,
-            )
-        )
+        self.lock_row = controls.add_row(SettingRow("Lock", LOCK_TEXT, self.lock_button))
         self.private_toggle = Toggle("Private mode")
         self.private_toggle.toggled.connect(self._private)
         controls.add_row(
@@ -355,12 +372,14 @@ class PrivacyPage(QWidget):
 
     def show_session_unwatched(self) -> None:
         """Windows refused to report its lock screen, so the promise beside Lock would be false."""
-        self.lock_row.detail_label.setText(SESSION_UNWATCHED)
+        self._unwatched = True
+        self._sync_owner()
 
     # -- refresh ----------------------------------------------------------------------------
 
     def refresh(self) -> None:
         self._load_periods()
+        self._show_copies()  # clean-up removes them too
         self.preview_label.setText(preview_text(self._controller.retention_preview()))
         status = self._controller.retention_status()
         self.hold_banner.setVisible(status.held)
@@ -425,6 +444,14 @@ class PrivacyPage(QWidget):
         self.code_row.detail_label.show()
         self.code_row.setVisible(state in (IdentityState.READY, IdentityState.UNFINISHED))
         self.code_button.setText("Replace code" if ready else "Create code")
+        self._show_copies()
+        self.lock_row.detail_label.setText(
+            LOCK_BEFORE_SETUP
+            if state is IdentityState.NOT_SET_UP
+            else SESSION_UNWATCHED
+            if self._unwatched
+            else LOCK_TEXT
+        )
         clear_layout(self._capabilities)
         panel = Panel()
         for capability in self._controller.capabilities():
@@ -436,6 +463,20 @@ class PrivacyPage(QWidget):
         self.clean_button.setEnabled(state is not IdentityState.NOT_SET_UP)
         for box in self.retention_boxes.values():
             box.setEnabled(state is not IdentityState.NOT_SET_UP)
+
+    def _show_copies(self) -> None:
+        open_folder = self._controller.identity in (IdentityState.READY, IdentityState.UNFINISHED)
+        self.copies_row.setVisible(open_folder and self._controller.upgrade_copies() > 0)
+
+    def _delete_copies(self) -> None:
+        if not self.ask(DELETE_COPIES):
+            return
+        self._say_owner(
+            ""
+            if self._controller.delete_upgrade_copies()
+            else "Eva could not delete it. Close other programs that use Eva's data folder, then "
+            "try again."
+        )
 
     def _asking(self, asking: bool) -> None:
         self.hello_button.setEnabled(not asking)

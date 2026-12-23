@@ -56,7 +56,12 @@ NO_CODE_LEAD = (
     "reset, Eva can't open this data again, because there is no recovery code for it. Eva can set "
     "the data aside, without deleting it, and start fresh."
 )
-COPIES_NOTICE = " Eva also keeps a copy from before the upgrade for 7 days."
+COPIES_NOTICE = (
+    " Eva also keeps a copy of your data from before the upgrade for 7 days. The earlier version "
+    "opens it without Windows Hello; you can delete it in Privacy and security."
+)
+LOCK_HINT = "Lock Eva"
+LOCK_BEFORE_SETUP = "Lock Eva. Only setting up Windows Hello ends it."
 PAUSED_TEXT = "New requests are blocked and reminder text is hidden until you resume."
 PRIVATE_TEXT = (
     "Reminder text stays out of notices. What you type stays on Home until you start a new "
@@ -381,6 +386,9 @@ class MainWindow(QMainWindow):
         self.identity_banner.set_text(text)
         wanted = state in (IdentityState.NOT_SET_UP, IdentityState.UNFINISHED)
         self._notify(self.identity_banner, wanted and not locked)
+        hint = LOCK_BEFORE_SETUP if state is IdentityState.NOT_SET_UP else LOCK_HINT
+        for lock in (self.topbar.lock_button, self.overlay.lock_button):
+            lock.setToolTip(hint)
         self._notify(self.private_banner, self._controller.private and not locked)
 
     def _asking(self, asking: bool) -> None:
