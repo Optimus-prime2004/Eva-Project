@@ -122,6 +122,7 @@ def core_for(env: Env, clock: ManualClock) -> EvaCore:
 
 def enrol(core: EvaCore, key: rsa.RSAPrivateKey | None = None, name: str = CREDENTIAL) -> None:
     key = key or rsa_key()
+    core.begin_enrolment()
     challenge = core.enrolment_challenge(public_bytes(key))
     core.finish_enrolment(
         name, public_bytes(key), Proof(challenge.id, sign(challenge.message, key))

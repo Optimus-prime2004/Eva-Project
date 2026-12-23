@@ -79,7 +79,8 @@ class EvaTray(QSystemTrayIcon):
         self._pause.setText("Resume" if paused else "Pause everything")
         self._pause.setVisible(not (paused and locked))  # resuming needs an unlock first
         self._ask.setVisible(not self._controller.lockdown)
-        self._lock.setText("Unlock" if self._controller.locked else "Lock")
+        lock = "Lock until Windows Hello is set up" if self._controller.needs_setup else "Lock"
+        self._lock.setText("Unlock" if locked else lock)
 
     def notify_reminder(self) -> None:
         self.showMessage("Eva", REMINDER_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)

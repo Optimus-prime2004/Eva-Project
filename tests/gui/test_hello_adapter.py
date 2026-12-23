@@ -24,6 +24,8 @@ from eva.infra.windows.session import (
     SessionWatch,
     is_leaving,
 )
+from tests.helpers import close_all_stores
+from tests.owner import owned
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -235,7 +237,7 @@ def test_a_refused_session_watch_says_so() -> None:
 
 
 SESSION = """
-import ctypes, json, sys
+import ctypes, json, sys, time
 from pathlib import Path
 from PySide6.QtWidgets import QApplication
 from eva.app import compose
@@ -245,18 +247,27 @@ from eva.infra.windows.hotkey import GlobalHotkey
 from eva.infra.windows.session import SessionWatch
 from tests.helpers import T0, ZONE, FakeProtector
 GlobalHotkey.register = lambda *_a: False  # never take the owner's shortcut
-seen, started = {}, []
+seen, started, answers = {}, [], []
+agree = [sys.argv[2] == "normal"]
 real = SessionWatch.start
 def start(self, window):
     started.append(real(self, window))
-    return started[-1] and sys.argv[2] != "refused"
+    answers.append(started[-1] and agree[0])
+    return answers[-1]
 SessionWatch.start = start
+import eva.app
+eva.app.WATCH_AGAIN_MS = 30
 app = QApplication([])
 c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,
             clock=ManualClock(T0), zone=ZONE, use_tray=False, reduce_motion=lambda: True)
 c.window.show()
 c.controller.startup()
 app.processEvents()
+first = c.window.privacy_page.lock_row.detail_label.text()
+agree[0] = sys.argv[2] != "refused"
+end = time.monotonic() + (0 if sys.argv[2] == "normal" else 0.5)
+while time.monotonic() < end:
+    app.processEvents()
 def tell(number, reason):
     # Only to this window, and nothing about the PC changes. SendMessage returns after Eva acted.
     ctypes.windll.user32.SendMessageW(ctypes.c_void_p(int(c.window.winId())), number, reason, 0)
@@ -270,23 +281,27 @@ for name, number, reason in (("windows lock", 0x2B1, 0x7), ("sleep", 0x218, 0x4)
     if c.controller.locked:
         c.controller.unlock()
         seen[name].append(len(c.controller.pending()))
-seen["registered"] = started
+seen["registered"], seen["at first"], seen["answers"] = started, first, answers
 seen["lock text"] = c.window.privacy_page.lock_row.detail_label.text()
 c.shutdown()
 print(json.dumps(seen))
 """
 
 
-def _session(tmp_path: Path, how: str) -> dict[str, object]:
+def _child(script: str, *args: str) -> dict[str, object]:
     env = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
     env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), str(ROOT)])
     result = subprocess.run(
-        [sys.executable, "-c", SESSION, str(tmp_path / "Eva"), how], env=env,
-        capture_output=True, timeout=60, check=False,
+        [sys.executable, "-c", script, *args], env=env, capture_output=True, timeout=60,
+        check=False,
     )  # fmt: skip
     assert result.returncode == 0, result.stderr[-2000:]
     found: dict[str, object] = json.loads(result.stdout.decode().strip().splitlines()[-1])
     return found
+
+
+def _session(tmp_path: Path, how: str) -> dict[str, object]:
+    return _child(SESSION, str(tmp_path / "Eva"), how)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
@@ -302,4 +317,133 @@ def test_eva_locks_when_windows_locks_or_sleeps(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
 def test_eva_says_so_when_windows_will_not_report_its_lock_screen(tmp_path: Path) -> None:
-    assert "does not report" in str(_session(tmp_path, "refused")["lock text"])
+    seen = _session(tmp_path, "refused")
+    assert "does not report" in str(seen["lock text"])
+    assert True not in seen["answers"]  # type: ignore[operator]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
+def test_eva_keeps_asking_until_windows_reports_its_lock_screen(tmp_path: Path) -> None:
+    seen = _session(tmp_path, "late")
+    assert "does not report" in str(seen["at first"])
+    answers = seen["answers"]
+    assert isinstance(answers, list)
+    assert not answers[0] and answers.count(True) == 1 and answers[-1]  # none after a yes
+    assert "when Windows locks" in str(seen["lock text"])
+    assert seen["windows lock"] == [1, True, True, 0, 0]
+
+
+OWNERLESS = """
+import ctypes, json, sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+from eva.app import compose
+from eva.core.clock import ManualClock
+from eva.infra.paths import ensure_layout
+from eva.infra.windows.hotkey import GlobalHotkey
+from tests.helpers import T0, ZONE, FakeProtector
+from tests.owner import FakeHello
+GlobalHotkey.register = lambda *_a: False  # never take the owner's shortcut
+app = QApplication([])
+hello = FakeHello()
+def begin():
+    c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), hello=hello,
+                clock=ManualClock(T0), zone=ZONE, use_tray=False, reduce_motion=lambda: True)
+    c.window.show()
+    c.controller.startup()
+    app.processEvents()
+    return c
+def tell(c, number, reason):
+    ctypes.windll.user32.SendMessageW(ctypes.c_void_p(int(c.window.winId())), number, reason, 0)
+LEAVE = {"lock": (0x2B1, 0x7), "switch user": (0x2B1, 0x2), "sleep": (0x218, 0x4)}
+BACK = [(0x2B1, 0x8), (0x2B1, 0x1), (0x2B1, 0x5), (0x218, 0x12), (0x218, 0x7)]
+c, seen = begin(), {"before": {}, "after": {}}
+for name, what in LEAVE.items():
+    c.controller.send("remind me about the clinic")
+    c.window.home.input.setText("the clinic")
+    tell(c, *what)
+    for back in BACK:
+        tell(c, *back)
+    seen["before"][name] = [c.controller.locked, c.controller.needs_setup,
+                            len(c.controller.messages), c.window.home.input.text()]
+c.controller.enrol(lambda *_a: None)
+for name, what in LEAVE.items():
+    c.controller.unlock()
+    was = c.controller.locked
+    tell(c, *what)
+    for back in BACK:
+        tell(c, *back)
+    seen["after"][name] = [was, c.controller.locked, c.window.is_content_hidden()]
+c.controller.unlock()
+c.shutdown()
+c = begin()
+seen["restarted"] = c.controller.locked
+c.shutdown()
+print(json.dumps(seen))
+"""
+
+AT_START = """
+import ctypes, json, sys
+from pathlib import Path
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+import eva.app as appmod
+from eva.core.clock import ManualClock
+from eva.desktop.ui.dialogs import ConfirmDialog
+from eva.desktop.ui.identity_dialogs import RecoveryDialog
+from eva.infra.paths import ensure_layout
+from eva.infra.security.recovery import AttemptLimiter
+from tests.helpers import T0, FakeProtector
+app = QApplication([])
+appmod.install_theme(app, appmod.load_fonts())
+layout, clock = ensure_layout(Path(sys.argv[1])), ManualClock(T0)
+seen = {}
+def one(kind):
+    return next(w for w in app.topLevelWidgets() if isinstance(w, kind) and w.isVisible())
+def tell(reason):
+    window = int(one(RecoveryDialog).winId())
+    ctypes.windll.user32.SendMessageW(ctypes.c_void_p(window), 0x2B1, reason, 0)
+def leave():
+    dialog = one(RecoveryDialog)
+    dialog.input.setText("ABCDE-12345")
+    tell(0x8)
+    seen["still typing"] = dialog.input.text()
+    tell(0x7)
+    seen["typed"], seen["open"] = dialog.input.text(), dialog.isVisible()
+    QTimer.singleShot(200, ask)
+    dialog.fresh_button.click()  # returns once its question is answered
+    seen["chosen"] = dialog.isVisible()
+    dialog.reject()
+def ask():
+    question = one(ConfirmDialog)
+    question.word_input.setText("fresh")
+    tell(0x7)
+    if question.isVisible():
+        question.accept()
+QTimer.singleShot(200, leave)
+seen["result"] = appmod._ask_for_code(app, layout, FakeProtector(),
+                                      AttemptLimiter(layout.keys, clock), clock, "Synthetic.")
+print(json.dumps(seen))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
+def test_without_an_owner_eva_returns_to_setup_and_with_one_it_locks(tmp_path: Path) -> None:
+    seen = _child(OWNERLESS, str(tmp_path / "Eva"))
+    ways = ("lock", "switch user", "sleep")
+    assert seen["before"] == {way: [False, True, 0, ""] for way in ways}
+    # Open before; locked after it, and still locked after everything Windows says on return.
+    assert seen["after"] == {way: [False, True, True] for way in ways}
+    assert seen["restarted"] is True
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
+def test_a_code_typed_at_start_up_does_not_wait_through_a_windows_lock(tmp_path: Path) -> None:
+    root = tmp_path / "Eva"
+    root.mkdir()
+    owned(root)
+    close_all_stores()
+    seen = _child(AT_START, str(root))
+    assert seen["still typing"] == "ABCDE-12345"
+    assert seen["typed"] == "" and seen["open"] is True
+    assert seen["chosen"] is True and seen["result"] == 2  # the question was taken back

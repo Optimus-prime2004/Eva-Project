@@ -331,6 +331,7 @@ def test_before_setup_basics_work_and_private_things_do_not(tmp_path: Path) -> N
 
 def test_enrolment_needs_the_new_keys_own_signature(tmp_path: Path) -> None:
     core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
+    core.begin_enrolment()
     challenge = core.enrolment_challenge(public_bytes(rsa_key(0)))
     stranger = Proof(challenge.id, sign(challenge.message, rsa_key(1)))
     with pytest.raises(NotVerifiedError):
@@ -344,6 +345,7 @@ def test_enrolment_needs_the_new_keys_own_signature(tmp_path: Path) -> None:
 
 def test_a_weak_or_unreadable_key_is_refused(tmp_path: Path) -> None:
     core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
+    core.begin_enrolment()
     weak = rsa.generate_private_key(65537, 1024)  # noqa: S505 - the point of the test
     for key in (public_bytes(weak), b"not a key", b""):
         with pytest.raises(NotVerifiedError):

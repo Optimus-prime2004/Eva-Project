@@ -4,6 +4,7 @@ and how to delete them. Every deletion asks first."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -132,6 +133,12 @@ LOCKDOWN = Confirmation(
     "way, also after a restart, until you end it on the lock screen. Reminders still arrive, "
     "without their text.",
     "Start Lockdown",
+)
+LOCKDOWN_BEFORE_SETUP = replace(
+    LOCKDOWN,
+    text="Eva locks now and switches quick ask off, also after a restart. Windows Hello is not set "
+    "up yet, and only setting up Windows Hello ends it, so don't start it if you can't do that on "
+    "this PC.",
 )
 FACTORY_RESET = Confirmation(
     "Factory reset Eva?",
@@ -370,9 +377,9 @@ class PrivacyPage(QWidget):
         self._sync_owner()
         self.refresh()
 
-    def show_session_unwatched(self) -> None:
-        """Windows refused to report its lock screen, so the promise beside Lock would be false."""
-        self._unwatched = True
+    def show_session_watched(self, *, watched: bool) -> None:
+        """While Windows refuses to report its lock screen, the promise beside Lock is false."""
+        self._unwatched = not watched
         self._sync_owner()
 
     # -- refresh ----------------------------------------------------------------------------
@@ -512,7 +519,7 @@ class PrivacyPage(QWidget):
         self._sync()  # until Windows Hello has confirmed it, the switch shows how things are
 
     def _lockdown(self) -> None:
-        if self.ask(LOCKDOWN):
+        if self.ask(LOCKDOWN_BEFORE_SETUP if self._controller.needs_setup else LOCKDOWN):
             self._controller.start_lockdown()
 
     def _retention(self, key: str, box: QComboBox) -> None:

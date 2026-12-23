@@ -19,7 +19,7 @@ from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, IdentityState
 from eva.desktop.ui.approval_window import NOT_VERIFIED_TEXT, ApprovalWindow
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import NOT_VERIFIED, DesktopController, failure_text
-from eva.desktop.ui.dialogs import Confirmation, ask_confirmation
+from eva.desktop.ui.dialogs import Confirmation, ask_confirmation, take_back_questions
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog, SetupDialog, Step
 from eva.desktop.ui.onboarding import OnboardingDialog
 from eva.desktop.ui.overlay import Overlay
@@ -41,7 +41,8 @@ SHORT_HEIGHT = 420  # below this there is room for one brief notice, not for sev
 TITLES = tuple(name for _icon, name in NAV)
 SETUP_NOTICE = (
     "Set up Windows Hello to use reminders",
-    "Until Eva can check that it is you, it keeps private data closed and creates nothing.",
+    "Eva is in restricted setup mode: until it can check that it is you, private data stays closed "
+    "and nothing is created.",
 )
 CODE_NOTICE = (
     "You have no recovery code yet",
@@ -189,6 +190,7 @@ class MainWindow(QMainWindow):
         settings.onboarding_requested.connect(self.show_onboarding)
         c.presence_changed.connect(topbar.set_state)
         c.controls_changed.connect(self._sync_controls)
+        c.owner_left.connect(self._owner_left)
         c.approvals_changed.connect(self._refresh_approval_windows)
         c.ticked.connect(self._refresh_approval_windows)
         c.approval_requested.connect(self.review)
@@ -543,6 +545,7 @@ class MainWindow(QMainWindow):
             for request_id in list(self._approvals):
                 self._close_approval(request_id)
         if locked:
+            take_back_questions()  # one left open would also block the way to unlock
             self._stack.setCurrentWidget(self._lock_page)
             self.topbar.set_title("Locked")
             for window in self._approvals.values():
@@ -566,6 +569,16 @@ class MainWindow(QMainWindow):
         self._apply_responsive(self.width())
         self._refresh_approval_windows()
         self._fit_lock_page()
+
+    def _owner_left(self) -> None:
+        """Windows locked, slept or switched user. A lock hides the rest; without one, what was
+        open or typed goes, and Home with the way to set up is what is left."""
+        take_back_questions()
+        if self._controller.locked:
+            return
+        self.overlay.hide()
+        self.settings_page.forget()
+        self.show_page(self.home)
 
     def _refresh_retention(self) -> None:
         held = (

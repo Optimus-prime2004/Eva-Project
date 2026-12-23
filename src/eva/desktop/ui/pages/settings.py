@@ -272,6 +272,11 @@ class SettingsPage(QWidget):
         if self._controller.set_setting("ui.reduce_motion", MOTION_CHOICES[index][1]):
             self.motion_changed.emit()
 
+    def forget(self) -> None:
+        """Drop what was typed but not saved."""
+        self.name_status.setVisible(False)
+        self.load()
+
     def _save_name(self) -> None:
         text = self.name_input.text().strip()
         if self._controller.set_display_name(text or None):

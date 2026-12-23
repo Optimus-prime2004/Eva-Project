@@ -230,6 +230,8 @@ class IdentityService:
         self._open: dict[str, _Open] = {}
         # Until when the owner, just verified by Hello or by the code, may enrol again. Monotonic.
         self._enrol_until: float | None = None
+        # The set-up under way, until when it may finish. Locks, pauses and closing it end it.
+        self._attempt_until: float | None = None
         with store.transaction() as tx:
             self._demo = is_demo_mark(tx.get_setting(KIND_KEY), mac)
         self._credential: Credential | None = None
@@ -284,6 +286,11 @@ class IdentityService:
         else:
             self._state = IdentityState.DAMAGED
         return self._state
+
+    def code_saved(self) -> None:
+        """The first recovery code is saved and counts, whatever reading the state again says."""
+        if self._credential is not None:
+            self._state = IdentityState.READY
 
     # -- challenges -------------------------------------------------------------------------
 
@@ -389,11 +396,27 @@ class IdentityService:
         self._enrol_until = self._clock.monotonic() + ENROL_WITHIN
 
     def end_enrolment(self) -> None:
-        self._enrol_until = None
+        self._enrol_until = self._attempt_until = None
+
+    def begin_enrolment(self) -> None:
+        """Start one attempt. A Windows prompt can't be taken back, so an answer that comes after
+        this attempt was ended must find nothing to go on with."""
+        self._require_leave()
+        self._attempt_until = self._clock.monotonic() + ENROL_WITHIN
+
+    def _require_leave(self) -> None:
+        if self._demo or not self.may_enrol:
+            raise NotVerifiedError("enrol_ended" if self._enrol_until is None else "enrol_expired")
+
+    def _require_attempt(self) -> None:
+        self._require_leave()
+        if self._attempt_until is None:
+            raise NotVerifiedError("enrol_interrupted")
+        if self._clock.monotonic() >= self._attempt_until:
+            raise NotVerifiedError("enrol_expired")
 
     def enrolment_challenge(self, public_key: bytes) -> Challenge:
-        if self._demo or not self.may_enrol:
-            raise NotVerifiedError("enrol_expired")
+        self._require_attempt()
         if _rsa_key(public_key) is None:
             raise NotVerifiedError("bad_key")
         return self._issue(_enrolment(public_key), CHALLENGE_TTL)
@@ -403,8 +426,7 @@ class IdentityService:
     ) -> None:
         """Record the new credential once it has signed a challenge, and do ``also`` with it, or
         neither."""
-        if self._demo or not self.may_enrol:
-            raise NotVerifiedError("enrol_expired")
+        self._require_attempt()
         now = self._clock.now()
         fresh = Credential(new_id(), "windows_hello", name, public_key, now)
         self._verify(proof, _enrolment(public_key), fresh)

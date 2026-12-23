@@ -106,6 +106,8 @@ _PROBLEMS = {
         "That took too long, so Eva has to check again that it is you. Close this window and "
         "start again."
     ),
+    "enrol_ended": "Eva has to check again that it is you. Close this window and start again.",
+    "enrol_interrupted": "Setting up was interrupted, so nothing was changed. Start again.",
     HelloStatus.CANCELED: "Windows Hello was canceled, so nothing was changed.",
     HelloStatus.NOT_FOUND: (
         "Windows no longer has the Hello key that Eva uses. This happens after a PIN reset or on "
@@ -186,6 +188,7 @@ class DesktopController(QObject):
     asking_changed = Signal(bool)  # a Windows Hello prompt is open
     fresh_start_requested = Signal()  # the app closes, then sets its data folder aside
     resume_refused = Signal(str)  # why Eva is still paused
+    owner_left = Signal()  # Windows locked, slept or switched user: drop whatever is open
 
     def __init__(
         self,
@@ -433,9 +436,13 @@ class DesktopController(QObject):
         """Make a new Windows Hello credential for Eva and check that it signs. Windows asks
         twice: once to create it, once to prove it works. Only then does it replace the old."""
         hello = self._hello
-        if hello is None or hello.busy or not self._core.may_enrol:
-            code = HelloStatus.UNAVAILABLE if hello is None else HelloStatus.BUSY
-            done(None, problem_text(code if hello is None or hello.busy else "enrol_expired"))
+        if hello is None or hello.busy:
+            done(None, problem_text(HelloStatus.UNAVAILABLE if hello is None else HelloStatus.BUSY))
+            return
+        try:
+            self._core.begin_enrolment()
+        except NotVerifiedError as refused:
+            done(None, problem_text(refused.code))
             return
         name = f"Eva.Owner.{secrets.token_hex(8)}"
 
@@ -955,16 +962,19 @@ class DesktopController(QObject):
             self._after_control()
 
     def lock_with_windows(self) -> None:
-        """Windows locked, switched user or went to sleep. Before Windows Hello is set up Eva
-        does not lock, since nothing could unlock it; it clears the screen instead."""
+        """Windows locked, switched user or went to sleep. With an owner Eva locks. Before there is
+        one it goes back to restricted setup mode: a lock could only be ended by setting up
+        Windows Hello, and nothing private is open. Either way nothing typed or said stays on
+        show, also when the core has trouble."""
         if self._closed:
             return
         try:
             self._core.lock(by_windows=True)
         finally:
+            if not self._core.locked:
+                self.new_conversation()
+            self.owner_left.emit()
             self._after_control()
-        if not self._core.locked:
-            self.new_conversation()
 
     def unlock(self, done: Done[None] = _ignore) -> None:
         def unlock(proof: Proof | None) -> None:

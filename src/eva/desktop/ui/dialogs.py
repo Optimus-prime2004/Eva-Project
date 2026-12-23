@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QGuiApplication, QShowEvent
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.widgets import IconLabel, button, fit_window, label, scrolled, wrapped
@@ -98,6 +98,13 @@ class ConfirmDialog(QDialog):
             if screen is not None:
                 self.fit_to(screen.availableGeometry())
         self.cancel_button.setFocus(Qt.FocusReason.OtherFocusReason)
+
+
+def take_back_questions() -> None:
+    """Answer every open question with Cancel: whoever comes back may not be who was asked."""
+    for window in QApplication.topLevelWidgets():
+        if isinstance(window, ConfirmDialog):
+            window.reject()
 
 
 def ask_confirmation(parent: QWidget | None, confirmation: Confirmation) -> bool:

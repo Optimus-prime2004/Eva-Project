@@ -402,6 +402,9 @@ class EvaCore:
         self._identity.verify(proof, ENROL_AGAIN)
         self._identity.allow_enrolment()
 
+    def begin_enrolment(self) -> None:
+        self._identity.begin_enrolment()
+
     def enrolment_challenge(self, public_key: bytes) -> Challenge:
         return self._identity.enrolment_challenge(public_key)
 
@@ -455,6 +458,7 @@ class EvaCore:
                     vault.withdraw()  # reported as failed, so it must not work either
                 self._identity.refresh()
                 raise
+            self._identity.code_saved()
         else:
 
             def change(tx: Tx, old: MacFn, new: MacFn) -> None:
@@ -467,7 +471,7 @@ class EvaCore:
             vault.replace(code, change)
             # Made with the old key; the owner is told beforehand, and again if one stays.
             _attempt(self._remove_backups)
-        self._identity.refresh()
+            self._identity.refresh()
 
     @property
     def code_change_untold(self) -> bool:

@@ -28,7 +28,7 @@ from eva.core.application import CodeCheck, EvaCore, OwnerVerifier
 from eva.core.clock import Clock, SystemClock
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
-from eva.desktop.ui.dialogs import ask_confirmation
+from eva.desktop.ui.dialogs import ask_confirmation, take_back_questions
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog
 from eva.desktop.ui.instance import LeftoverLockError, acquire_instance_lock
@@ -63,6 +63,8 @@ from eva.infra.storage.store import (
 )
 
 HOTKEY_ID = 0xE7A1
+WATCH_AGAIN_MS = 30_000  # Windows can refuse for a while just after the owner signs in
+NO_HOTKEY = -1  # an event filter that is not there for a shortcut
 # The event loop ends with this only when the owner confirmed a factory reset. Nothing else
 # remembers the request, so an exit that never happened can't erase data at a later Quit.
 RESET_EXIT = 0x5E7
@@ -281,6 +283,39 @@ def compose(
     return composition
 
 
+def _watch_session(
+    app: QApplication, window: int, left: Callable[[], None]
+) -> tuple[Callable[[], bool], Callable[[], None]]:
+    """Call ``left`` when Windows locks, switches user or goes to sleep. ``window`` gets Windows'
+    messages. Returns how to ask Windows to report its lock screen (it may refuse), and how to
+    stop. It reports sleep without being asked."""
+    from eva.infra.windows.hotkey import HotkeyEventFilter
+    from eva.infra.windows.session import (
+        WM_POWERBROADCAST,
+        WM_WTSSESSION_CHANGE,
+        SessionWatch,
+        is_leaving,
+    )
+
+    def told(message: int) -> Callable[[int], None]:
+        # Now, not after the message returns: nothing may be on show when they come back.
+        return lambda reason: left() if is_leaving(message, reason) else None
+
+    event_filter = HotkeyEventFilter(
+        NO_HOTKEY,
+        lambda: None,
+        on_message={m: told(m) for m in (WM_WTSSESSION_CHANGE, WM_POWERBROADCAST)},
+    )
+    app.installNativeEventFilter(event_filter)
+    session = SessionWatch()
+
+    def stop() -> None:
+        session.stop()
+        app.removeNativeEventFilter(event_filter)
+
+    return lambda: session.start(window), stop
+
+
 def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     """Everything Windows tells Eva's window: the shortcut, a changed setting or clock, and that
     it locked, switched user or went to sleep."""
@@ -290,20 +325,9 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
         GlobalHotkey,
         HotkeyEventFilter,
     )
-    from eva.infra.windows.session import (
-        WM_POWERBROADCAST,
-        WM_WTSSESSION_CHANGE,
-        SessionWatch,
-        is_leaving,
-    )
     from eva.infra.windows.system import hide_from_capture
 
     window, controller = composition.window, composition.controller
-
-    def left(message: int, reason: int) -> None:
-        if is_leaving(message, reason):
-            controller.lock_with_windows()  # now: nothing may be on show when they come back
-
     hotkey = GlobalHotkey(HOTKEY_ID)
     event_filter = HotkeyEventFilter(
         HOTKEY_ID,
@@ -312,17 +336,25 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
             # Windows is waiting for the message to return, so the work happens just after.
             WM_SETTINGCHANGE: lambda _: QTimer.singleShot(0, controller, controller.refresh_motion),
             WM_TIMECHANGE: lambda _: controller.tick_soon(),
-            WM_WTSSESSION_CHANGE: lambda reason: left(WM_WTSSESSION_CHANGE, reason),
-            WM_POWERBROADCAST: lambda reason: left(WM_POWERBROADCAST, reason),
         },
     )
     app.installNativeEventFilter(event_filter)
     controller.hide_from_capture = hide_from_capture
-    session = SessionWatch()
-    if not session.start(int(window.winId())):
+    watch, stop_watching = _watch_session(app, int(window.winId()), controller.lock_with_windows)
+    again = QTimer(controller)
+    again.setInterval(WATCH_AGAIN_MS)
+
+    def watch_again() -> None:
+        if watch():
+            again.stop()
+            window.privacy_page.show_session_watched(watched=True)
+
+    again.timeout.connect(watch_again)
+    if not watch():
         composition.core.record_unwatched_session()
-        window.privacy_page.show_session_unwatched()
+        window.privacy_page.show_session_watched(watched=False)
         log_event("session.not_watched")
+        again.start()
 
     def apply(text: str) -> None:
         if hotkey.register(int(window.winId()), text):
@@ -341,7 +373,8 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     window.settings_page.hotkey_changed.connect(apply)
     composition.hotkey = hotkey
     composition.shutdown_hooks.append(hotkey.unregister)
-    composition.shutdown_hooks.append(session.stop)
+    composition.shutdown_hooks.append(stop_watching)
+    composition.shutdown_hooks.append(again.stop)
     composition.shutdown_hooks.append(lambda: app.removeNativeEventFilter(event_filter))
 
 
@@ -510,6 +543,7 @@ _KEY_PROBLEMS: tuple[tuple[type[KeyUnavailableError], str, str], ...] = (
 
 
 def _open_or_recover(
+    app: QApplication,
     build: Callable[[AttemptLimiter], Composition],
     layout: DataLayout,
     protector: KeyProtector,
@@ -525,7 +559,7 @@ def _open_or_recover(
         except KeyUnavailableError as problem:
             event, text = next((e, t) for kind, e, t in _KEY_PROBLEMS if isinstance(problem, kind))
             log_event(event)
-            answer = _ask_for_code(layout, protector, limiter, clock, text)
+            answer = _ask_for_code(app, layout, protector, limiter, clock, text)
             if isinstance(answer, int):
                 return answer
             code = answer
@@ -536,7 +570,12 @@ def _open_or_recover(
 
 
 def _ask_for_code(
-    layout: DataLayout, protector: KeyProtector, limiter: AttemptLimiter, clock: Clock, text: str
+    app: QApplication,
+    layout: DataLayout,
+    protector: KeyProtector,
+    limiter: AttemptLimiter,
+    clock: Clock,
+    text: str,
 ) -> str | int:
     from eva.infra.windows.system import hide_from_capture
 
@@ -563,12 +602,21 @@ def _ask_for_code(
             dialog.done(FRESH_EXIT)
 
     dialog.fresh_start.connect(fresh)
+
+    def left() -> None:  # there is no owner to lock for yet, so what was typed just goes
+        dialog.forget()
+        take_back_questions()
+
+    watch, stop_watching = _watch_session(app, int(dialog.winId()), left)
+    if not watch():
+        log_event("session.not_watched")
     try:
         chosen = dialog.exec()
         if chosen == FRESH_EXIT:
             return FRESH_EXIT
         return dialog.code if chosen == QDialog.DialogCode.Accepted else 2
     finally:
+        stop_watching()
         dialog.deleteLater()
 
 
@@ -603,7 +651,7 @@ def _run_locked(
 
     new = not layout.database.exists()
     try:
-        opened = _open_or_recover(build, layout, protector, clock)
+        opened = _open_or_recover(app, build, layout, protector, clock)
     except FolderKindError:
         log_event("app.wrong_folder_kind")
         _notice(DEMO_ON_NORMAL_TEXT if demo else NORMAL_ON_DEMO_TEXT)
