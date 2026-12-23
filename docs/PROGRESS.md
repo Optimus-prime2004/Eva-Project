@@ -2,9 +2,9 @@
 
 ## Current state
 
-**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a is authorized (2026-12-22) and at task A1.
-**Automated checks:** see the correction pass run in `TEST_REPORT.md` (978 tests offscreen; the 389 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
-**Next step:** the part of A1 that needs the owner: a Windows Hello PIN and a short test with real prompts. If it fails or would force a weaker design, E1a stops there.
+**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a (identity) is built, reviewed and pushed to `Vallidev` (2026-12-23); it waits for the owner's review.
+**Automated checks:** see the E1a run in `TEST_REPORT.md` (1,237 tests offscreen; the 491 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
+**Next step:** the owner's own check with Windows Hello (`manual-test-checklist-windows.md`, part E1a) and their review. No merge into `main` and no E1b before the owner approves each.
 
 ## Milestones
 
@@ -15,7 +15,8 @@
 | E0.1 Redesign, security hardening, retention, performance | Built; conditional approval by the owner's outside review (2026-12-22), which led to E0.2 | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
 | E0.2 Conversation reset, reliable deletion, privacy of unsent text, small screens, visual polish | Built; conditionally accepted by the owner's outside review (2026-12-22), which led to the correction pass | `IMPLEMENTATION_PLAN.md` §12, `TEST_REPORT.md`, `screenshots/e0.2/` |
 | Final correction pass: reset ownership, global shortcut, minor issues | Accepted by the owner and merged into `main` (2026-12-22) | `IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md` |
-| E1a Identity, E1b Voice | E1a authorized, A1 in progress; E1b not authorized | `superpowers/plans/2026-12-22-e1-proposal.md` |
+| E1a Identity | Built and independently reviewed (2026-12-23); waits for the owner | `IMPLEMENTATION_PLAN.md` §14, `SECURITY.md` §7, `TEST_REPORT.md`, `screenshots/e1a/` |
+| E1b Voice | Not authorized | `superpowers/plans/2026-12-22-e1-proposal.md` |
 | E2 Chat, translation, screen and code | Not started | — |
 | E3 Android app and pairing | Not started | — |
 | E4 Messaging, calls, calendar, OS controls | Not started | — |
@@ -100,3 +101,12 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 
 - The owner authorized E1a with final decisions E1a-1 to E1a-4; they are in the plan, with the guarantees of each layer, the migration of E0 installations and the fresh start.
 - A1, silent part, in an environment outside the project: packages, licences and the Windows calls are suitable. Windows Hello has no PIN on this account, so nothing with a prompt could be tested. Stopped there for the owner.
+
+### 2026-12-23 — E1a built and reviewed
+
+- A1 passed with the owner present: two short tests with real prompts and throwaway credentials, both deleted. Results in `dependency-compatibility.md`.
+- Built A2 to A8: Windows Hello for every approval, unlock, resume and protected change; recovery code and key change; locking with Windows; Private mode and Lockdown; the end mark of the history; fresh start; demo folders; upgrade of E0 folders.
+- Independent review, re-review and a final re-check by the same reviewer: 26 findings fixed, each covered by a test; 4 minor points left open or documented; verdict "ready".
+- The GUI tests on the real desktop found one more fault, a message box cut by 2 px in the smallest demo window. Fixed, and every check run again.
+- Decision for the owner to confirm: before Windows Hello is set up, a Windows lock clears the conversation and cancels what waits, but does not lock Eva.
+- Pushed to `Vallidev` only.

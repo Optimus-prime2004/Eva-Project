@@ -15,7 +15,9 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
   - Verify history notices entries cut off the end.
   - Database schema v3. Opening E0 data upgrades it after a copy; the E0 version can't open it afterwards.
   - New packages: `winrt-runtime` and seven `winrt-Windows.*` packages (MIT).
+  - A button in Privacy and security to delete the copy kept from before an upgrade.
   - Screenshots: `docs/screenshots/e1a/`.
+  - 1,237 automated tests (347 unit, 399 integration, 491 GUI); the 491 GUI tests also pass on the real Windows desktop.
 - 2026-12-22 (correction pass): text set aside by a pause or lock is offered back beside the message box (Use this, or discard); a message over 1,000 characters is kept whole and explained instead of cut. 978 automated tests (347 unit, 242 integration, 389 GUI); the 389 GUI tests also pass on the real Windows desktop.
 - 2026-12-22 (E0.2 refinement, on the same unreleased build):
   - Clear personal data and Factory reset, in place of Delete all local data. Each step is retried and verified; a partial failure names what is left.

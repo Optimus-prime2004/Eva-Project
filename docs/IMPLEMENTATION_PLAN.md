@@ -407,7 +407,7 @@ Tasks and decisions: `superpowers/plans/2026-12-22-e1-proposal.md`. What was bui
 | 10 | E0 functions, look, speed and tests kept | Every E0 test still runs, on demo folders. Tests changed where the demo wording or a method's signature changed |
 | 11 | Interfaces for set-up, recovery and security settings | `identity_dialogs.py`, `pages/lock.py`, `pages/privacy.py` |
 | 12 | Synthetic data only | Folders in temporary directories; the E0 folder in `tests/fixtures/` was made with the released E0 code |
-| 13 | Independent review and re-review | `TEST_REPORT.md` |
+| 13 | Independent review and re-review | `TEST_REPORT.md`: 26 findings fixed and re-checked, 4 minor points recorded; verdict "ready" |
 | 14, 15 | Dependencies, licences, limits; approved packages only | §5.1, `dependency-compatibility.md`, `SECURITY.md` §15 |
 
 Changes from the plan, and why:

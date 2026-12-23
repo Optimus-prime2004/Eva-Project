@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| E1a | **1,237 passed** (offscreen) + **491 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (64 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 85) | n/a | Measured (below) |
 | Correction pass | **978 passed** (offscreen) + **389 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (65 items) | n/a | Measured (below) |
 | E0.2 | **911 passed** (offscreen) + **325 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (60 items) | n/a | Measured (below) |
 | E0.1 | **821 passed** (offscreen) + **266 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: real launches, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (13 supported combinations ok, 2 below Eva's minimum window) | **Pending**: `docs/manual-test-checklist-windows.md` (53 items) | n/a | Measured (below) |
@@ -24,6 +25,67 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-23 — E1a — final check
+
+On `Vallidev` at `ab10a78` (all code of E1a; later commits change documents and screenshots only).
+
+    ruff check src tests scripts                      All checks passed!
+    ruff format --check src tests scripts             141 files already formatted
+    python -m mypy                                    Success: no issues found in 94 source files
+    python -m pytest (8 processes, offscreen)         1237 passed (746 + 38 + 35 + 192 + 82 + 37 + 41 + 66)
+    EVA_GUI_REAL=1 python -m pytest tests/gui         491 passed in 310.20s, real desktop
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found (run at 1f46d19; the lock files are the same)
+    capture_screenshots.py                            64 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+1,237 tests: 347 unit, 399 integration, 491 GUI.
+
+**A first real-desktop run, at `1f46d19`, failed: 490 of 491.** `test_the_message_box_keeps_its_height_with_a_request_waiting[480x296]` failed again in 6 of 6 repeats and passes on `main`, so E1a caused it: in a demo folder, at the smallest size, 125 % text and with every notice showing, the new demo strip left the message box 2 px short. Short pages now use less space around the box. The test also compares the box with the height it asks for, so it fails offscreen too without the fix.
+
+**Do the tests notice?** 23 protections and review fixes were undone one at a time in a copy; a test failed for each.
+
+**Not run:** a real Windows Hello prompt through Eva's own code (task A1 used a separate test program with the owner), fingerprint or face, a PIN reset, a locked-out PIN, a real Win+L, sleep or user switch (tests send Windows' own messages to Eva's window), a real full disk or power loss (simulated), a screen reader, a real 2560x1440 screen, another Windows version.
+
+### 2026-12-23 — E1a — start-up, memory and idle CPU
+
+`measure.ps1 -Seconds 60`, code at `ab10a78`. The first three states use a demo folder, the last a normal folder with a software key:
+
+    start-up: app.started after 1.01 s, window shown after 1.01 s
+    tray start-up: app.started after 0.96 s
+    normal folder: app.started after 0.88 s, window shown after 0.88 s
+
+    State                 CPU ms Over s % of one core % of all 12 Working set MB Private MB
+    Window visible           109     60         0.182      0.0152          111.8       67.3
+    Window minimised          16     60         0.026      0.0022          111.9       67.4
+    Tray only (no window)     16     60         0.026      0.0022          104.8       63.4
+    Normal folder, locked      0     60             0           0          110.2       65.6
+
+All targets are met (idle CPU under 1 %, memory under 250 MB, start under 3 s). Memory is about 5 MB above the correction pass. Each figure is one run.
+
+### 2026-12-23 — E1a — independent review
+
+A fresh reviewer agent (no earlier context) read all of E1a in a copy, with synthetic data and no access to Windows Hello. It found no way to approve, unlock, resume or reset without a valid signature for exactly that action. The same reviewer then checked the corrections twice.
+
+| Round | Code | Found | Result |
+|---|---|---|---|
+| Review | `93d7139` | 0 critical, 8 important, 10 minor | All 18 confirmed in the code and fixed; 40 new test cases failed first |
+| Re-review | `ba651bf` | The 18 are resolved, two with small gaps; 1 important, 7 minor | All 8 fixed; 16 new test cases failed first |
+| Final re-check | `1f46d19` | The 8 are resolved; 0 critical, 0 important, 4 minor | Verdict: **ready**. The four are recorded, not fixed (`STATUS.md` M17 to M19; one was a gap in `SECURITY.md` §7.1, now closed) |
+
+The important ones, all fixed:
+
+1. History entries cut off the end were noticed only until Eva wrote something new.
+2. The first recovery code could be made without Windows Hello.
+3. Losing Windows Hello before there was a recovery code left no way on.
+4. On a PC without Windows Hello, the first Win+L locked Eva for good.
+5. A fresh start that failed on a full disk could stop Eva from starting.
+6. After an error while replacing the code, nothing said that the old one had stopped working.
+7. On a full disk, Lock left private text on screen and Pause did not pause.
+8. Private mode left earlier messages on Home.
+9. (Re-review) An error at the moment set-up was saved could make Windows forget the key Eva had just stored.
+
+The reviewer's own probes: 24 random runs of 60 steps with 566 injected database failures gave no false history alarm; failing each database statement of the set-up in turn never lost the owner's key. It did not see the layout fix in `ab10a78`, which changes spacing only.
 
 ### 2026-12-22 — E0 merge — complete check on `main`
 
