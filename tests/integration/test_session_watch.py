@@ -177,6 +177,20 @@ def test_a_set_up_begun_while_windows_refused_never_opens_eva(tmp_path: Path, ag
     assert not core.locked
 
 
+def test_an_answer_to_an_earlier_set_up_does_not_finish_a_new_one(tmp_path: Path) -> None:
+    core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
+    key = rsa_key(1)
+    core.set_watched(False)
+    core.begin_enrolment()
+    old = core.enrolment_challenge(public_bytes(key))
+    core.end_enrolment()  # the window was closed
+    core.set_watched(True)
+    core.begin_enrolment()
+    with pytest.raises(NotVerifiedError, match="not_verified"):
+        core.finish_enrolment("old", public_bytes(key), Proof(old.id, sign(old.message, key)))
+    assert core.needs_setup
+
+
 def test_before_setup_eva_returns_to_restricted_setup_mode(tmp_path: Path) -> None:
     core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
     core.set_watched(False)

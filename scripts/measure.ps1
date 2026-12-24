@@ -5,11 +5,13 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\measure.ps1 -DataDir C:\path\to\empty-folder [-Seconds 60] [-Runs 10]
 # Eva runs for real (DPAPI key, Qt's windows platform) against a throwaway data folder, which
 # must be empty or missing and must not be Eva's real data folder. Only the processes this script
-# starts are stopped. CPU is read every second. Warm-up (from launch until $Settle seconds after
-# the start) is reported apart from idle. CPU is reported as a share of one core and of the whole
-# machine. "Used" counts the seconds in which the mouse or keyboard was used anywhere on the PC
-# (only when, never what), "Opened" those in which Eva's window was in front or not as it was left:
-# someone using Eva is not idle time, and this shows it.
+# starts are stopped. CPU is reported as a share of one core and of the whole machine, and read
+# every second; Windows counts it in steps of about 16 ms, so a peak second of 1.6 % is one step.
+# Warm-up (each Eva from its launch until $Settle seconds after it was ready) is reported apart.
+# "Front s" counts the seconds in which this Eva's window was the active one: the open demo is
+# started last, so normally it is. "Used s" counts those in which the mouse or keyboard was used
+# anywhere on the PC (only when, never what), "Changed s" those in which the window was not as it
+# was left (opened from the tray, restored, minimised): someone using Eva is not idle time.
 param([Parameter(Mandatory)][string]$DataDir, [int]$Seconds = 60, [int]$Settle = 10, [int]$Runs = 1)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -89,8 +91,12 @@ function Start-Eva([string]$Folder, [string[]]$Arguments) {
         $p.Refresh()
         if (-not $window -and $p.MainWindowHandle -ne [IntPtr]::Zero) { $window = $clock.Elapsed.TotalSeconds }
     }
-    if (-not $started) { Stop-Process -Id $launcher.Id; throw 'Eva did not start within 30 s' }
-    [pscustomobject]@{ Process = $p; Launcher = $launcher; Started = $started; Window = $window }
+    if (-not $started) {
+        if ($p) { Stop-Process -Id $p.Id }  # Eva itself; its launcher ends with it
+        else { Stop-Process -Id $launcher.Id }
+        throw 'Eva did not start within 30 s'
+    }
+    [pscustomobject]@{ Process = $p; Launcher = $launcher; Started = $started; Window = $window; Clock = $clock }
 }
 
 function Stop-Eva($run) {
@@ -100,11 +106,11 @@ function Stop-Eva($run) {
 }
 
 function Measure-Idle($cases, [int]$Run) {
-    # $cases: State, Eva (what Start-Eva returned), Minimised
+    # $cases: State, Eva (what Start-Eva returned), Shown ('open', 'minimised' or 'none')
     foreach ($c in $cases) {
         $c.Eva.Process.Refresh()
         $c.First = $c.Last = $c.Eva.Process.TotalProcessorTime.TotalMilliseconds
-        $c.Peak = 0.0; $c.Opened = 0; $c.Front = [Eva.Win]::GetForegroundWindow()
+        $c.Peak = 0.0; $c.Changed = 0; $c.Front = 0
     }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $before = 0.0; $used = 0; $seen = [Eva.Win]::Input()
@@ -121,10 +127,10 @@ function Measure-Idle($cases, [int]$Run) {
             $c.Peak = [math]::Max($c.Peak, 100 * ($cpu - $c.Last) / ($now - $before))
             $c.Last = $cpu
             $window = $c.Eva.Process.MainWindowHandle
-            if ($window -ne [IntPtr]::Zero) {
-                $moved = $c.Minimised -ne [Eva.Win]::IsIconic($window)
-                if ($moved -or ($front -eq $window -and $c.Front -ne $window)) { $c.Opened++ }
-            }
+            $shown = if ($window -eq [IntPtr]::Zero) { 'none' }
+                elseif ([Eva.Win]::IsIconic($window)) { 'minimised' } else { 'open' }
+            if ($shown -ne $c.Shown) { $c.Changed++ }
+            if ($shown -eq 'open' -and $front -eq $window) { $c.Front++ }
         }
         $before = $now
     }
@@ -139,15 +145,16 @@ function Measure-Idle($cases, [int]$Run) {
             "% of all $cores" = [math]::Round(100 * $cpu / $wall / $cores, 4)
             'Peak second %'  = [math]::Round($c.Peak, 1)
             'Used s'         = $used
-            'Opened s'       = $c.Opened
+            'Changed s'      = $c.Changed
+            'Front s'        = $c.Front
             'Working set MB' = [math]::Round($c.Eva.Process.WorkingSet64 / 1MB, 1)
             'Private MB'     = [math]::Round($c.Eva.Process.PrivateMemorySize64 / 1MB, 1)
         }
     }
 }
 
-function New-Case([string]$State, $Eva, [bool]$Minimised = $false) {
-    @{ State = $State; Eva = $Eva; Minimised = $Minimised }
+function New-Case([string]$State, $Eva, [string]$Shown) {
+    @{ State = $State; Eva = $Eva; Shown = $Shown }
 }
 
 function Get-Median($values) {
@@ -161,23 +168,25 @@ try {
     for ($run = 1; $run -le $Runs; $run++) {
         $evas = @()
         try {
-            $open = Start-Eva 'demo' @('--demo'); $evas += $open
-            $tray = Start-Eva 'tray' @('--demo', '--minimized'); $evas += $tray
             $locked = Start-Eva 'normal' @(); $evas += $locked
-            Start-Sleep -Seconds $Settle
-            foreach ($e in @(@('window', $open), @('tray', $tray), @('locked', $locked))) {
+            $tray = Start-Eva 'tray' @('--demo', '--minimized'); $evas += $tray
+            $open = Start-Eva 'demo' @('--demo'); $evas += $open
+            foreach ($e in @(@('locked', $locked), @('tray', $tray), @('window', $open))) {
+                $wait = $e[1].Started + $Settle - $e[1].Clock.Elapsed.TotalSeconds
+                if ($wait -gt 0) { Start-Sleep -Milliseconds (1000 * $wait) }
                 $e[1].Process.Refresh()
                 $starts += [pscustomobject]@{
                     Run = $run; Start = $e[0]; 'Ready s' = [math]::Round($e[1].Started, 2)
+                    'Window s' = if ($e[1].Window) { [math]::Round($e[1].Window, 2) } else { $null }
                     'Warm-up CPU ms' = [math]::Round($e[1].Process.TotalProcessorTime.TotalMilliseconds)
                 }
             }
-            $rows += Measure-Idle @((New-Case 'Window visible' $open), (New-Case 'Tray only' $tray),
-                (New-Case 'Normal folder, locked' $locked)) $run
+            $rows += Measure-Idle @((New-Case 'Window visible' $open 'open'), (New-Case 'Tray only' $tray 'none'),
+                (New-Case 'Normal folder, locked' $locked 'open')) $run
             [Eva.Win]::ShowWindow($open.Process.MainWindowHandle, 6) | Out-Null  # SW_MINIMIZE
             Start-Sleep -Seconds $Settle
-            $rows += Measure-Idle @((New-Case 'Window minimised' $open $true),
-                (New-Case 'Tray only, later' $tray), (New-Case 'Locked, later' $locked)) $run
+            $rows += Measure-Idle @((New-Case 'Window minimised' $open 'minimised'),
+                (New-Case 'Tray only, later' $tray 'none'), (New-Case 'Locked, later' $locked 'open')) $run
         } finally {
             $evas | ForEach-Object { Stop-Eva $_ }
         }
@@ -204,6 +213,7 @@ $starts | Group-Object Start | ForEach-Object {
         Start = $_.Name; Runs = $_.Count
         'Median ready s' = [math]::Round((Get-Median $_.Group.'Ready s'), 2)
         'Max ready s' = ($_.Group.'Ready s' | Measure-Object -Maximum).Maximum
+        'Max window s' = ($_.Group.'Window s' | Measure-Object -Maximum).Maximum
         'Median warm-up CPU ms' = [math]::Round((Get-Median $_.Group.'Warm-up CPU ms'))
         'Max warm-up CPU ms' = ($_.Group.'Warm-up CPU ms' | Measure-Object -Maximum).Maximum
     }

@@ -400,8 +400,11 @@ class IdentityService:
 
     def begin_enrolment(self) -> None:
         """Start one attempt. A Windows prompt can't be taken back, so an answer that comes after
-        this attempt was ended must find nothing to go on with."""
+        this attempt was ended must find nothing to go on with, in a later attempt either."""
         self._require_leave()
+        self._open = {
+            key: o for key, o in self._open.items() if o.challenge.record["subject"] != "enrol"
+        }
         self._attempt_until = self._clock.monotonic() + ENROL_WITHIN
 
     def _require_leave(self) -> None:

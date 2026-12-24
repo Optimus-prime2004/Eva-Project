@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QResizeEvent
+from PySide6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -83,6 +83,7 @@ class MainWindow(QMainWindow):
         self._approvals: dict[str, ApprovalWindow] = {}
         self._hide_on_close = False
         self._onboarding: OnboardingDialog | None = None
+        self._tour_waits = False
         self._identity_dialog: SetupDialog | RecoveryDialog | None = None
         controller.prompt_window = self._prompt_window
         self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
@@ -427,6 +428,7 @@ class MainWindow(QMainWindow):
 
     def _missed_tour(self) -> None:
         """Eva was locked when the tour was due: at its first start, say."""
+        self._tour_waits = not self.isVisible()  # in the tray: when the window opens
         if self.isVisible() and self._identity_dialog is None:
             self.maybe_onboard()
 
@@ -645,6 +647,11 @@ class MainWindow(QMainWindow):
         self.topbar.set_short(self.height() < SHORT_HEIGHT)
         self._lay_out_notices()
         self._fit_lock_page()
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if self._tour_waits:
+            QTimer.singleShot(0, self, self._missed_tour)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
         if self._hide_on_close:

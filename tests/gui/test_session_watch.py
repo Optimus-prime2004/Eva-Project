@@ -94,6 +94,20 @@ def test_the_welcome_tour_missed_at_a_locked_start_comes_later(
     assert not tour.isVisible()  # once is enough
 
 
+def test_the_welcome_tour_waits_for_a_window_in_the_tray(
+    start: Start,  # noqa: F811
+    qtbot: QtBot,
+) -> None:
+    app = start(enrolled=False, onboarded=False)
+    app.controller.set_watched(False)
+    app.window.hide()
+    app.controller.set_watched(True)
+    qtbot.wait(20)
+    assert app.window._onboarding is None
+    app.window.bring_to_front()
+    qtbot.waitUntil(lambda: app.window._onboarding is not None, timeout=2000)
+
+
 def test_the_welcome_tour_does_not_cover_a_set_up(
     start: Start,  # noqa: F811
     qtbot: QtBot,
