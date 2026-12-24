@@ -80,6 +80,8 @@ UNWATCHED_DETAIL = (
 )
 UNWATCHED_WAY = {
     IdentityState.NOT_SET_UP: " You can still set up Windows Hello.",
+    IdentityState.UNFINISHED: " Windows Hello is set up and opens Eva once Windows answers.",
+    IdentityState.READY: " Windows Hello opens Eva once Windows answers.",
     IdentityState.DAMAGED: " You can still use your recovery code.",
 }
 NO_CODE_DETAIL = (
@@ -99,6 +101,7 @@ class LockPage(QWidget):
         self._controller = controller
         self._room = (0, 0, 0)
         self._asks = False  # a Windows Hello prompt is open
+        self._watched = True  # what the page last showed
         self.setObjectName("LockPage")
         # A fixed-width column between stretches: a word-wrapped label given an alignment gets
         # its one-line size hint and is clipped, so the column carries the width instead.
@@ -162,8 +165,9 @@ class LockPage(QWidget):
         self.recovery_button.setText(way.second)
         self.recovery_button.setAccessibleName(way.second)
         self.recovery_button.setVisible(bool(way.second))
-        if not self._controller.locked:
-            self.say("")
+        if not self._controller.locked or self._watched is not self._controller.watched:
+            self.say("")  # what it said is no longer so
+        self._watched = self._controller.watched
         self._refit()
 
     def _way(self) -> _Way:

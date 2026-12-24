@@ -255,10 +255,11 @@ def start(self, window):
     answers.append(started[-1] and agree[0])
     return answers[-1]
 SessionWatch.start = start
-if sys.argv[2] == "missing":  # that part of Windows can't be loaded
+BROKEN = {"missing": OSError, "too old": AttributeError}  # not there; there without the function
+if sys.argv[2] in BROKEN:
     def none(_self):
         answers.append(False)
-        raise OSError("wtsapi32")
+        raise BROKEN[sys.argv[2]]("wtsapi32")
     SessionWatch.__init__ = none
 import eva.app
 eva.app.WATCH_AGAIN_MS = 30
@@ -268,7 +269,8 @@ if sys.argv[2] == "unsaved":
     eva.app.EvaCore._record_security = full
 app = QApplication([])
 c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,
-            clock=ManualClock(T0), zone=ZONE, use_tray=False, reduce_motion=lambda: True)
+            clock=ManualClock(T0), zone=ZONE, use_tray=False, reduce_motion=lambda: True,
+            examples=True)
 c.window.show()
 c.controller.startup()
 app.processEvents()
@@ -279,12 +281,13 @@ def look():
 first = look()
 c.controller.unlock()  # what the owner would try
 first.append(c.controller.locked)
-agree[0] = sys.argv[2] not in ("refused", "missing")
+agree[0] = sys.argv[2] not in ("refused", *BROKEN)
 end = time.monotonic() + (0 if sys.argv[2] == "normal" else 0.5)
 while time.monotonic() < end:
     app.processEvents()
 then = look()
 c.controller.unlock()
+seen["examples"] = 0 if c.controller.locked else len(c.controller.reminders())
 def tell(number, reason):
     # Only to this window, and nothing about the PC changes. SendMessage returns after Eva acted.
     ctypes.windll.user32.SendMessageW(ctypes.c_void_p(int(c.window.winId())), number, reason, 0)
@@ -334,7 +337,7 @@ def test_eva_locks_when_windows_locks_or_sleeps(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
-@pytest.mark.parametrize("how", ["refused", "missing"])
+@pytest.mark.parametrize("how", ["refused", "missing", "too old"])
 def test_eva_stays_closed_while_windows_will_not_report_its_lock_screen(
     tmp_path: Path, how: str
 ) -> None:
@@ -359,6 +362,7 @@ def test_eva_keeps_asking_until_windows_reports_its_lock_screen(tmp_path: Path, 
     assert not answers[0] and answers.count(True) == 1 and answers[-1]  # none after a yes
     assert "when Windows locks" in str(seen["lock text"])
     assert seen["windows lock"] == [1, True, True, 0, 0]
+    assert seen["examples"] == 3  # a new demo folder has them all the same
 
 
 OWNERLESS = """

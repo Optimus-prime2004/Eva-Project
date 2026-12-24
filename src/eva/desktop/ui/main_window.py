@@ -425,6 +425,11 @@ class MainWindow(QMainWindow):
             return None
         return self.show_onboarding()
 
+    def _missed_tour(self) -> None:
+        """Eva was locked when the tour was due: at its first start, say."""
+        if self.isVisible() and self._identity_dialog is None:
+            self.maybe_onboard()
+
     def show_onboarding(self) -> OnboardingDialog | None:
         if self._controller.locked:
             return None
@@ -567,6 +572,7 @@ class MainWindow(QMainWindow):
             self.home.refresh_greeting()
             self.settings_page.load()
             self.privacy_page.refresh()
+            QTimer.singleShot(0, self, self._missed_tour)
         self._refresh_retention()
         self._refresh_identity()
         self._apply_responsive(self.width())

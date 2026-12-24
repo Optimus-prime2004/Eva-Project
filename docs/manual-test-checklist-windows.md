@@ -175,4 +175,6 @@ Use another new folder, `D:\eva-e1a-setup`, with the same command. **Win+L** bel
 | 89 | Now set up Windows Hello. While the recovery code shows, press **Win+L** | Eva is locked and the code is off the screen. After you unlock, Eva offers a new code | |
 | 90 | Quit Eva while it is locked, and start it again | It is still locked and asks for Windows Hello | |
 
+If the lock page ever says "Windows isn't telling Eva when it locks", that is Eva protecting your data, not a failed step. Eva asks Windows again every 30 seconds, and you can unlock it once Windows answers. If it lasts more than a few minutes, restart the PC, and note when it happened. This can't be produced by hand; the automated tests cover it.
+
 Afterwards delete `D:\eva-e1a-setup`.

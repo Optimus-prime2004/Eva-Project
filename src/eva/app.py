@@ -238,6 +238,7 @@ def compose(
     demo: bool = False,
     hello: OwnerVerifier | None = None,
     limiter: AttemptLimiter | None = None,
+    examples: bool = False,
 ) -> Composition:
     # A change of the data key that was cut short is finished or undone before a key is read.
     settle_key_change(layout.keys, stored_key_check(layout.database), protector)
@@ -248,6 +249,8 @@ def compose(
     limiter = limiter or AttemptLimiter(layout.keys, clock)
     vault = FileRecoveryVault(store, keyring, layout.keys, protector, limiter)
     core = EvaCore.create(store, clock, keyring.audit_mac, zone, vault=vault)
+    if examples:  # now: Eva may be locked as soon as Windows has been asked about its lock screen
+        seed_demo(core)
     fonts = load_fonts()
     mode, scale = core.settings.get("ui.theme"), core.settings.get("ui.text_scale")
     install_theme(
@@ -318,7 +321,7 @@ def _watch_session(
         try:
             session = session or SessionWatch()
             return session.start(handle)
-        except OSError:  # that part of Windows can't be loaded or called: as good as a refusal
+        except OSError, AttributeError:  # that part of Windows isn't there: as good as a refusal
             return False
 
     again = QTimer(window)
@@ -652,6 +655,7 @@ def _run_locked(
     demo = DEMO_FLAG in argv
     protector, clock = DpapiKeyProtector(), SystemClock()
     install_theme(app, load_fonts(), high_contrast=high_contrast_enabled())  # for a key dialog
+    new = not layout.database.exists()
 
     def build(limiter: AttemptLimiter) -> Composition:
         return compose(
@@ -665,9 +669,9 @@ def _run_locked(
             demo=demo,
             hello=None if demo else HelloVerifier(),
             limiter=limiter,
+            examples=demo and new,
         )
 
-    new = not layout.database.exists()
     try:
         opened = _open_or_recover(app, build, layout, protector, clock)
     except FolderKindError:
@@ -683,8 +687,6 @@ def _run_locked(
     if isinstance(opened, int):
         return opened
     composition = opened
-    if demo and new:
-        seed_demo(composition.core)
 
     log_event(
         "app.started",

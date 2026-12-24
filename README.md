@@ -81,10 +81,10 @@ The script refuses your real data folder and any folder that is not empty. It re
 ## Measure
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\measure.ps1 -DataDir C:\path\to\an\empty\scratch\folder
+powershell -ExecutionPolicy Bypass -File scripts\measure.ps1 -DataDir C:\path\to\an\empty\scratch\folder -Runs 10
 ```
 
-Starts Eva three times against the scratch folder (a demo with its window open and minimised, a demo in the tray, and a normal folder that starts locked) and reports start-up time, memory and idle CPU, both as a share of one core and of the whole machine. It stops only the Eva it started.
+In each run it starts three Evas side by side in the scratch folder: a demo with its window open and then minimised, a demo in the tray, and a normal folder that starts locked. It reports start-up time, memory and CPU, with warm-up apart from idle, the median and maximum over all runs, and the busiest second. Ten runs take about 25 minutes; leave the PC alone meanwhile. It stops only the Evas it started.
 
 ## Where Eva keeps data
 

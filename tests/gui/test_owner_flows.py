@@ -62,7 +62,9 @@ def start(qtbot: QtBot, tmp_path: Path) -> Iterator[Start]:
     install_theme(app, load_fonts(), mode="dark")
     running: list[App] = []
 
-    def begin(*, enrolled: bool = True, code: bool = True, locked: bool = False) -> App:
+    def begin(
+        *, enrolled: bool = True, code: bool = True, locked: bool = False, onboarded: bool = True
+    ) -> App:
         text = ""
         if enrolled:
             found = owned(tmp_path, code=code)
@@ -71,6 +73,7 @@ def start(qtbot: QtBot, tmp_path: Path) -> Iterator[Start]:
         else:
             env, clock, hello = make_env(tmp_path, demo=False), ManualClock(T0), FakeHello()
             core = core_for(env, clock)
+        core.settings.set("ui.onboarded", onboarded)
         if locked:
             core.lock()
         controller = DesktopController(core, reduce_motion=True, hello=hello)

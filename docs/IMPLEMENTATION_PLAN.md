@@ -424,8 +424,21 @@ Changes from the plan, and why:
 | Before set-up: set-up in reach; Pause, Stop and Deny; no approvals or private data; no demo in a normal folder | Held | Unchanged |
 | Before set-up: a Windows lock cancels challenges | A set-up whose prompt was open still finished | Each set-up is an attempt that locks, pauses and closing end |
 | Before set-up: nothing typed or open stays | Conversation and drafts went; quick ask, an unsaved name, open questions and a code half typed at start-up stayed | All go, and Home shows |
-| With an owner: always lock with Windows | Held, but if Windows refused once to report its lock screen Eva did not ask again | Asks every 30 seconds |
+| With an owner: always lock with Windows | Held, but if Windows refused once to report its lock screen Eva did not ask again | Asks every 30 seconds; since 2026-12-24 Eva also stays locked meanwhile (next table) |
 | With an owner: no unlock by Windows, by a restart, or by old answers; recovery only when Windows Hello is gone | Held | Unchanged; more tests |
 | Any lock with a question open | The question stayed and blocked the way to unlock | Answered with Cancel |
 
 Lock and Lockdown stay available before set-up (decision E1a-2) and say what ends them.
+
+**When Windows won't report its lock screen (owner's brief of 2026-12-24).** Before, Eva asked again every 30 seconds but stayed open, so a Windows lock could pass unnoticed. Now, test first:
+
+| Requirement | How |
+|---|---|
+| Restrict access at once; no protected operations | `EvaCore.set_watched(False)`: the core counts as locked, in memory, whatever is saved |
+| Cancel approvals and challenges | The same path as a Windows lock |
+| Pause, Stop and Deny stay | The core accepts them at any time. Pause has its button; Stop and Deny have nothing left to end at a lock, so none is shown |
+| A clear warning | Lock page (`pages/lock.py`) and the recovery window (`identity_dialogs.py`) |
+| Keep asking | Every 30 seconds (`app.py`) |
+| Never open by itself; fresh authentication | With an owner the lock stays after Windows agrees; old answers do nothing, and a set-up begun meanwhile opens nothing |
+| No permanent lock-out | Set-up and recovery work meanwhile; the refusal is not saved |
+| Start-up, enrolment, recovery, normal use | `test_session_watch.py`, `gui/test_session_watch.py`, `gui/test_hello_adapter.py` |

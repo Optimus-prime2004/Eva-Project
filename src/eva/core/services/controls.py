@@ -87,20 +87,18 @@ class ControlState:
 
     def write_open(self, tx: Tx) -> None:
         """The owner was verified while setting up: open Eva, also after a Lockdown, in the same
-        transaction that stores their credential. ``opened`` follows once it is committed. While
-        Windows is not watched, setting up opens nothing."""
-        if not self._watched:
-            return
+        transaction that stores their credential. ``opened`` follows once it is committed."""
         if self._lockdown:
             self.write(tx, {LOCKDOWN_KEY: False, LOCKED_KEY: False}, "control.lockdown_off")
         elif self._locked:
             self.write(tx, {LOCKED_KEY: False}, "control.unlock")
 
     def opened(self) -> None:
-        if self._watched:
-            self._locked = self._lockdown = False
-        else:
-            self._locked = True  # there is an owner now, so it takes them to open Eva later
+        self._locked = self._lockdown = False
+
+    def keep_locked(self) -> None:
+        """In memory only: a folder with an owner starts locked anyway."""
+        self._locked = True
 
     def set_private(self, private: bool) -> None:
         if private:

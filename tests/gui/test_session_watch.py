@@ -58,6 +58,54 @@ def test_unlocking_is_refused_in_words_and_without_a_prompt(
     assert "Windows isn't telling Eva" in answers[0]
 
 
+def test_the_refusal_is_not_left_on_show_when_windows_agrees(
+    start: Start,  # noqa: F811
+) -> None:
+    app = start()
+    page = app.window.lock_page
+    app.controller.set_watched(False)
+    app.window.unlock()  # from the tray
+    assert page.status.isVisible() and "telling Eva" in page.status.text()
+    app.controller.set_watched(True)
+    assert not page.status.isVisible() and "telling Eva" not in _shown(app)
+
+
+@pytest.mark.parametrize("enrolled", [True, False])
+def test_the_welcome_tour_missed_at_a_locked_start_comes_later(
+    start: Start,  # noqa: F811
+    qtbot: QtBot,
+    enrolled: bool,
+) -> None:
+    app = start(enrolled=enrolled, onboarded=False)
+    app.controller.set_watched(False)
+    assert app.window.maybe_onboard() is None
+    app.controller.set_watched(True)
+    if enrolled:
+        qtbot.wait(20)
+        assert app.window._onboarding is None  # still locked
+        app.controller.unlock()
+    qtbot.waitUntil(lambda: app.window._onboarding is not None, timeout=2000)
+    tour = app.window._onboarding
+    assert tour is not None and tour.isVisible()
+    tour._skip()
+    app.controller.lock()
+    app.controller.unlock() if enrolled else app.controller.set_watched(True)
+    qtbot.wait(20)
+    assert not tour.isVisible()  # once is enough
+
+
+def test_the_welcome_tour_does_not_cover_a_set_up(
+    start: Start,  # noqa: F811
+    qtbot: QtBot,
+) -> None:
+    app = start(enrolled=False, onboarded=False)
+    app.controller.set_watched(False)
+    dialog = app.window.show_setup()
+    app.controller.set_watched(True)
+    qtbot.wait(20)
+    assert dialog.isVisible() and app.window._onboarding is None
+
+
 def test_an_open_approval_goes_and_its_late_answer_does_nothing(
     start: Start,  # noqa: F811
     qtbot: QtBot,
@@ -107,6 +155,7 @@ def test_setting_up_while_windows_refuses_ends_on_the_lock_page(
     qtbot.mouseClick(dialog.main_button, LEFT)
     assert app.controller.identity is IdentityState.UNFINISHED and app.controller.locked
     assert not dialog.isVisible() and not _can_click(page.unlock_button)
+    assert "Windows Hello is set up" in _shown(app)
     app.controller.set_watched(True)
     assert app.controller.locked and _can_click(page.unlock_button)
     qtbot.mouseClick(page.unlock_button, LEFT)
@@ -153,11 +202,12 @@ def test_recovery_works_and_warns_and_a_half_typed_code_goes(
     assert dialog.unwatched_label.isVisible()
     dialog.input.setText("ABCDE-123")
     qtbot.waitUntil(lambda: dialog.input.text() == "", timeout=2000)
-    app.controller.set_watched(True)
-    assert not dialog.unwatched_label.isVisible()
     dialog.input.setText("ABCDE-123")
+    dialog.set_watched(True)  # while the minute is running, as in the window at start-up
+    assert not dialog.unwatched_label.isVisible()
     qtbot.wait(150)
     assert dialog.input.text() == "ABCDE-123"  # Windows says when it locks, so no hurry
+    app.controller.set_watched(True)
     dialog.input.setText(app.code)
     qtbot.mouseClick(dialog.continue_button, LEFT)
     assert app.core.may_enrol and app.controller.locked

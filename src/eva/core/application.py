@@ -243,6 +243,7 @@ class EvaCore:
         self._recorder = recorder
         self._vault = vault
         self._identity = IdentityService(store, clock, audit_mac, recorder, device_id, vault)
+        self._setup_opens = True
         self._approvals = ApprovalService(
             store, clock, policy, recorder, device_id, executors, demo=self._identity.demo
         )
@@ -409,18 +410,26 @@ class EvaCore:
         self._identity.allow_enrolment()
 
     def begin_enrolment(self) -> None:
+        """A set-up begun while Windows doesn't report its lock screen opens nothing, also when
+        Windows agrees before it is done. A refusal ends one that was begun before it."""
+        self._setup_opens = self.watched
         self._identity.begin_enrolment()
 
     def enrolment_challenge(self, public_key: bytes) -> Challenge:
         return self._identity.enrolment_challenge(public_key)
 
     def finish_enrolment(self, name: str, public_key: bytes, proof: Proof) -> str | None:
-        """Store the owner's new credential, and open Eva: its signature just verified them. While
-        Windows doesn't report its lock screen Eva stays locked all the same.
+        """Store the owner's new credential, and open Eva: its signature just verified them
+        (except as ``begin_enrolment`` says).
         Returns the name of the one it replaced, so Windows can forget it."""
         replaced = self.credential_name
         try:
-            self._identity.finish_enrolment(name, public_key, proof, self._controls.write_open)
+            self._identity.finish_enrolment(
+                name,
+                public_key,
+                proof,
+                self._controls.write_open if self._setup_opens else lambda _tx: None,
+            )
         except NotVerifiedError:
             raise
         except Exception:  # what is stored decides, also when a commit worked but reported an error
@@ -428,7 +437,10 @@ class EvaCore:
             self._identity.refresh()
             if self.credential_name != name:
                 raise
-        self._controls.opened()
+        if self._setup_opens:
+            self._controls.opened()
+        else:
+            self._controls.keep_locked()
         return replaced
 
     # -- the recovery code ----------------------------------------------------------------------
@@ -839,7 +851,9 @@ class EvaCore:
         if watched == self.watched:
             return
         self._controls.set_watched(watched, lock=not self.needs_setup)  # first: this can't fail
-        if not watched:
+        if watched:  # what a full disk kept from being canceled goes before anyone can open Eva
+            self._approvals.cancel_all_pending("locked")
+        else:
             self._take_away(lambda: None, "locked")
         self._record_security("session.watched" if watched else "session.not_watched")
 

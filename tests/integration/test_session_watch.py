@@ -21,11 +21,21 @@ from eva.core.application import (
     IdentityState,
     LockedError,
     NotVerifiedError,
+    Proof,
     approval_of,
 )
 from eva.core.clock import ManualClock
 from tests.helpers import T0, make_env, reopen
-from tests.owner import Owned, core_for, enrol, owned, proof_for, public_bytes, rsa_key
+from tests.owner import (
+    Owned,
+    core_for,
+    enrol,
+    owned,
+    proof_for,
+    public_bytes,
+    rsa_key,
+    sign,
+)
 
 ASK = "remind me to call the clinic in 10 minutes"
 
@@ -69,6 +79,12 @@ PROTECTED: dict[str, Callable[[EvaCore], object]] = {
     "resume": lambda c: c.resume(None),
     "new code": lambda c: c.new_recovery_code(),
     "set up again": lambda c: c.allow_enrolment(None),
+    "confirm a code": lambda c: c.confirm_recovery_code("0" * 26),
+    "leave private mode": lambda c: c.set_private(False),
+    "factory reset": lambda c: c.begin_factory_reset(None),
+    "delete reminders": lambda c: c.delete_reminder_history(None),
+    "change the name": lambda c: c.set_display_name("Sam"),
+    "check the history": lambda c: c.verify_history(),
 }
 
 
@@ -139,6 +155,28 @@ def test_setting_up_works_while_windows_refuses_but_opens_nothing(tmp_path: Path
     assert core.identity is IdentityState.READY
 
 
+@pytest.mark.parametrize("again", [False, True])  # again: with the recovery code
+def test_a_set_up_begun_while_windows_refused_never_opens_eva(tmp_path: Path, again: bool) -> None:
+    if again:
+        own = owned(tmp_path)
+        core = own.core
+        core.set_watched(False)
+        assert core.use_recovery_code(own.code).ok
+    else:
+        core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
+        core.set_watched(False)
+    key = rsa_key(1)
+    core.begin_enrolment()
+    challenge = core.enrolment_challenge(public_bytes(key))
+    core.set_watched(True)  # Windows agrees while its prompt is open
+    core.finish_enrolment(
+        "late", public_bytes(key), Proof(challenge.id, sign(challenge.message, key))
+    )
+    assert core.credential_name == "late" and core.locked
+    core.unlock(proof_for(core, core.unlock_action(), key))
+    assert not core.locked
+
+
 def test_before_setup_eva_returns_to_restricted_setup_mode(tmp_path: Path) -> None:
     core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
     core.set_watched(False)
@@ -195,6 +233,7 @@ def test_a_reminder_still_arrives_without_its_text(own: Owned) -> None:
 
 def test_a_full_disk_does_not_keep_eva_open(own: Owned, monkeypatch: pytest.MonkeyPatch) -> None:
     core = own.core
+    core.submit_text(ASK)
 
     def full(*_a: object, **_k: object) -> None:
         raise OSError("disk full")
@@ -206,6 +245,8 @@ def test_a_full_disk_does_not_keep_eva_open(own: Owned, monkeypatch: pytest.Monk
     assert core.locked and not core.watched
     core.set_watched(True)
     assert core.locked
+    _unlock(core)
+    assert core.pending() == []  # it could not be canceled then, so it is canceled now
 
 
 def test_a_restart_while_windows_refuses_starts_closed(own: Owned) -> None:
