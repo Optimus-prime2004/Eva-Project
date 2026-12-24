@@ -360,7 +360,12 @@ class EvaCore:
         if self.needs_setup:
             raise SetupNeededError
 
+    def _require_watched(self) -> None:
+        if not self._controls.watched:
+            raise NotVerifiedError("unwatched")
+
     def _authorize(self, action: Protected, proof: Proof | None) -> None:
+        self._require_watched()
         if not self._identity.demo:
             self._identity.verify(proof, action)
 
@@ -379,6 +384,7 @@ class EvaCore:
     def ask_owner(self, action: Protected) -> Challenge:
         """What Windows should sign for this action. Raises NotVerifiedError if nobody can be
         verified, or if the request is no longer the one the owner was shown."""
+        self._require_watched()
         if action.purpose is not Purpose.APPROVE:
             return self._identity.ask(action)
         request = self._approvals.get(action.request_id)
@@ -409,7 +415,8 @@ class EvaCore:
         return self._identity.enrolment_challenge(public_key)
 
     def finish_enrolment(self, name: str, public_key: bytes, proof: Proof) -> str | None:
-        """Store the owner's new credential, and open Eva: its signature just verified them.
+        """Store the owner's new credential, and open Eva: its signature just verified them. While
+        Windows doesn't report its lock screen Eva stays locked all the same.
         Returns the name of the one it replaced, so Windows can forget it."""
         replaced = self.credential_name
         try:
@@ -515,9 +522,6 @@ class EvaCore:
     def _record_security(self, action: str) -> None:
         with self._store.transaction() as tx:
             self._recorder.record(tx, self._clock.now(), "security", action_type=action)
-
-    def record_unwatched_session(self) -> None:
-        self._record_security("session.not_watched")
 
     def upgrade_copies(self) -> int:
         """Copies from before an upgrade. One made by E0 can be opened by E0 without Hello."""
@@ -822,6 +826,22 @@ class EvaCore:
                 self._controls.set_locked(True, by_windows=by_windows)
 
         return self._take_away(switch, "locked")
+
+    @property
+    def watched(self) -> bool:
+        return self._controls.watched
+
+    def set_watched(self, watched: bool) -> None:
+        """Whether Windows tells Eva when it locks. While it doesn't, Eva can't close itself behind
+        the owner, so it is locked and nothing can open it. Pause, Stop, Lock, Deny, setting up and
+        the recovery code still work. When Windows agrees again Eva stays locked until the owner is
+        verified; without an owner it goes back to restricted setup mode."""
+        if watched == self.watched:
+            return
+        self._controls.set_watched(watched, lock=not self.needs_setup)  # first: this can't fail
+        if not watched:
+            self._take_away(lambda: None, "locked")
+        self._record_security("session.watched" if watched else "session.not_watched")
 
     def unlock(self, proof: Proof | None = None) -> None:
         action = self.unlock_action()

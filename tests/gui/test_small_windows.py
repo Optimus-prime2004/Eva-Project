@@ -92,6 +92,15 @@ def test_unlock_needs_no_scrolling(small: Ui, qtbot: QtBot) -> None:
     small.controller.unlock()
 
 
+def test_the_reason_for_a_forced_lock_needs_no_scrolling(small: Ui, qtbot: QtBot) -> None:
+    small.controller.set_watched(False)
+    qtbot.wait(20)
+    page = small.window.lock_page
+    for widget in (page.note, page.detail, small.window.pause_button):
+        assert _inside(widget, small.window)
+    small.controller.set_watched(True)
+
+
 @pytest.mark.parametrize("paused", [False, True])
 def test_home_never_scrolls_sideways(small: Ui, qtbot: QtBot, paused: bool) -> None:
     long_title = "remind me to " + "carry on with the quarterly paperwork " * 4 + "in 10 minutes"

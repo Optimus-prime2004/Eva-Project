@@ -248,7 +248,16 @@ def _walk_identity(
     )
     lost.show()
     save(lost, folder, "40-key-missing.png")
+    lost.set_watched(False)
+    save(lost, folder, "42-key-missing-not-watched.png")
     lost.close()
+    controller.set_watched(False)
+    check(controller.locked, f"[{mode}] Eva locks when Windows won't say when it locks")
+    save(window, folder, "41-not-watched.png")
+    controller.set_watched(True)
+    check(controller.locked, f"[{mode}] and does not open by itself afterwards")
+    window.unlock_button.click()
+    check(not controller.locked, f"[{mode}] Windows Hello opens it again")
 
 
 def _walk(c: Composition, clock: ManualClock, hello: FakeHello, folder: Path, mode: str) -> None:
@@ -430,6 +439,7 @@ def _recovery(window: MainWindow) -> tuple[Any, list[QWidget]]:
     dialog = RecoveryDialog(
         window, lead=KEY_MISSING_TEXT + WITH_CODE_TEXT, check=lambda _code: CodeCheck(False)
     )
+    dialog.set_watched(False)  # with its warning: the most it ever has to show
     return dialog, [dialog.fresh_button, dialog.cancel_button, dialog.continue_button]
 
 
@@ -507,6 +517,19 @@ def scaling_child(app: QApplication, data: Path, screen: tuple[int, int], scale:
             problems.append("Unlock outside the window")
         problems += [f"locked clipped: {text}" for text in clipped_texts(window)]
         save(window, folder, f"{tag}-locked.png")
+        c.controller.set_watched(False)
+        pump()
+        page = window.lock_page
+        for name, widget in (
+            ("warning", page.detail),
+            ("recovery button", page.recovery_button),
+            ("pause button", window.pause_button),
+        ):
+            if not inside(widget, window):
+                problems.append(f"not watched: {name} outside the window")
+        problems += [f"not watched clipped: {text}" for text in clipped_texts(window)]
+        save(window, folder, f"{tag}-not-watched.png")
+        c.controller.set_watched(True)
         c.controller.unlock()
         for name, dialog, buttons in (
             ("welcome", *_welcome(window, c)),

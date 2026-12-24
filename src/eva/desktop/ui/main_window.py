@@ -345,6 +345,7 @@ class MainWindow(QMainWindow):
             wait=self._controller.recovery_wait,
             hide_from_capture=self._controller.hide_from_capture,
         )
+        dialog.set_watched(self._controller.watched)
         dialog.accepted.connect(lambda: QTimer.singleShot(0, self, self.show_setup))
         dialog.fresh_start.connect(self._fresh_start)
         self._present(dialog)
@@ -544,6 +545,8 @@ class MainWindow(QMainWindow):
         if paused and not locked:  # pausing canceled them; their details leave the screen too
             for request_id in list(self._approvals):
                 self._close_approval(request_id)
+        if isinstance(self._identity_dialog, RecoveryDialog):
+            self._identity_dialog.set_watched(self._controller.watched)
         if locked:
             take_back_questions()  # one left open would also block the way to unlock
             self._stack.setCurrentWidget(self._lock_page)

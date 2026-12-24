@@ -287,7 +287,7 @@ def _watch_session(
     app: QApplication,
     window: QWidget,
     left: Callable[[], None],
-    watched: Callable[[bool], None] = lambda _: None,
+    watched: Callable[[bool], None],
 ) -> Callable[[], None]:
     """Call ``left`` when Windows locks, switches user or goes to sleep; ``window`` gets Windows'
     messages. Returns how to stop. Windows can refuse to report its lock screen (never sleep):
@@ -310,24 +310,35 @@ def _watch_session(
         on_message={m: told(m) for m in (WM_WTSSESSION_CHANGE, WM_POWERBROADCAST)},
     )
     app.installNativeEventFilter(event_filter)
-    session, handle = SessionWatch(), int(window.winId())
+    handle = int(window.winId())
+    session: SessionWatch | None = None
+
+    def agreed() -> bool:
+        nonlocal session
+        try:
+            session = session or SessionWatch()
+            return session.start(handle)
+        except OSError:  # that part of Windows can't be loaded or called: as good as a refusal
+            return False
+
     again = QTimer(window)
     again.setInterval(WATCH_AGAIN_MS)
 
     def ask_again() -> None:
-        if session.start(handle):
+        if agreed():
             again.stop()
             watched(True)
 
     again.timeout.connect(ask_again)
-    if not session.start(handle):
+    if not agreed():
         log_event("session.not_watched")
         again.start()  # first: telling the owner may fail
         watched(False)
 
     def stop() -> None:
         again.stop()
-        session.stop()
+        if session is not None:
+            session.stop()
         app.removeNativeEventFilter(event_filter)
 
     return stop
@@ -359,12 +370,10 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
     controller.hide_from_capture = hide_from_capture
 
     def watched(yes: bool) -> None:
-        window.privacy_page.show_session_watched(watched=yes)
-        if not yes:
-            try:
-                composition.core.record_unwatched_session()
-            except Exception:  # a full disk, say: Eva still starts, and the page says it
-                log_event("session.not_recorded")
+        try:
+            controller.set_watched(yes)
+        except Exception:  # a full disk, say: Eva is locked all the same, and the page says why
+            log_event("session.not_recorded")
 
     stop_watching = _watch_session(app, window, controller.lock_with_windows, watched)
 
@@ -618,7 +627,7 @@ def _ask_for_code(
         dialog.forget()
         take_back_questions()
 
-    stop_watching = _watch_session(app, dialog, left)
+    stop_watching = _watch_session(app, dialog, left, dialog.set_watched)
     try:
         chosen = dialog.exec()
         if chosen == FRESH_EXIT:

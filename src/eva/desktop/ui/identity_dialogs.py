@@ -45,6 +45,11 @@ from eva.desktop.ui.widgets import (
 )
 
 PREFERRED = QSize(560, 520)
+FORGET_MS = 60_000  # how long a half-typed code stays while Windows doesn't say when it locks
+UNWATCHED_WARNING = (
+    "Windows isn't telling Eva when it locks, so Eva can't clear this window when you leave. Don't "
+    "walk away with a code typed in. Eva clears it after a minute without typing."
+)
 SHORT = 440  # a dialog this short needs the room for its words, not for the picture on top
 HELLO_POINTS = (
     (
@@ -449,6 +454,10 @@ class RecoveryDialog(_FittedDialog):
         self.code = ""  # the code that worked
         page, box = _step_page("key" if check else "alert", title)
         box.addWidget(wrapped(lead, role="muted"))
+        self.unwatched_label = wrapped(UNWATCHED_WARNING, tone="warning")
+        self.unwatched_label.setAccessibleDescription("Security warning")
+        self.unwatched_label.hide()
+        box.addWidget(self.unwatched_label)
         self.input = _code_input()
         self.input.setVisible(check is not None)
         self.input.returnPressed.connect(self._try)
@@ -479,6 +488,12 @@ class RecoveryDialog(_FittedDialog):
         layout.setSpacing(14)
         layout.addWidget(scrolled(page, "RecoveryBody"), 1)
         layout.addLayout(footer)
+        self._forget_timer = QTimer(self)
+        self._forget_timer.setSingleShot(True)
+        self._forget_timer.setInterval(FORGET_MS)
+        self._forget_timer.timeout.connect(self.forget)
+        self.input.textChanged.connect(self._typed)
+        self._watched = True
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._sync_wait)
@@ -503,6 +518,18 @@ class RecoveryDialog(_FittedDialog):
     def _say(self, text: str) -> None:
         self.status_label.setText(text)
         self.status_label.setVisible(bool(text))
+
+    def set_watched(self, watched: bool) -> None:
+        """While Windows doesn't say when it locks, a code left half typed goes by itself."""
+        self._watched = watched
+        self.unwatched_label.setVisible(not watched and self._check is not None)
+        self._typed(self.input.text())
+
+    def _typed(self, text: str) -> None:
+        if text and not self._watched:
+            self._forget_timer.start()  # again with every key
+        else:
+            self._forget_timer.stop()
 
     def forget(self) -> None:
         """Windows locked: what was typed so far must not wait on the screen."""

@@ -37,6 +37,7 @@ class ControlState:
             self._locked = tx.get_setting(LOCKED_KEY) is True or start_locked
             self._private = tx.get_setting(PRIVATE_KEY) is True
             self._lockdown = tx.get_setting(LOCKDOWN_KEY) is True
+        self._watched = True
 
     @property
     def paused(self) -> bool:
@@ -44,7 +45,12 @@ class ControlState:
 
     @property
     def locked(self) -> bool:
-        return self._locked or self._lockdown
+        return self._locked or self._lockdown or not self._watched
+
+    @property
+    def watched(self) -> bool:
+        """Whether Windows tells Eva when it locks. If not, Eva can't close itself in time."""
+        return self._watched
 
     @property
     def private(self) -> bool:
@@ -74,16 +80,27 @@ class ControlState:
         self._save({LOCKED_KEY: locked}, action)
         self._locked = locked
 
+    def set_watched(self, watched: bool, *, lock: bool) -> None:
+        """In memory only, so it can't fail. ``lock``: stay locked when Windows agrees again."""
+        self._watched = watched
+        self._locked = self._locked or lock
+
     def write_open(self, tx: Tx) -> None:
         """The owner was verified while setting up: open Eva, also after a Lockdown, in the same
-        transaction that stores their credential. ``opened`` follows once it is committed."""
+        transaction that stores their credential. ``opened`` follows once it is committed. While
+        Windows is not watched, setting up opens nothing."""
+        if not self._watched:
+            return
         if self._lockdown:
             self.write(tx, {LOCKDOWN_KEY: False, LOCKED_KEY: False}, "control.lockdown_off")
         elif self._locked:
             self.write(tx, {LOCKED_KEY: False}, "control.unlock")
 
     def opened(self) -> None:
-        self._locked = self._lockdown = False
+        if self._watched:
+            self._locked = self._lockdown = False
+        else:
+            self._locked = True  # there is an owner now, so it takes them to open Eva later
 
     def set_private(self, private: bool) -> None:
         if private:

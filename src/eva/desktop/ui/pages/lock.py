@@ -72,6 +72,16 @@ WAYS = {
         "Use recovery code",
     ),
 }
+UNWATCHED_NOTE = (
+    "Windows isn't telling Eva when it locks, so Eva stays locked to protect your data."
+)
+UNWATCHED_DETAIL = (
+    "Eva asks again every 30 seconds.{way} If this lasts more than a few minutes, restart your PC."
+)
+UNWATCHED_WAY = {
+    IdentityState.NOT_SET_UP: " You can still set up Windows Hello.",
+    IdentityState.DAMAGED: " You can still use your recovery code.",
+}
 NO_CODE_DETAIL = (
     "There is no recovery code for this data, so Eva can't check that you are its owner any more. "
     "It can set the data aside, without deleting it, and start fresh."
@@ -88,6 +98,7 @@ class LockPage(QWidget):
         super().__init__()
         self._controller = controller
         self._room = (0, 0, 0)
+        self._asks = False  # a Windows Hello prompt is open
         self.setObjectName("LockPage")
         # A fixed-width column between stretches: a word-wrapped label given an alignment gets
         # its one-line size hint and is clipped, so the column carries the width instead.
@@ -145,6 +156,7 @@ class LockPage(QWidget):
         self.detail.setProperty("tone", way.tone)
         self.detail.setProperty("role", None if way.tone else "small")
         self.detail.style().polish(self.detail)
+        self._enable()
         self.unlock_button.setText(way.action)
         self.unlock_button.setAccessibleName(way.action)
         self.recovery_button.setText(way.second)
@@ -158,6 +170,16 @@ class LockPage(QWidget):
         state = self._controller.identity
         if state is IdentityState.DAMAGED and not self._controller.has_recovery_code:
             return replace(WAYS[state], detail=NO_CODE_DETAIL, action="Start fresh")
+        if not self._controller.watched:
+            return replace(
+                WAYS[state],
+                headline="Eva is locked for your safety",
+                note=UNWATCHED_NOTE,
+                detail=UNWATCHED_DETAIL.format(
+                    way=UNWATCHED_WAY.get(state, " You can unlock it once Windows answers.")
+                ),
+                tone="warning",
+            )
         return WAYS[state]
 
     def say(self, problem: str) -> None:
@@ -181,9 +203,17 @@ class LockPage(QWidget):
         self.headline.setVisible(True)
         self.headline.setVisible(self._layout.totalHeightForWidth(width) <= height - above)
 
+    def _enable(self) -> None:
+        # While Windows doesn't report its lock screen, unlocking is refused, so there is no
+        # button for it. The other ways through this button, setting up and recovering, stay.
+        unlocks = self._controller.identity not in (IdentityState.NOT_SET_UP, IdentityState.DAMAGED)
+        self.unlock_button.setVisible(self._controller.watched or not unlocks)
+        self.unlock_button.setEnabled(not self._asks)
+        self.recovery_button.setEnabled(not self._asks)
+
     def _asking(self, asking: bool) -> None:
-        self.unlock_button.setEnabled(not asking)
-        self.recovery_button.setEnabled(not asking)
+        self._asks = asking
+        self._enable()
         if asking:
             self.say("")
 

@@ -102,6 +102,10 @@ _PROBLEMS = {
     ),
     "bad_key": "This PC's Windows Hello uses a key that Eva can't check. Nothing was changed.",
     "no_recovery": "A demo folder has no recovery code.",
+    "unwatched": (
+        "Windows isn't telling Eva when it locks, so Eva stays locked for your safety. It keeps "
+        "asking Windows and can be unlocked as soon as Windows answers."
+    ),
     "enrol_expired": (
         "That took too long, so Eva has to check again that it is you. Close this window and "
         "start again."
@@ -188,7 +192,7 @@ class DesktopController(QObject):
     asking_changed = Signal(bool)  # a Windows Hello prompt is open
     fresh_start_requested = Signal()  # the app closes, then sets its data folder aside
     resume_refused = Signal(str)  # why Eva is still paused
-    owner_left = Signal()  # Windows locked, slept or switched user: drop whatever is open
+    owner_left = Signal()  # the owner left, or Eva can't know: drop whatever is open
 
     def __init__(
         self,
@@ -971,10 +975,29 @@ class DesktopController(QObject):
         try:
             self._core.lock(by_windows=True)
         finally:
-            if self.needs_setup:  # also behind a lock the owner chose: set-up would show it again
-                self.new_conversation()
-            self.owner_left.emit()
+            self._drop_open()
             self._after_control()
+
+    @property
+    def watched(self) -> bool:
+        return self._core.watched
+
+    def set_watched(self, watched: bool) -> None:
+        """Windows refuses to report its lock screen, or does it again. The screen always follows
+        the core, also when the change could not be written to the history."""
+        if self._closed:
+            return
+        try:
+            self._core.set_watched(watched)
+        finally:
+            if not watched:
+                self._drop_open()
+            self._after_control()
+
+    def _drop_open(self) -> None:
+        if self.needs_setup:  # also behind a lock the owner chose: set-up would show it again
+            self.new_conversation()
+        self.owner_left.emit()
 
     def unlock(self, done: Done[None] = _ignore) -> None:
         def unlock(proof: Proof | None) -> None:
@@ -986,6 +1009,8 @@ class DesktopController(QObject):
     def _after_unlock(self) -> None:
         self.identity_changed.emit()
         self._after_control()
+        if self.locked:  # set up while Windows doesn't report its lock screen
+            return
         self.tell_code_change()
         wrong = self._core.take_recovery_warnings()
         if wrong:

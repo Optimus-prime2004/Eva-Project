@@ -255,23 +255,36 @@ def start(self, window):
     answers.append(started[-1] and agree[0])
     return answers[-1]
 SessionWatch.start = start
+if sys.argv[2] == "missing":  # that part of Windows can't be loaded
+    def none(_self):
+        answers.append(False)
+        raise OSError("wtsapi32")
+    SessionWatch.__init__ = none
 import eva.app
 eva.app.WATCH_AGAIN_MS = 30
 if sys.argv[2] == "unsaved":
-    def full(_core):
+    def full(_core, _action):
         raise OSError("disk full")
-    eva.app.EvaCore.record_unwatched_session = full
+    eva.app.EvaCore._record_security = full
 app = QApplication([])
 c = compose(app, ensure_layout(Path(sys.argv[1])), protector=FakeProtector(), demo=True,
             clock=ManualClock(T0), zone=ZONE, use_tray=False, reduce_motion=lambda: True)
 c.window.show()
 c.controller.startup()
 app.processEvents()
-first = c.window.privacy_page.lock_row.detail_label.text()
-agree[0] = sys.argv[2] != "refused"
+page = c.window.lock_page
+def look():
+    return [c.controller.locked, page.isVisible(), page.unlock_button.isVisible(),
+            "telling Eva" in page.note.text()]
+first = look()
+c.controller.unlock()  # what the owner would try
+first.append(c.controller.locked)
+agree[0] = sys.argv[2] not in ("refused", "missing")
 end = time.monotonic() + (0 if sys.argv[2] == "normal" else 0.5)
 while time.monotonic() < end:
     app.processEvents()
+then = look()
+c.controller.unlock()
 def tell(number, reason):
     # Only to this window, and nothing about the PC changes. SendMessage returns after Eva acted.
     ctypes.windll.user32.SendMessageW(ctypes.c_void_p(int(c.window.winId())), number, reason, 0)
@@ -286,6 +299,7 @@ for name, number, reason in (("windows lock", 0x2B1, 0x7), ("sleep", 0x218, 0x4)
         c.controller.unlock()
         seen[name].append(len(c.controller.pending()))
 seen["registered"], seen["at first"], seen["answers"] = started, first, answers
+seen["then"] = then
 seen["lock text"] = c.window.privacy_page.lock_row.detail_label.text()
 c.shutdown()
 print(json.dumps(seen))
@@ -320,17 +334,26 @@ def test_eva_locks_when_windows_locks_or_sleeps(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
-def test_eva_says_so_when_windows_will_not_report_its_lock_screen(tmp_path: Path) -> None:
-    seen = _session(tmp_path, "refused")
-    assert "does not report" in str(seen["lock text"])
-    assert True not in seen["answers"]  # type: ignore[operator]
+@pytest.mark.parametrize("how", ["refused", "missing"])
+def test_eva_stays_closed_while_windows_will_not_report_its_lock_screen(
+    tmp_path: Path, how: str
+) -> None:
+    seen = _session(tmp_path, how)
+    # Locked, the lock page on show, no unlocking, and why; and trying it changes nothing.
+    assert seen["at first"] == [True, True, False, True, True]
+    assert seen["then"] == [True, True, False, True]
+    assert seen["windows lock"][1] is True  # type: ignore[index]
+    assert isinstance(seen["answers"], list)
+    assert len(seen["answers"]) > 2 and True not in seen["answers"]  # it kept asking
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows messages")
 @pytest.mark.parametrize("how", ["late", "unsaved"])  # refused; and the disk is full too
 def test_eva_keeps_asking_until_windows_reports_its_lock_screen(tmp_path: Path, how: str) -> None:
     seen = _session(tmp_path, how)
-    assert "does not report" in str(seen["at first"])
+    assert seen["at first"] == [True, True, False, True, True]
+    # Windows agreed: the reason is gone and unlocking works, but Eva did not open by itself.
+    assert seen["then"] == [True, True, True, False]
     answers = seen["answers"]
     assert isinstance(answers, list)
     assert not answers[0] and answers.count(True) == 1 and answers[-1]  # none after a yes
@@ -419,6 +442,11 @@ def tell(reason):
     ctypes.windll.user32.SendMessageW(ctypes.c_void_p(window), 0x2B1, reason, 0)
 def leave():
     dialog = one(RecoveryDialog)
+    seen.setdefault("warned at first", dialog.unwatched_label.isVisible())
+    if sys.argv[2] == "late" and len(answers) < 2:
+        QTimer.singleShot(20, leave)  # Windows has not been asked again yet
+        return
+    seen["warned"] = [dialog.unwatched_label.isVisible(), dialog.input.isEnabled()]
     dialog.input.setText("ABCDE-12345")
     tell(0x8)
     seen["still typing"] = dialog.input.text()
@@ -467,6 +495,7 @@ def test_a_code_typed_at_start_up_does_not_wait_through_a_windows_lock(
     close_all_stores()
     seen = _child(AT_START, str(root), how)
     assert seen["still watching"] is False
+    assert seen["warned"] == [False, True]  # "late": Windows agreed before this
     assert seen["asked"] == ([True] if how == "normal" else [False, True])
     assert seen["still typing"] == "ABCDE-12345"
     assert seen["typed"] == "" and seen["open"] is True
@@ -482,4 +511,5 @@ def test_eva_stops_asking_windows_when_the_recovery_window_closes(tmp_path: Path
     seen = _child(AT_START, str(root), "refused")
     asked = seen["asked"]
     assert isinstance(asked, list) and len(asked) > 1 and not any(asked)
+    assert seen["warned"] == [True, True]  # says so, and the way back stays open
     assert seen["asked later"] == 0

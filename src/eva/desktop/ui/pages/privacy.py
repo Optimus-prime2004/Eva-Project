@@ -37,10 +37,6 @@ from eva.desktop.ui.widgets import (
     wrapped,
 )
 
-SESSION_UNWATCHED = (
-    "Hides Eva's content and refuses private actions until you unlock. Windows does not report "
-    "its lock screen to Eva in this session, so lock Eva yourself before you leave the PC."
-)
 LOCK_TEXT = (
     "Hides Eva's content and refuses private actions until you unlock. Eva also locks when Windows "
     "locks, switches user or goes to sleep."
@@ -202,7 +198,6 @@ class PrivacyPage(QWidget):
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
         self._controller = controller
-        self._unwatched = False
         self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
         page = PageColumn(self)
         page.add(wrapped(INTRO, role="muted"))
@@ -377,11 +372,6 @@ class PrivacyPage(QWidget):
         self._sync_owner()
         self.refresh()
 
-    def show_session_watched(self, *, watched: bool) -> None:
-        """While Windows refuses to report its lock screen, the promise beside Lock is false."""
-        self._unwatched = not watched
-        self._sync_owner()
-
     # -- refresh ----------------------------------------------------------------------------
 
     def refresh(self) -> None:
@@ -453,11 +443,7 @@ class PrivacyPage(QWidget):
         self.code_button.setText("Replace code" if ready else "Create code")
         self._show_copies()
         self.lock_row.detail_label.setText(
-            LOCK_BEFORE_SETUP
-            if state is IdentityState.NOT_SET_UP
-            else SESSION_UNWATCHED
-            if self._unwatched
-            else LOCK_TEXT
+            LOCK_BEFORE_SETUP if state is IdentityState.NOT_SET_UP else LOCK_TEXT
         )
         clear_layout(self._capabilities)
         panel = Panel()
