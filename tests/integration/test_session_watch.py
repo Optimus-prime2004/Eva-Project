@@ -177,6 +177,24 @@ def test_a_set_up_begun_while_windows_refused_never_opens_eva(tmp_path: Path, ag
     assert not core.locked
 
 
+def test_a_set_up_that_may_not_begin_changes_nothing_for_the_one_under_way(own: Owned) -> None:
+    core, key = own.core, rsa_key(1)
+    core.set_watched(False)
+    assert core.use_recovery_code(own.code).ok
+    own.clock.advance(299)
+    core.begin_enrolment()
+    challenge = core.enrolment_challenge(public_bytes(key))
+    core.set_watched(True)
+    own.clock.advance(2)
+    with pytest.raises(NotVerifiedError, match="enrol_expired"):
+        core.begin_enrolment()  # the leave has ended
+    assert core.use_recovery_code(own.code).ok
+    core.finish_enrolment(
+        "new", public_bytes(key), Proof(challenge.id, sign(challenge.message, key))
+    )
+    assert core.locked  # it was begun while Windows refused
+
+
 def test_an_answer_to_an_earlier_set_up_does_not_finish_a_new_one(tmp_path: Path) -> None:
     core = core_for(make_env(tmp_path, demo=False), ManualClock(T0))
     key = rsa_key(1)

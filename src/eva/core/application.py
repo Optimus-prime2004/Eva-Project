@@ -412,8 +412,8 @@ class EvaCore:
     def begin_enrolment(self) -> None:
         """A set-up begun while Windows doesn't report its lock screen opens nothing, also when
         Windows agrees before it is done. A refusal ends one that was begun before it."""
+        self._identity.begin_enrolment()  # first: refused, it changes nothing
         self._setup_opens = self.watched
-        self._identity.begin_enrolment()
 
     def enrolment_challenge(self, public_key: bytes) -> Challenge:
         return self._identity.enrolment_challenge(public_key)
