@@ -6,7 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
-| E1a | **1,280 passed** (offscreen) + **521 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (64 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 90) | n/a | Measured (below) |
+| E1a | **1,334 passed** (offscreen) + **543 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (70 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 90) | n/a | Measured (below) |
 | Correction pass | **978 passed** (offscreen) + **389 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (65 items) | n/a | Measured (below) |
 | E0.2 | **911 passed** (offscreen) + **325 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (60 items) | n/a | Measured (below) |
 | E0.1 | **821 passed** (offscreen) + **266 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: real launches, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (13 supported combinations ok, 2 below Eva's minimum window) | **Pending**: `docs/manual-test-checklist-windows.md` (53 items) | n/a | Measured (below) |
@@ -25,6 +25,48 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-24 — E1a, Windows not reporting its lock screen; CPU check — final check
+
+On `Vallidev` at `5b55993` (all code of E1a; later commits change documents and screenshots only).
+
+    ruff check src tests scripts                      All checks passed!
+    ruff format --check src tests scripts             145 files already formatted
+    python -m mypy                                    Success: no issues found in 94 source files
+    python -m pytest (8 processes, offscreen)         1334 passed (791 + 38 + 43 + 192 + 84 + 37 + 41 + 108)
+    EVA_GUI_REAL=1 python -m pytest tests/gui         543 passed in 403.59s, real desktop
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found
+    capture_screenshots.py                            70 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+1,334 tests: 347 unit, 444 integration, 543 GUI.
+
+**What was wrong.** When Windows refused to report its lock screen, Eva asked again every 30 seconds but could be unlocked and stay open meanwhile. The first 22 core tests for the new rule all failed before the change. They cover a refusal at start-up, during set-up, during recovery and in normal use, refusals repeated and ended, answers to prompts opened before the refusal, a full disk, a restart, Lockdown and demo folders. The rule itself is in `SECURITY.md` §7.1.
+
+**An earlier full run on nearly the same code had one failure:** `test_request_opens_approval_window_within_100ms` took 104 ms while the type check ran beside eight test processes. Alone it passed 5 of 5 times, and the time to open the window is about the same as in the commit before (medians 64 to 67 ms and 57 to 63 ms). The final run above passed.
+
+**Do the tests notice?** The new rules and fixes were undone one at a time in a copy: 21 for the rule, 11 for the review fixes. At first three of the 21 were not noticed: two got a test, and one line was redundant and was removed. The two last corrections were each made after a test that failed first.
+
+**Not run:** a real refusal by Windows (simulated), monitoring that stops after Windows has agreed (Windows gives no sign of that), and everything listed under the earlier E1a runs.
+
+### 2026-12-24 — E1a — CPU over 10 runs, warm-up and sustained
+
+`measure.ps1 -Seconds 60 -Runs 10`, then `-Seconds 300 -Runs 1`, code at `5b55993`, on mains power, no tests running. Other programs on the PC (an editor, sound, antivirus) used about 30 % of the whole processor just before. Each run starts three Evas side by side. Figures are % of one core; divide by 12 for the whole machine.
+
+| State | Median of 10 | Highest of 10 | 5 minutes on end | Busiest second (median) |
+|---|---|---|---|---|
+| Window open and in front | 0.273 | **1.067** (run 9), otherwise 0.417 | 0.229 | 3.1 |
+| Window minimised | 0.052 | 0.104 | 0.068 | 3.1 |
+| Tray only, first and second minute | 0; 0.026 | 0.026; 0.052 | 0.026; 0.016 | 0; 1.6 |
+| Normal folder, locked, first and second minute | 0; 0 | 0.052; 0.052 | 0.005; 0 | 0; 0 |
+
+Windows counts CPU time in steps of 16 ms, so a busiest second of 3.1 % is two steps.
+
+**Warm-up, not part of the figures above:** from launch until 10 s after it was ready, an Eva used 0.92 to 1.06 s of CPU time (median by kind of start; highest 1.25 s). Ready after 0.94 to 1.14 s (median; highest 1.32 s) with three starting one after the other. Memory at most 117.9 MB.
+
+**Target, under 1 % of one core when idle: met** in every idle run and over five minutes. Run 9 with the window open was not idle: the mouse or keyboard was used in 30 of its 60 seconds, and Eva's windows were opened or minimised in 17 and 29 of them. It is the only such run and the only one over 1 %.
+
+**The 5.26 % and 1.25 % of the run before.** They did not come back in 11 runs. A trace of three idle Evas over a minute showed only their own timers: every 30 seconds, the blinking text cursor, and a few single ones after the start. There is no polling loop, and the orb stands still when idle, locked, minimised or in the tray. Using the window costs far more: about 570 ms of CPU time per second while it is resized, 86 ms while pages are changed. Five to six seconds of resizing equal the 3,156 ms behind the 5.26 %. So someone using Eva during that run is the likely cause. It is not proven, because the script did not record it then; it does now. No application code was changed for this.
 
 ### 2026-12-24 — E1a, restricted setup mode — final check
 
@@ -109,6 +151,9 @@ A fresh reviewer agent (no earlier context) read all of E1a in a copy, with synt
 | Restricted setup mode | `557a4bf` | 0 critical, 0 important, 6 minor; none of the twelve rules could be broken, 24 late answers to old prompts included | All 6 fixed |
 | Re-check | `34254d3` | The 6 are resolved; 7 minor, 5 of them wording in the documents | All 7 fixed |
 | Last look, by reading only | `7c29336` | The 7 are resolved; 2 small wording points | Verdict: **ready** if the tests pass, which they did. Both corrected |
+| Windows not reporting its lock screen | `700a6bc` | 0 critical, 0 important, 7 minor. 32 core operations tried in four states: none gave or changed private data | Verdict: **ready**. 6 fixed; the seventh (no Stop button while locked) is explained in `SECURITY.md` §7.1 |
+| Re-check | `ea5f5d9` | The 6 are resolved, one with a small gap; 120 random orders of refusals, set-ups, locks and restarts never opened Eva wrongly or locked the owner out; 2 minor in the code, the rest in `measure.ps1` and the documents | Verdict: **ready**. Fixed |
+| Last look, by reading only | `914eaac` | Resolved; 1 optional point | Verdict: **ready**. Fixed in `5b55993`, after a test that failed; the reviewer has not seen that last change |
 
 The important ones, all fixed:
 

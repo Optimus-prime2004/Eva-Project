@@ -6,6 +6,12 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-24 (E1a, locks that Windows won't report):
+  - If Windows refuses to report its lock screen, Eva locks at once, cancels waiting approvals and Windows Hello requests, and says why. It asks again every 30 seconds and afterwards needs Windows Hello or the recovery code. Setting up and recovering stay possible, and open nothing meanwhile.
+  - The recovery window at start-up warns in that case and clears a half-typed code after a minute.
+  - A welcome tour missed at a locked start comes later.
+  - `measure.ps1` takes several runs, reads CPU every second, keeps warm-up apart, and shows when someone used the PC.
+  - 1,334 automated tests (347 unit, 444 integration, 543 GUI); the 543 GUI tests also pass on the real Windows desktop.
 - 2026-12-23 (E1a, identity):
   - Windows Hello for every approval, unlock and resume, and for every protected change: factory reset, clearing data, deleting history, shorter retention, a new recovery code, setting up Windows Hello again, ending Private mode or Lockdown. Each signature is for one exact action and works once.
   - Set-up with a recovery code that is shown once and typed back. Replacing it also changes the encryption key. Recovery on the lock screen, and at start-up when Windows can't open the key.

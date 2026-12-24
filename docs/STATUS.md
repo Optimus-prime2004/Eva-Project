@@ -63,7 +63,7 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L4 | Withdrawn: the E0 report said Enter does nothing in the approval window. In fact Enter presses the focused button (Deny when the window opens), and a test proves it | — |
 | L5 | Tested on a Windows 11 Insider build only | Retest on a stable release before packaging (E7) |
 | L6 | Runs from source; no installer, no code signing, no auto-update | E7 |
-| L7 | Resolved in E0.1; idle CPU with the window open is 0.18 % of one core (0.015 % of the whole machine) in the latest run | — |
+| L7 | Resolved in E0.1; idle CPU with the window open is 0.27 % of one core (0.02 % of the whole machine), the median of 10 runs | — |
 | L8 | Decided (Q8): reminders still come due while paused; the card hides the text until Resume | — |
 | L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Not planned |
 | L10 | Resolved in E0.1: a missing or mismatched key stops Eva with a recovery message and no new key | — |

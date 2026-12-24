@@ -2,8 +2,8 @@
 
 ## Current state
 
-**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a (identity) is built, reviewed and pushed to `Vallidev` (2026-12-23); it waits for the owner's review.
-**Automated checks:** see the E1a run in `TEST_REPORT.md` (1,280 tests offscreen; the 521 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
+**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a (identity) is built, reviewed and pushed to `Vallidev`. The owner's outside review accepted it provisionally (2026-12-24) for their own test with Windows Hello; the points it raised are done.
+**Automated checks:** see the E1a run in `TEST_REPORT.md` (1,334 tests offscreen; the 543 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
 **Next step:** the owner's own check with Windows Hello (`manual-test-checklist-windows.md`, part E1a) and their review. No merge into `main` and no E1b before the owner approves each.
 
 ## Milestones
@@ -119,3 +119,11 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - Same independent reviewer, three rounds: 0 critical, 0 important, 15 minor points, all fixed; verdict "ready".
 - Lock and Lockdown stay available before set-up (decision E1a-2), and say what ends them.
 - Pushed to `Vallidev` only. Next: the owner's own test with real Windows Hello prompts.
+
+### 2026-12-24 — Lock when Windows won't report locks; CPU checked
+
+- The owner's outside review of `ae23f2d` accepted E1a provisionally for manual testing and asked for this pass.
+- If Windows refuses to report its lock screen, Eva now locks at once, cancels what waits, warns, keeps asking and needs the owner afterwards. Before, it only asked again.
+- Same independent reviewer, three rounds: 0 critical, 0 important; verdict "ready" each time. All code points fixed.
+- CPU: 10 runs and one of five minutes per state. Idle is under 1 % of one core everywhere. The earlier 5.26 % did not come back; someone using the window is the likely cause.
+- Pushed to `Vallidev` only. Next: the owner's own test with real Windows Hello prompts (checklist items 66 to 90), then their decision about merging.
