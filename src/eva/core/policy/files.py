@@ -58,7 +58,7 @@ def validate_change(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offe
             ("Workspace", folder),
             ("Change", change.summary),
             (LINES, "\n".join(change.lines)),
-            ("Effect", "Replaces the file's text. You can undo it on the Workspace page."),
+            ("Effect", "Replaces the file's text. You can undo it on the Workspaces page."),
             ("Data shared", "Nothing leaves this PC"),
             ("Cost", "None"),
             ("Requested from", ORIGIN_LABELS[ctx.origin]),

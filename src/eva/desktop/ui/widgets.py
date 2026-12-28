@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QLayoutItem,
     QLineEdit,
     QMenu,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QStyle,
@@ -99,6 +100,15 @@ _SYSTEM_ROLES = {
     "focus": QPalette.ColorRole.Highlight,
     "on_accent": QPalette.ColorRole.HighlightedText,
 }
+
+
+def show_lines(view: QPlainTextEdit, lines: int) -> None:
+    """Tall enough for this many lines, so a scroll bar means that there are more."""
+    view.ensurePolished()
+    inside = view.contentsMargins()
+    around = inside.top() + inside.bottom() + 2 * view.document().documentMargin()
+    bar = view.horizontalScrollBar().sizeHint().height()
+    view.setFixedHeight(round(lines * view.fontMetrics().lineSpacing() + around + bar) + 4)
 
 
 def ink(role: str) -> QColor:

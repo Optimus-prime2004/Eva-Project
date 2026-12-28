@@ -41,7 +41,28 @@ def matching(paths: list[tuple[str, float]], find: Find) -> list[str]:
 _KIND = r"(?P<k>pdf|word|docx|document|python|java|javascript|typescript|sql|text|markdown|csv|json|config)"
 _FILE = r"(?:files?|documents?|pdfs?)"
 _VERB = r"(?:find|search(?:\s+for)?|look\s+for|locate|show(?:\s+me)?|open|get|which\s+is|what(?:'s|\s+is))"
+# A file's name with its ending: only kinds that Eva can read, so "node.js" needs a verb before it.
+_NAME = (
+    r"(?P<w>[^\s\"'][^\"'?]*\.(?:pdf|docx|txt|md|csv|json|py|java|jsx?|tsx?|sql|ini|cfg|toml|ya?ml|html|css|"
+    r"xml|log))"
+)
 _RULES = (
+    # search for total in my files
+    re.compile(
+        rf"^(?:find|search(?:\s+for)?|look\s+for)\s+(?P<inside>.+?)\s+in(?:side)?\s+(?:all\s+)?"
+        rf"(?:the\s+|my\s+)?{_FILE}$",
+        re.I,
+    ),
+    re.compile(
+        rf"^(?:find|search\s+for|look\s+for|locate|open|show(?:\s+me)?|where\s+is|where's)\s+"
+        rf"(?:the\s+|my\s+)?(?:file\s+)?{_NAME}$",
+        re.I,
+    ),
+    re.compile(
+        rf"^{_NAME}\s+(?:file\s+)?(?:thedu|kandupidi|kaattu|kaatu|enga|எங்கே|எங்க|தேடு|கண்டுபிடி|காட்டு)\S*"
+        r"(?:\s+(?:iruk|இருக்)\S*)?$",
+        re.I,
+    ),
     # find files that contain "invoice total"
     re.compile(
         rf"^(?:find|search(?:\s+for)?|which|look\s+for)\s+(?:all\s+)?(?:the\s+|my\s+)?(?:{_KIND}\s+)?{_FILE}\s+"

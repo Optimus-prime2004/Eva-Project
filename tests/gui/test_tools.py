@@ -3,9 +3,8 @@ is started, no real folder is used, and the only picture is one this file draws.
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -24,12 +23,13 @@ from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.orb import OrbState
+from eva.desktop.ui.replies import CodeBlock
 from eva.desktop.ui.screen_desk import ScreenDesk, to_gray
 from eva.desktop.ui.theme import install_theme
 from eva.desktop.ui.tools_desk import UNSURE, Change
 from eva.infra.windows.ocr import Placed, WindowsReader, laid_out
 from eva.infra.workspace import LocalFolders
-from tests.gui.fakes import FakeModel
+from tests.gui.fakes import FakeGrabber, FakeModel, FakeReader
 from tests.helpers import T0, ZONE, make_env
 
 CODE = "def area(w, h):\n    return w + h\n\n\ndef name():\n    return 'box'\n"
@@ -56,47 +56,14 @@ class Launcher:
 
 
 @dataclass
-class Reader:
-    says: str = "ValueError: bad size"
-    waits: bool = False
-    seen: list[tuple[int, int]] = field(default_factory=list)
-    stopped: int = 0
-    available: bool = True
-
-    def read(self, gray: bytes, width: int, height: int, canceled: Callable[[], bool]) -> str:
-        self.seen.append((width, height))
-        end = time.monotonic() + 5
-        while self.waits and time.monotonic() < end:
-            if canceled():
-                self.stopped += 1
-                raise OSError("canceled")
-            time.sleep(0.005)
-        return self.says
-
-
-@dataclass
-class Grabber:
-    grabbed: list[QRect] = field(default_factory=list)
-
-    def windows(self) -> list[QRect]:
-        return [QRect(100, 100, 300, 200)]
-
-    def grab(self, area: QRect) -> QImage:
-        self.grabbed.append(area)
-        image = QImage(area.size(), QImage.Format.Format_RGB32)
-        image.fill(QColor("white"))
-        return image
-
-
-@dataclass
 class Tools:
     core: EvaCore
     clock: ManualClock
     controller: DesktopController
     window: MainWindow
     launcher: Launcher
-    reader: Reader
-    grabber: Grabber
+    reader: FakeReader
+    grabber: FakeGrabber
     model: FakeModel
     folder: Path
 
@@ -137,7 +104,7 @@ def tools(qtbot: QtBot, tmp_path: Path) -> Iterator[Tools]:
     (folder / "report march.txt").write_text("Sales went up in Chennai.", encoding="utf-8")
     (tmp_path / "e").mkdir()
     env, clock = make_env(tmp_path / "e"), ManualClock(T0)
-    launcher, reader, grabber = Launcher(), Reader(), Grabber()
+    launcher, reader, grabber = Launcher(), FakeReader(), FakeGrabber()
     core = EvaCore.create(
         env.store, clock, env.keyring.audit_mac, ZONE,
         folders=LocalFolders(lambda: [tmp_path / "e"]), launcher=launcher,
@@ -313,6 +280,8 @@ def corrected(tools: Tools, qtbot: QtBot, code: str) -> Change:
     tools.window.home.show_change = shown.append
     tools.controller.send("fix the area function")
     qtbot.waitUntil(lambda: "The sign" in tools.last(), timeout=4000)
+    code = tools.window.home.findChildren(CodeBlock)[-1].view
+    assert code.verticalScrollBar().maximum() == 0
     press(tools.window.home, "Compare this code with the file")
     assert shown
     return shown[0]
@@ -331,6 +300,7 @@ def test_a_correction_is_compared_approved_written_and_undone(tools: Tools, qtbo
     assert rows["Lines"] == change.lines
     assert window.lines is not None
     assert window.lines.isReadOnly()
+    assert window.lines.verticalScrollBar().maximum() == 0  # all of a short change shows at once
     assert file.read_text(encoding="utf-8") == CODE
     approve(tools, qtbot)
     assert file.read_text(encoding="utf-8") == CODE.replace("w + h", "w * h")

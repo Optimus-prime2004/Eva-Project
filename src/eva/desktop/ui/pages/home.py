@@ -915,6 +915,7 @@ class _EvaRow(QWidget):
             self._save.clicked.connect(self.save_requested)
             line = QHBoxLayout()
             line.addWidget(self._save)
+            line.addStretch(0)
             line.addWidget(self._saved, 1)
             self._body.addLayout(line)
         else:

@@ -39,19 +39,21 @@ from PySide6.QtWidgets import (  # noqa: E402
     QScrollArea,
     QWidget,
 )
-from tests.gui.fakes import FakeModel, Room  # noqa: E402
+from tests.gui.fakes import FakeGrabber, FakeModel, FakeReader, Room  # noqa: E402
 from tests.owner import FakeHello  # noqa: E402
 
 from eva.app import KEY_MISSING_TEXT, WITH_CODE_TEXT, Composition, compose, seed_demo  # noqa: E402
-from eva.core.application import CodeCheck, HelloStatus  # noqa: E402
+from eva.core.application import CodeCheck, HelloStatus, Kind  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.desktop.ui.core3d.core import CoreModel  # noqa: E402
 from eva.desktop.ui.core3d.renderer import QUALITIES, Renderer  # noqa: E402
 from eva.desktop.ui.dialogs import ConfirmDialog  # noqa: E402
+from eva.desktop.ui.diff_view import ChangeDialog  # noqa: E402
 from eva.desktop.ui.identity_dialogs import RecoveryDialog, SetupDialog, Step  # noqa: E402
 from eva.desktop.ui.main_window import MainWindow  # noqa: E402
 from eva.desktop.ui.onboarding import OnboardingDialog  # noqa: E402
 from eva.desktop.ui.pages.privacy import FACTORY_RESET  # noqa: E402
+from eva.desktop.ui.screen_desk import ScreenDesk  # noqa: E402
 from eva.desktop.ui.theme import ThemeManager, active_tokens  # noqa: E402
 from eva.desktop.ui.tokens import THEMES  # noqa: E402
 from eva.infra.paths import data_dir, ensure_layout  # noqa: E402
@@ -69,6 +71,11 @@ def total(items):
 ```
 
 It returns 0 for an empty list."""
+CODE = "def total(prices):\n    result = 0\n    for price in prices:\n        result = price\n    return result\n"
+FIXED = CODE.replace("result = price", "result += price")
+SCREEN_TEXT = """Traceback (most recent call last):
+  File "prices.py", line 4, in total
+TypeError: bad price"""
 SCALES = (1.0, 1.25, 1.5, 1.75, 2.0)
 SCREENS = ((1366, 768), (1920, 1080), (2560, 1440))
 TASKBAR = 48  # Windows 11 taskbar height in logical pixels, at every scale
@@ -151,6 +158,7 @@ def open_composition(
         app, ensure_layout(data), protector=DpapiKeyProtector(), clock=clock, zone=ZONE,
         reduce_motion=True, use_tray=False, use_hotkey=False, hello=hello, demo=hello is None,
         model=model, kit=room.kit if room else None,
+        screen=ScreenDesk(FakeReader(SCREEN_TEXT), FakeGrabber()),
     )  # fmt: skip
 
 
@@ -176,7 +184,9 @@ def walkthrough(app: QApplication, data: Path, mode: str) -> None:
         app, data.with_name(f"{mode}-ai"), ManualClock(START), FakeHello(), model, room
     )
     try:
-        _walk_assistant(c, model, room, data.with_name(f"{mode}-files"), folder, mode)
+        files = data.with_name(f"{mode}-files")
+        _walk_assistant(c, model, room, files, folder, mode)
+        _walk_tools(c, model, files, folder, mode)
     finally:
         c.shutdown()
     if mode == "violet":
@@ -305,7 +315,8 @@ def _walk_assistant(
     (workspace,) = controller.workspaces()
     window.show_page(window.workspaces_page)
     save(window, folder, "57-workspaces.png")
-    check(controller.attach(workspace.id, "plan.md") == "", f"[{mode}] a file is attached")
+    controller.attach(workspace.id, "plan.md")
+    wait_for(lambda: controller.attached is not None, f"[{mode}] a file is attached")
     window.show_page(home)
     controller.set_setting("ui.layout", "workspace")
     say(c, "Write a function that adds up the prices")
@@ -320,6 +331,73 @@ def _walk_assistant(
     _core_sheet(folder)
     window.show_page(window.settings_page)
     save_full_page(window.settings_page, folder, "61-settings-full.png")
+
+
+def _walk_tools(c: Composition, model: FakeModel, files: Path, folder: Path, mode: str) -> None:
+    """The planner, a program, files found and changed, and text from a made-up screen."""
+    window, controller, home = c.window, c.controller, c.window.home
+    window.resize(1366, 860)
+    controller.new_conversation()
+    controller.detach()
+    for text in ("Buy a birthday card", "Send the March report"):
+        controller.tools.add(Kind.TASK, text)
+    controller.tools.set_done(c.core.planner.all(Kind.TASK)[0].id, True)
+    controller.tools.add(Kind.EVENT, "dentist tomorrow at 5 pm")
+    controller.tools.add(Kind.NOTE, "The parcel is at the front desk until Friday.")
+    controller.tools.start_focus(25)
+    window.show_page(window.planner_page)
+    save(window, folder, "62-planner.png")
+    window.show_page(home)
+    say(c, "add a task to water the plants")
+    say(c, "what is my day like?")
+    say(c, "find prices.py")
+    wait_for(lambda: bool(controller.messages[-1].found), f"[{mode}] a file is found")
+    save(window, folder, "63-planner-and-files-in-chat.png")
+    say(c, "open calculator")
+    approval = window.approval_windows()[-1]
+    save(approval, folder, "64-approval-program.png")
+    approval.deny_button.click()  # nothing is started here
+    controller.new_conversation()
+    (files / "prices.py").write_text(CODE, encoding="utf-8", newline="\n")
+    (workspace,) = controller.workspaces()
+    controller.attach(workspace.id, "prices.py")
+    wait_for(lambda: controller.attached is not None, f"[{mode}] a code file is attached")
+    model.says = (
+        f"The loop keeps only the last price. It has to add them up:\n\n```python\n{FIXED}```"
+    )
+    say(c, "why is the total wrong?")
+    wait_for(lambda: controller.messages[-1].text == model.says, f"[{mode}] the code is explained")
+    save(window, folder, "65-code-help.png")
+    change = controller.tools.prepare(FIXED, workspace.id, "prices.py")
+    if isinstance(change, str):
+        raise SystemExit(change)
+    compare = ChangeDialog(
+        window, change.path, change.summary, change.lines,
+        lambda: controller.tools.ask_change(change),
+    )  # fmt: skip
+    compare.show()
+    save(compare, folder, "66-compare.png")
+    compare.ask_button.click()
+    approval = window.approval_windows()[-1]
+    save(approval, folder, "67-approval-file-change.png")
+    approve_next(c)
+    check((files / "prices.py").read_text() == FIXED, f"[{mode}] an approved change is written")
+    window.show_page(window.workspaces_page)
+    save_full_page(window.workspaces_page, folder, "68-undo.png")
+    window.show_page(home)
+    controller.new_conversation()
+    controller.set_setting("screen.on", True)
+    home.screen_button.click()
+    picker = controller.tools.screen.picker
+    check(picker is not None, f"[{mode}] the owner picks a part of the screen")
+    if picker is not None:
+        picker.picked.emit(QRect(0, 0, 300, 200))
+        picker.hide()
+    wait_for(lambda: controller.attached is not None, f"[{mode}] its text is read")
+    model.says = "`total` was given a price that isn't a number. Check what is in `prices`."
+    say(c, "what does this error mean?")
+    wait_for(lambda: controller.messages[-1].text == model.says, f"[{mode}] an error is explained")
+    save(window, folder, "69-screen-text.png")
 
 
 def _walk_demo(c: Composition, folder: Path, mode: str) -> None:

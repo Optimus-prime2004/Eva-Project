@@ -17,7 +17,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget
 
 from eva.desktop.ui.brand import app_icon
-from eva.desktop.ui.widgets import button, fit_window, ink, wrapped
+from eva.desktop.ui.widgets import button, fit_window, ink, show_lines, wrapped
 
 SHOWN_LINES = 14
 
@@ -43,9 +43,7 @@ class DiffView(QPlainTextEdit):
         self.setTabChangesFocus(True)
         self.setAccessibleName("Changed lines. A plus is added, a minus is taken out.")
         self._colours = _Colours(self.document())
-        self.ensurePolished()
-        shown = max(3, min(SHOWN_LINES, lines.count("\n") + 1))
-        self.setFixedHeight(shown * self.fontMetrics().lineSpacing() + 26)
+        show_lines(self, max(3, min(SHOWN_LINES, lines.count("\n") + 1)))
 
 
 class ChangeDialog(QDialog):

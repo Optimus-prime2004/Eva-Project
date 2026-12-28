@@ -8,6 +8,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QColor, QImage
+
 from eva.core.application import LanguageModel as _Model
 from eva.core.application import ModelError, ModelInfo, ModelProblem, Reply
 from eva.core.voice import RATE, Heard, Speech, Voice, VoiceError, VoiceProblem, Word
@@ -185,3 +188,40 @@ class Room:
     @property
     def kit(self) -> VoiceKit:
         return VoiceKit(self.speakers, self.microphone, self.voices, self.recogniser)
+
+
+@dataclass
+class FakeReader:
+    """In place of Windows' reader."""
+
+    says: str = "ValueError: bad size"
+    waits: bool = False
+    seen: list[tuple[int, int]] = field(default_factory=list)
+    stopped: int = 0
+    available: bool = True
+
+    def read(self, gray: bytes, width: int, height: int, canceled: Callable[[], bool]) -> str:
+        self.seen.append((width, height))
+        end = time.monotonic() + 5
+        while self.waits and time.monotonic() < end:
+            if canceled():
+                self.stopped += 1
+                raise OSError("canceled")
+            time.sleep(0.005)
+        return self.says
+
+
+@dataclass
+class FakeGrabber:
+    """One made-up window; the pictures are blank."""
+
+    grabbed: list[QRect] = field(default_factory=list)
+
+    def windows(self) -> list[QRect]:
+        return [QRect(100, 100, 300, 200)]
+
+    def grab(self, area: QRect) -> QImage:
+        self.grabbed.append(area)
+        image = QImage(area.size(), QImage.Format.Format_RGB32)
+        image.fill(QColor("white"))
+        return image
