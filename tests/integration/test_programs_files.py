@@ -15,7 +15,7 @@ from eva.core.domain.models import ActionProposal, Origin
 from eva.core.domain.states import RequestState
 from eva.core.policy.decisions import Deny
 from eva.core.services.apps import App, AppError, add_app
-from eva.core.services.workspaces import FolderError
+from eva.core.services.workspaces import FolderError, UnfinishedError
 from eva.infra.windows.apps import WindowsApps
 from eva.infra.workspace import LocalFolders
 from tests.helpers import T0, ZONE, make_env
@@ -393,3 +393,26 @@ def test_a_file_too_long_to_change_is_refused_before_it_is_compared(made: Made) 
     ws = _open(core, folder, "a.py", b"x\n" * 40_000)
     with pytest.raises(FolderError, match="too long"):
         core.workspaces.exact(ws, "a.py")
+
+
+def test_a_replace_left_halfway_is_not_called_unchanged(
+    made: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core, _, folder = made
+    ws = _open(core, folder, "a.py", b"x = 1\n")
+    turn = core.request_file_change(ws, "a.py", "x = 1\n", "x = 2\n")
+
+    def halfway(self: LocalFolders, *args: str) -> None:
+        raise UnfinishedError("its text is in another file")
+
+    monkeypatch.setattr(LocalFolders, "write", halfway)
+    assert _approve(core, turn) == "file_unfinished"
+    assert _state(core, turn) is RequestState.EXECUTING  # the next start looks what became of it
+
+
+def test_a_typed_lock_is_in_the_history_once(made: Made) -> None:
+    core, _, _ = made
+    assert core.submit_text("lock").control is not None and core.locked
+    with core._store.transaction() as tx:
+        locks = [e for e in tx.activity_rows() if e.event.action_type == "control.lock"]
+    assert len(locks) == 1

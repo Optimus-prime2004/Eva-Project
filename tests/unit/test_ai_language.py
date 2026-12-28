@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -229,10 +230,11 @@ def test_a_reply_that_claims_an_action_is_noticed(reply: str, claims: bool) -> N
         "password = getpass.getpass()",
         "passwordField = new PasswordField();",
         "api_key = os.environ['API_KEY']",
+        "pin=draw.solid(arc(0.0005, 0.026)),",
     ],
 )
 def test_ordinary_code_holds_no_secret(code: str) -> None:
-    assert redact(code) == (code, 0)
+    assert redact(code, source=True) == (code, 0)
 
 
 @pytest.mark.parametrize(
@@ -249,11 +251,35 @@ def test_ordinary_code_holds_no_secret(code: str) -> None:
         ("password: correct.horse", "correct.horse"),
         ("DB_PASSWORD=hunter2(x)", "hunter2"),
         ("password=letmein", "letmein"),
+        ("POSTGRES_PASSWORD: supersecret", "supersecret"),
+        ("spring.datasource.password=mysecret", "mysecret"),
+        ("JWT_SECRET=secretkey", "secretkey"),
+        ("password: MyCat(2019)", "MyCat"),
+        ("DB_PASS=Blue[Sky]99", "Sky"),
+        ("api_key: data.kq8x7z2m", "kq8x7z2m"),
+        ("password: (hunter2)", "hunter2"),
+        ("password_hint: hunter2abc", "hunter2abc"),
+        ("token_type: bearer9x8y7z", "bearer9x8y7z"),
+        ("tokenizer_key=abcd1234", "abcd1234"),
     ],
 )
 def test_more_ways_to_write_a_secret(text: str, secret: str) -> None:
     clean, count = redact(text)
     assert count >= 1 and secret not in clean
+
+
+@pytest.mark.parametrize(
+    "text", ["password: MyCat(2019)", "api_key: data.kq8x7z2m", "token = env.abc123def456"]
+)
+def test_a_value_with_digits_is_no_code_even_in_a_source_file(text: str) -> None:
+    assert redact(text, source=True)[1] == 1
+
+
+@pytest.mark.parametrize("value", ["token" * 6000 + "!", "a(" + ")" * 30_000 + "!", "a." * 15_000])
+def test_a_long_value_is_not_looked_at_for_long(value: str) -> None:
+    began = time.perf_counter()
+    redact(f"password = {value}", source=True)
+    assert time.perf_counter() - began < 0.5
 
 
 def test_a_login_is_not_remembered() -> None:
@@ -263,5 +289,5 @@ def test_a_login_is_not_remembered() -> None:
 def test_eva_can_read_nearly_all_of_her_own_code() -> None:
     """A stand-in for ordinary projects: what is redacted here is redacted in theirs."""
     files = list((Path(__file__).parents[2] / "src").rglob("*.py"))
-    flagged = [f.name for f in files if find_secrets(f.read_text(encoding="utf-8"))]
+    flagged = [f.name for f in files if find_secrets(f.read_text(encoding="utf-8"), source=True)]
     assert len(files) > 100 and len(flagged) <= 5, flagged

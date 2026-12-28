@@ -9,7 +9,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
-from eva.core.services.workspaces import FileEntry, FolderError, Match
+from eva.core.services.workspaces import FileEntry, FolderError, Match, UnfinishedError
 from eva.infra.document_process import DocumentReader
 from eva.infra.documents import MAX_DOCUMENT, DocumentError
 
@@ -165,9 +165,9 @@ class LocalFolders:
             raise FolderError("That file is too large.")
         return data
 
-    def read(self, root: str, path: str) -> str:
+    def read(self, root: str, path: str, canceled: Callable[[], bool] = lambda: False) -> str:
         with DocumentReader() as documents:
-            return self._text(root, path, documents, lambda: False)
+            return self._text(root, path, documents, canceled)
 
     def _text(
         self, root: str, path: str, documents: DocumentReader, canceled: Callable[[], bool]
@@ -276,7 +276,7 @@ def _put_back(file: Path, new: Path, backup: Path) -> None:
         os.rename(backup, file)
     if not file.exists():
         left = backup if backup.exists() else new
-        raise FolderError(
+        raise UnfinishedError(
             f"Windows didn't finish replacing that file. Its text is in {left.name}, in the "
             "same folder."
         )

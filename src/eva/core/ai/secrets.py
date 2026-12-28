@@ -20,16 +20,18 @@ class Secret:
 # Every repeat below is bounded, or starts only where a run starts: a file made to be slow must not
 # hold up the window, and with it Stop, Pause and Lock.
 _NAME = (
-    r"(?:pass(?:word|phrase|wd|code)|(?<![a-z])pass(?![a-z])|pwd|secret(?!ar)|token(?!s|i[sz])|"
+    r"(?:pass(?:word|phrase|wd|code)|(?<![a-z])pass(?![a-z])|pwd|secret(?!ar)|token|"
     r"api[ _-]?key|(?:access|account|private)[ _-]?key|client[ _-]?(?:secret|key)|key-data|"
     r"auth(?:orization|(?![a-z]))|credentials?|connection[ _-]?string)"
 )
-# "token_count", "passwordField": about a secret, but not one.
-_ABOUT = (
-    r"(?![_-]?(?:count|field|len|length|limit|type|usage|size|input|label|error|hint|policy|index)"
-    r"(?![a-z]))"
+_KEY = rf"{_NAME}[\w-]{{0,64}}[\"']?"
+# "token_count", "passwordField", "tokenizer": about a secret, but not one ...
+_ABOUT = re.compile(
+    rf"(?i){_NAME}(?:s|i[sz]\w*|[_-]?(?:count|field|len|length|limit|type|usage|size|input|label|"
+    r"error|hint|policy|index)(?![a-z]))"
 )
-_KEY = rf"{_NAME}{_ABOUT}[\w-]{{0,64}}[\"']?"
+# ... unless what it is set to looks like one all the same.
+_MIXED = re.compile(r"(?i)[a-z][\w-]*\d|\d[\w-]*[a-z]")
 _TYPE = r"(?:str(?:ing)?|int|bool|bytes|any|none|null|true|false|varchar|optional|required)\b"
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -166,15 +168,17 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 # What code puts where a secret could stand: another name, a member or a call.
 _CALL = re.compile(
-    r"(?:await\s+|new\s+)?[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*[(\[](?P<given>[^\r\n]*)[)\]]"
+    r"(?:await\s+|new\s+)?[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*[(\[]"
+    r"(?P<given>[^\r\n]*)[)\]]"
     r"[\w$.()?\[\]]*"
 )
 _MEMBER = re.compile(
     rf"(?i)(?:self|this|cls|req|request|res|response|config|settings|props|state|os|process|env|user|"
-    rf"args|ctx|options|params|data|form|event)(?:\??\.[a-z_$][\w$]*)+|"
+    rf"args|ctx|options|params|data|form|event)(?:\??\.[a-z_$]+)+|"
     rf"(?:[a-z_$]+\.)*[a-z_$]*{_NAME}[a-z_$]*(?:\.[a-z_$]+)*(?:\s*\|\s*None)?(?:\s*=\s*None)?"
 )
-_GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']""")
+_GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']|(?<![\d.])\d{2}""")  # 0.0005 is a measure
+_LONGEST_CODE = 200  # longer than this it isn't looked at: matching could take too long
 _CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
 _AADHAAR = re.compile(r"(?<![\d-])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\d-])")
 _PAN = re.compile(r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b")
@@ -215,6 +219,8 @@ def _verhoeff(digits: str) -> bool:
 
 def _is_code(value: str) -> bool:
     """Whether an unquoted value is plainly code that gets a secret from somewhere else."""
+    if len(value) > _LONGEST_CODE:
+        return False
     value = value.strip().rstrip(";,)} \t")
     if value[:1] == "(":  # a tuple, unless it holds something like a password
         return not _GIVEN.search(value)
@@ -226,15 +232,20 @@ def _is_code(value: str) -> bool:
     return _MEMBER.fullmatch(value) is not None
 
 
-def find_secrets(text: str) -> list[Secret]:
-    """Every secret found, in order, without overlaps."""
+def find_secrets(text: str, *, source: bool = False) -> list[Secret]:
+    """Every secret found, in order, without overlaps. ``source``: the text of a source code file,
+    where a value without quotes is an expression. Anywhere else it may be the secret itself."""
     found: list[Secret] = []
     for kind, pattern in _PATTERNS:
         for match in pattern.finditer(text):
             whole = "value" not in pattern.groupindex
             start, end = match.span() if whole else match.span("value")
-            if kind in ("password or key", "password or code") and _is_code(text[start:end]):
-                continue
+            if kind in ("password or key", "password or code"):
+                if source and _is_code(text[start:end]):
+                    continue
+                key = text[match.start() : start]
+                if _ABOUT.search(key) and not _MIXED.search(text[start : min(end, start + 200)]):
+                    continue
             if kind == "recovery code" and len(set(text[start:end]) - {"-", " "}) == 1:
                 continue  # XXXXX-XXXXX-...: where to type one
             found.append(Secret(kind, start, end))
@@ -256,9 +267,9 @@ def find_secrets(text: str) -> list[Secret]:
     return apart
 
 
-def redact(text: str) -> tuple[str, int]:
+def redact(text: str, *, source: bool = False) -> tuple[str, int]:
     """The text with each secret replaced by a note of what it was, and how many there were."""
-    secrets = find_secrets(text)
+    secrets = find_secrets(text, source=source)
     for secret in reversed(secrets):
         text = f"{text[: secret.start]}[{secret.kind} removed]{text[secret.end :]}"
     return text, len(secrets)

@@ -62,6 +62,14 @@ def language_of(name: str) -> str:
     return _NAMES.get(name.rsplit(".", 1)[-1].casefold().strip(), "")
 
 
+# Files that hold settings, where a value may stand without quotes, are not among these.
+_SOURCE = _BRACKETS | {"Python", "Rust", "Ruby"}
+
+
+def is_source(name: str) -> bool:
+    return language_of(name) in _SOURCE
+
+
 def guess(text: str) -> str:
     stripped = text.strip()
     if stripped[:1] in ("{", "[") and re.search(r'"\s*:|^\[\s*(?:"|\d|\{)', stripped):
@@ -117,8 +125,8 @@ def check(code: Code) -> Finding | None:
     except json.JSONDecodeError as problem:
         return Finding(problem.lineno, _plain(problem.msg))
     except tomllib.TOMLDecodeError as problem:
-        at = re.search(r"line (\d+)", str(problem))
-        return Finding(int(at[1]) if at else 1, _plain(re.sub(r"\s*\(at .*", "", str(problem))))
+        at = re.search(r"\(at line (\d+)", str(problem))  # the rest may quote the file
+        return Finding(int(at[1]) if at else text.count("\n") + 1, "This is invalid TOML")
     except RecursionError, MemoryError, ValueError:
         return Finding(1, "This is nested too deeply to check.")
     return None
@@ -135,6 +143,10 @@ def checked(code: Code) -> bool:
 
 
 _PAIRS = {")": "(", "]": "[", "}": "{"}
+# A pattern such as /"[(]/ in JavaScript, and what comes before one but not before a division.
+_PATTERN = re.compile(r"/(?![/*])(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/\w*")
+_BEFORE_PATTERN = re.compile(r"(?:^|[(,=:\[!&|?{};]|\breturn|=>)\s*$")
+_VERBATIM = re.compile(r'"(?:[^"]|"")*"')
 
 
 def _unbalanced(text: str, language: str) -> Finding | None:
@@ -142,6 +154,7 @@ def _unbalanced(text: str, language: str) -> Finding | None:
     string, so there an unfinished one is not reported."""
     sql, open_ones, line, i = language == "SQL", list[tuple[str, int]](), 1, 0
     jsx = language.startswith("React")
+    script = jsx or language in ("JavaScript", "TypeScript")
     while i < len(text):
         char, two = text[i], text[i : i + 2]
         if char == "\n":
@@ -156,6 +169,27 @@ def _unbalanced(text: str, language: str) -> Finding | None:
                 return Finding(line, "This comment is never closed")
             line += text.count("\n", i, end)
             i = end + 1
+        elif char == "#" and language == "PHP":
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        elif script and char == "/" and (pattern := _PATTERN.match(text, i)):
+            if _BEFORE_PATTERN.search(text[max(0, i - 20) : i]):
+                i = pattern.end()
+                continue
+        elif text.startswith('"""', i) and language in ("Java", "Kotlin", "C#", "Swift", "Dart"):
+            end = text.find('"""', i + 3)
+            if end < 0:
+                return Finding(line, "This text is never closed")
+            line += text.count("\n", i, end)
+            i = end + 2
+        elif char == '"' and language == "C#" and "@" in text[max(0, i - 2) : i]:
+            verbatim = _VERBATIM.match(text, i)
+            if verbatim is None:
+                return Finding(line, "This string is never closed")
+            line += verbatim.group().count("\n")
+            i = verbatim.end()
+            continue
         elif char in "\"'`" and not (language == "CSS" and char == "`"):
             end = _string_end(text, i, char, many=char == "`" or sql)
             if end < 0:

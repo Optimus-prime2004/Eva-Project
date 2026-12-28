@@ -72,7 +72,7 @@ class ChangeDialog(QDialog):
                 role="muted",
             )
         )
-        self.problem = wrapped(f"The new version has a syntax error. {problem}")
+        self.problem = wrapped(f"The new version may have a syntax error. {problem}")
         self.problem.setProperty("tone", "error")
         self.problem.setVisible(bool(problem))
         box.addWidget(self.problem)

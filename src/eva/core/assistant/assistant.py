@@ -241,7 +241,7 @@ class Assistant:
             return Turn(PAUSED_REPLY)
         model = self.model
         if model is None:
-            found = self._syntax(text, intent)
+            found = self._syntax(text, intent, owner=True)
             return Turn(" ".join(filter(None, (found, PROBLEM_TEXT[ModelProblem.OFF]))))
         if len(text) > MAX_TALK:
             return Turn(TOO_LONG)
@@ -310,17 +310,24 @@ class Assistant:
             ask = replace(ask, messages=(ask.messages[0], *ask.messages[-2:]))
         return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
 
-    def _syntax(self, text: str, intent: Intent) -> str:
+    def _syntax(self, text: str, intent: Intent, *, owner: bool = False) -> str:
         """What a plain syntax check says about the code this message is about, or ""."""
         if intent not in (Intent.CODE_EXPLAIN, Intent.CODE_DEBUG):
             return ""
         code = pasted(text)
-        if code is None and (file := self._attached) is not None and not file.shortened:
+        if (
+            code is None
+            and (file := self._attached) is not None
+            and not file.shortened
+            and not file.removed
+        ):
             code = Code(file.text, language_of(file.name))
         found = None if code is None else check(code)
         if code is None or found is None:
             return ""
-        return f"A {code.language} syntax check stops at line {found.line}: {found.message}."
+        # A message may quote the file, and a file's words don't belong among Eva's own to a model.
+        why = f": {found.message}" if owner else ""
+        return f"A {code.language} syntax check stops at line {found.line}{why}."
 
     def preferences(self) -> Preferences:
         def choice(key: str, allowed: tuple[str, ...], default: str) -> str:

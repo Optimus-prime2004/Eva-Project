@@ -80,12 +80,12 @@ _ASKED = (
 _REFUSED = (
     re.compile(
         r"^(?:please |eva,? )*(?:don'?t|do not|never|no need to|(?:you )?(?:don'?t|do not) (?:have|need) to)"
-        rf" {_ASKED}\b[^?.!]*$",
+        rf" {_ASKED}\b(?!.*\b{_ASKED} me\b)[^?.!,;]*$",
         re.I,
     ),
     re.compile(
         r"^(?:please |eva,? )*i (?:don'?t|do not) (?:want|need) (?:(?:a|an|any|the) (?:reminder|alarm)|"
-        rf"(?:you )?to (?:be reminded|{_ASKED}))\b[^?.!]*$",
+        rf"(?:you )?to (?:be reminded|{_ASKED}))\b[^?.!,;]*$",
         re.I,
     ),
     re.compile(
@@ -105,6 +105,9 @@ _REFUSED = (
 def refused(text: str) -> bool:
     """Whether the owner asks for something not to be done."""
     said = _squeeze(text).replace("\u2019", "'").rstrip(".! ")
+    said = re.sub(r",\s*eva$", "", said, flags=re.I)
+    if re.match(r"never \w+ (?!me\b|it\b|this\b|that\b|the\b|my\b)", said, re.I):
+        return False  # "never save passwords in plain text": a rule somebody talks about
     return len(said) <= 160 and any(p.search(said) for p in _REFUSED)
 
 

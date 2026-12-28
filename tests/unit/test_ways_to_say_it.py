@@ -410,3 +410,39 @@ def test_private_mode_offers_no_sorted_plan(sorter: EvaCore) -> None:
     sorter.set_private(True)
     turn = sorted_as(sorter, "put eggs on the shopping list", "task", "eggs")
     assert turn.plan is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "create a task manager app in react",
+        "make a note taking app in python",
+        "write a note to my landlord about the leak",
+        "add event listener to the button",
+        "add logging to the task",
+        "clear the reminder table in sql",
+        "find the longest word in a file",
+        "start my day",
+        "launch my product tomorrow",
+    ],
+)
+def test_work_on_something_else_goes_to_the_model(text: str) -> None:
+    assert recognise(text) in (Intent.CONVERSATION, Intent.CODE_WRITE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't run the tests, just explain the code",
+        "I don't need the reminder at 5, make it 6",
+        "don't remind me at 5 pm remind me at 6 pm",
+        "never save passwords in plain text",
+    ],
+)
+def test_more_than_a_refusal_is_not_dropped(text: str) -> None:
+    assert not refused(text)
+
+
+@pytest.mark.parametrize("text", ["don't remind me", "never remind me about that, Eva"])
+def test_a_plain_refusal_is_one(text: str) -> None:
+    assert refused(text)

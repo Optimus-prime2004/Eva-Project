@@ -314,7 +314,7 @@ class ToolsDesk(QObject):
         self._opening += 1
         now = self._opening
         try:
-            read = self._core.file_opener(workspace_id, path)
+            read = self._core.file_opener(workspace_id, path, lambda: self._opening != now)
         except (FolderError, LockedError) as refused:
             done(None, str(refused) if isinstance(refused, FolderError) else CLOSED)
             return

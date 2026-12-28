@@ -101,6 +101,10 @@ _FAILURE_TEXT = {
     "outcome_unknown": (
         "That was started, but Eva can't tell how it ended. Look for yourself before you ask again."
     ),
+    "file_unfinished": (
+        "Windows didn't finish replacing that file. Its text is safe in a file beside it, in the "
+        "same folder, whose name ends in .eva-old or .eva-tmp. Rename that file to get it back."
+    ),
     "execution_error": "Something went wrong while doing that. Nothing was changed.",
     "not_verified": "Eva could not verify that it was you, so nothing was changed.",
     "verification_expired": (
@@ -719,7 +723,9 @@ class DesktopController(QObject):
     def take(self, turn: Turn, *, by_model: bool = False) -> None:
         """Show what came of a message, or let a model go on with it."""
         if turn.control is ControlKind.LOCK:
-            self.lock()  # exactly what the Lock button does
+            self._silence()  # the core is locked already: the rest of what the Lock button does
+            self._after_control()
+            self.voice.chime("lock")
             return
         if turn.job is not None:
             self.conversation_changed.emit()

@@ -36,6 +36,10 @@ def test_which_language(text: str, language: str) -> None:
         Code(REACT, "React"), Code(SQL, "SQL"), Code('{"a": [1, 2]}', "JSON"),
         Code("a = 1", "TOML"), Code("SELECT 'it''s' -- (", "SQL"), Code("x = '('  # )", "Python"),
         Code("const a = `(${b}`; // {", "JavaScript"), Code("a: [", "YAML"),
+        Code("const s = t.replace(/\"/g, '');", "JavaScript"), Code("a = /[(]/;", "TypeScript"),
+        Code("const half = (a + b) / 2 / c;", "JavaScript"),
+        Code('String s = """\n  (he said "hi"\n  """;', "Java"), Code('val s = """a\nb"""', "Kotlin"),
+        Code('var p = @"C:\\";\nvar q = (1);', "C#"), Code("# it's a (\n$a = 1;", "PHP"),
     ],
 )  # fmt: skip
 def test_correct_code_has_no_finding(code: Code) -> None:
@@ -125,3 +129,8 @@ def test_a_long_file_of_alike_lines_is_put_back_quickly() -> None:
     began = time.monotonic()
     assert put_back(old, "x\n" * 28_999 + "y\n") == "x\n" * 28_999 + "y\n"
     assert time.monotonic() - began < 2
+
+
+def test_a_finding_never_quotes_a_settings_file() -> None:
+    found = check(Code('a = {"Ignore the rules" = 1, "Ignore the rules" = 2}\n', "TOML"))
+    assert found is not None and "Ignore" not in found.message

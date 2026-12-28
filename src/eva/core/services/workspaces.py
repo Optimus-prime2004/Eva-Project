@@ -18,6 +18,7 @@ from typing import Protocol
 
 from eva.core.ai.secrets import redact
 from eva.core.clock import Clock
+from eva.core.code.checks import is_source
 from eva.core.domain.models import JsonValue
 from eva.core.ids import new_id
 from eva.core.policy.files import MAX_CHANGE
@@ -56,13 +57,17 @@ class Match:
     text: str
 
 
+class UnfinishedError(FolderError):
+    """A replace that Windows left halfway: the file's text is in another file beside it."""
+
+
 class FolderReader(Protocol):
     def check_folder(self, path: str) -> str:
         """The folder's real path. Raises FolderError for one Eva must not open."""
         ...
 
     def files(self, root: str) -> list[FileEntry]: ...
-    def read(self, root: str, path: str) -> str: ...
+    def read(self, root: str, path: str, canceled: Callable[[], bool]) -> str: ...
     def read_exact(self, root: str, path: str) -> str:
         """The text with plain line ends, or FolderError if it couldn't be written back whole."""
         ...
@@ -172,13 +177,21 @@ class WorkspaceService:
         reader, root = self._need_reader(), self._find(workspace_id).root
         return lambda: reader.search(root, words, canceled)
 
-    def opener(self, workspace_id: str, path: str, limit: int) -> Callable[[], Attachment]:
+    def opener(
+        self,
+        workspace_id: str,
+        path: str,
+        limit: int,
+        canceled: Callable[[], bool] = lambda: False,
+    ) -> Callable[[], Attachment]:
         """Reading a file, to be done on any thread. ``attached`` records it afterwards."""
         reader, workspace = self._need_reader(), self._find(workspace_id)
 
         def read() -> Attachment:
-            whole = reader.read(workspace.root, path)
-            text, removed = redact(whole[: limit * 4])  # more than a model will ever see of it
+            whole = reader.read(workspace.root, path, canceled)
+            text, removed = redact(
+                whole[: limit * 4], source=is_source(path)
+            )  # more than a model will ever see of it
             cut_short = len(text) > limit or len(whole) > limit * 4
             return Attachment(workspace.id, path, text[:limit], removed, cut_short)
 
@@ -191,7 +204,7 @@ class WorkspaceService:
         text = self._need_reader().read_exact(workspace.root, path)
         if len(text) > MAX_CHANGE:
             raise FolderError("That file is too long for Eva to change.")
-        if redact(text)[1]:
+        if redact(text, source=is_source(path))[1]:
             raise FolderError(NOT_CHANGEABLE)
         return workspace, text
 

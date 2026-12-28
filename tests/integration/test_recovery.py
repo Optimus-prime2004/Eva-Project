@@ -459,7 +459,11 @@ def test_an_e0_folder_moves_over_whole_and_closed(tmp_path: Path) -> None:
     assert "Asha" not in str(report) and "stretch" not in str(report)
     with pytest.raises(PermissionError):
         core.reminders()
+    for asked in ("show my reminders", "cancel my reminder", "what's my day"):
+        said = core.submit_text(asked).reply_text
+        assert "Stretch" not in said and "plants" not in said and "Windows Hello" in said
     enrol(core)
+    assert "Stretch" in core.submit_text("show my reminders").reply_text
     assert sorted(r.title for r in core.reminders()) == ["Stretch", "Water the plants"]
     assert core.display_name() == "Asha" and core.settings.get("retention.activity") == 180
     assert core.verify_history().ok

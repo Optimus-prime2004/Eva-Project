@@ -31,6 +31,7 @@ from eva.core.services.executors import (
     default_executors,
     reminder_resource_version,
 )
+from eva.core.services.workspaces import UnfinishedError
 
 __all__ = [
     "ExecutionResult",
@@ -123,6 +124,8 @@ class ExecutionService:
             _log.error("execution_error", extra={"error_type": type(exc).__name__})
             if done:  # it happened, but can't be written down now: the next start settles it
                 return ExecutionResult(S.EXECUTING, None, "outcome_unknown")
+            if isinstance(exc, UnfinishedError):  # nor is it as it was: the owner must know
+                return ExecutionResult(S.EXECUTING, None, "file_unfinished")
             code = "execution_error"
         return self._fail(request_id, code, now, began=began)
 

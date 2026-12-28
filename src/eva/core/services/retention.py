@@ -32,7 +32,13 @@ JUMP_TOLERANCE = timedelta(hours=1)
 BACKUP_KEEP = timedelta(days=7)
 
 _CLOSED_REQUESTS = frozenset(
-    {RequestState.EXPIRED, RequestState.DENIED, RequestState.CANCELED, RequestState.FAILED}
+    {
+        RequestState.EXPIRED,
+        RequestState.DENIED,
+        RequestState.CANCELED,
+        RequestState.FAILED,
+        RequestState.UNKNOWN,
+    }
 )
 
 

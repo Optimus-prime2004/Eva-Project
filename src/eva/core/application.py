@@ -146,6 +146,7 @@ _SETTLED = frozenset(
         RequestState.EXPIRED,
         RequestState.CANCELED,
         RequestState.FAILED,
+        RequestState.UNKNOWN,
     }
 )
 DEMO_APPROVAL_LABEL = "Demo: synthetic data only, no real authentication. Anyone can approve this."
@@ -855,6 +856,7 @@ class EvaCore:
         return self._apps
 
     def _still_due(self) -> list[tuple[str, datetime]]:
+        self._require_open()
         with self._store.transaction() as tx:
             items = tx.reminders_in_states([ReminderState.SCHEDULED])
         return sorted(((r.title, r.due_at_utc) for r in items), key=lambda pair: pair[1])
@@ -958,9 +960,11 @@ class EvaCore:
         self._assistant.attach(attachment)
         return attachment
 
-    def file_opener(self, workspace_id: str, path: str) -> Callable[[], Attachment]:
+    def file_opener(
+        self, workspace_id: str, path: str, canceled: Callable[[], bool] = lambda: False
+    ) -> Callable[[], Attachment]:
         """The same in two steps, for a file that takes a while: read it on another thread..."""
-        return self._workspaces.opener(workspace_id, path, ATTACHMENT_CHARS)
+        return self._workspaces.opener(workspace_id, path, ATTACHMENT_CHARS, canceled)
 
     def file_opened(self, attachment: Attachment) -> None:
         """...and then use it, if its folder is still open to Eva."""

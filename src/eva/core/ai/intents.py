@@ -206,7 +206,8 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         Intent.OPEN_APP,
         _all(
             r"^(?:open|launch|start|run)\s+(?!an?\b|the (?:conversation|chat|door)\b|through\b|"
-            r"source\b|with\b|by\b|from\b|me\b)(?=.{2,40}$)[\w.+-]+(?:\s+[\w.+-]+){0,3}$",
+            r"source\b|with\b|by\b|from\b|me\b|(?<!open )my\b)(?=.{2,40}$)"
+            r"[\w.+-]+(?:\s+[\w.+-]+){0,3}$",
             r"\bopen\s+pann[ui]\w*|\bstart\s+pann[ui]\w*|ஓபன்\s+(?:பண்ணு|செய்)|\bthira(?:ndhu)?\b|திற(?:க்க|ந்து)?$",
         ),
     ),
@@ -215,7 +216,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         Intent.FILE_SEARCH,
         _all(
             r"^(?:find|search|look for|locate|where is)\b"
-            r"(?!.*\bin (?:this|the|my) (?:file|document)\b)"
+            r"(?!.*\bin (?:an?|this|the|my) (?:file|document)\b)"
             r".*\b(?:files?|folders?|documents?|pdfs?|"
             r"photos?|on my (?:pc|computer|laptop))\b",
             r"\bfile\w*\b.*\b(?:thedu|kandupidi)\b|கோப்பு.*தேடு",
@@ -271,11 +272,18 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     ),
     (
         Intent.TASK,
-        _all(r"^(?:add|create|show|list|finish|complete)\b.*\b(?:tasks?|to-?do(?: list)?)\b"),
+        _all(
+            r"^(?:add|create|show|list|finish|complete)\b(?!.*\bto (?:the|this|a) task$)"
+            r".*\b(?:tasks?|to-?do(?: list)?)\b"
+        ),
     ),
     (
         Intent.NOTE,
-        _all(r"^(?:take|make|add|write|create|save|show|open)\b.*\bnotes?\b", r"^note down\b"),
+        _all(
+            r"^(?:take|make|add|write|create|save|show|open)\b"
+            r"(?!.*\bnote (?:to|for) (?!self\b|my ?self\b|me\b)).*\bnotes?\b",
+            r"^note down\b",
+        ),
     ),
     (
         Intent.SYSTEM,
@@ -304,6 +312,15 @@ _HOW = re.compile(r"^(?:how|why|should|explain)\b", re.I)
 _WORKING = re.compile(
     r"^(?:who|when|where|which|how (?:do|does|can|to|is a|are)|why|explain|what is an?)\b", re.I
 )
+# "Create a task manager app in React", "add an event listener": work on a program, not in Eva.
+_CRAFT = re.compile(
+    r"\b(?:app|application|website|function|class|database|sql|api|script|css|html|python|java|"
+    r"javascript|typescript|react|kotlin|node|django|listener|handler|button|column|cron|queue|"
+    r"logging|component|repo|(?:in|from) (?:the|a) (?:\w+ )?table)\b",
+    re.I,
+)
+_HELPS = frozenset({Intent.REMINDER, Intent.NOTE, Intent.TASK, Intent.CALENDAR})
+_MAKES = re.compile(r"^(?:create|make|build|write|add|implement|set up)\b", re.I)
 _TOPIC = re.compile(r"\b(?:explained|meaning|definition)\W*$", re.I)
 
 
@@ -323,6 +340,12 @@ def recognise(text: str) -> Intent:
                 return Intent.CONVERSATION
             if intent in _ACTIONS and question.match(asked):
                 return Intent.CONVERSATION
+            if (
+                intent in _HELPS
+                and not asked.casefold().startswith("remind")
+                and (_CRAFT.search(asked))
+            ):
+                return Intent.CODE_WRITE if _MAKES.match(asked) else Intent.CONVERSATION
             return intent
     return Intent.CONVERSATION
 

@@ -41,7 +41,7 @@ class Folder:
     def files(self, root: str) -> list[FileEntry]:
         return [FileEntry("notes.md", len(self.text))]
 
-    def read(self, root: str, path: str) -> str:
+    def read(self, root: str, path: str, canceled: Callable[[], bool] = lambda: False) -> str:
         return self.text
 
 
