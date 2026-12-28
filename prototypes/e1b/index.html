@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; font-src data:; media-src data:; img-src data:; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eva E1b design prototype (simulation)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-design="vaasal" data-mode="immersive" data-state="idle">
+<header class="review" aria-label="Prototype controls, not part of Eva">
+  <strong>Prototype</strong>
+  <div class="pick" id="designs" role="radiogroup" aria-label="Design"></div>
+  <div class="pick" id="modes" role="radiogroup" aria-label="Mode"></div>
+  <label>State <select id="states"></select></label>
+  <label>Play <select id="scenes"></select></label>
+  <button id="play">Play scene</button>
+  <details id="options"><summary>Options</summary>
+    <div class="sheet">
+      <label><input type="checkbox" id="fx" checked> Sound effects</label>
+      <label><input type="checkbox" id="voice" checked> Eva's voice</label>
+      <label>Volume <input type="range" id="volume" min="0" max="1" step=".05" value=".8"></label>
+      <label>Speed <input type="range" id="speed" min=".7" max="1.4" step=".05" value="1"></label>
+      <label><input type="checkbox" id="captions" checked> Captions</label>
+      <label><input type="checkbox" id="tamil"> Tamil labels</label>
+      <label><input type="checkbox" id="still"> Reduce motion</label>
+      <label><input type="checkbox" id="saver"> Battery saver</label>
+    </div>
+  </details>
+  <output id="meter" title="Drawing work in this browser"></output>
+</header>
+<main id="scene">
+  <div class="desk" aria-hidden="true"><div class="doc"><b>Quarterly notes (sample document)</b><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="bar"></div></div>
+  <section class="eva" aria-label="Eva">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <p class="fallback" hidden>This browser has no WebGL 2, so the orb can't be drawn. Everything else works.</p>
+    <div class="grip" title="Drag to move"></div>
+    <nav class="nav" aria-label="Pages"><span class="name">Eva</span><button aria-current="page">Conversation</button><button>Reminders</button><button>Activity</button><button>Privacy and security</button><button>Settings</button></nav>
+    <div class="status"><h1 id="label" aria-live="polite">Ready</h1><p id="note"></p></div>
+    <ol class="ladder" aria-hidden="true"></ol>
+    <div class="words"><p class="you" id="you"></p><p class="caption" id="caption" lang="en"></p></div>
+    <div class="log" id="log" aria-label="Conversation"></div>
+    <aside class="today" aria-label="Today"><h2>Today</h2><ul id="reminders"><li><b>6:30 pm</b><span>Call the library</span></li><li><b>8:00 pm</b><span>Water the plants</span></li></ul><p class="aside">Made-up reminders</p></aside>
+    <form class="composer" id="composer"><input id="input" aria-label="Ask Eva" placeholder="Ask Eva" autocomplete="off"><button type="submit" aria-label="Send">Send</button></form>
+    <div class="controls">
+      <button id="talk" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Hold to talk</span></button>
+      <button id="stop"><span>Stop</span></button><button id="pause"><span>Pause</span></button><button id="lock"><span>Lock</span></button>
+    </div>
+    <div class="call" id="call" hidden aria-label="Simulated call"></div>
+    <p class="mic" id="mic">Microphone off</p>
+  </section>
+  <section class="trusted" id="trusted" role="dialog" aria-modal="true" aria-labelledby="t-title" hidden></section>
+</main>
+<script src="assets.js"></script><script src="orb.js"></script><script src="app.js"></script>
+</body>
+</html>

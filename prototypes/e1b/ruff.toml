@@ -1,0 +1,4 @@
+# Throwaway prototype tools: check for real mistakes only, not for house style.
+line-length = 120
+[lint]
+select = ["E9", "F"]

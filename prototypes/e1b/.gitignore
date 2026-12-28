@@ -1,0 +1,4 @@
+# Made with a voice that ships with Windows. For listening on this PC only, so it stays out of git.
+# tools/make_voice_samples.ps1 and then tools/build_assets.py make these again.
+audio/voice/
+assets.js

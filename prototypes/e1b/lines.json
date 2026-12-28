@@ -1,0 +1,9 @@
+[
+  {"id": "en-greet", "lang": "en", "text": "Good evening. You have two reminders left today. The first is at six thirty: call the library."},
+  {"id": "en-done", "lang": "en", "text": "Done. I'll remind you tomorrow at nine."},
+  {"id": "tl-ask", "lang": "tl", "text": "Sari, naalaikku kaalai ombadhu manikku team meeting reminder ready. Approval window-la check panni confirm pannunga.", "say": "Sari, naalaikku kaalai ombadhu manikku, team meeting reminder ready. Approval window la, check panni confirm pannunga."},
+  {"id": "tl-done", "lang": "tl", "text": "Reminder set aayiduchu. Vera edhavadhu venuma?", "say": "Reminder set aayiduchu. Vera, edhaavadhu venumaa?"},
+  {"id": "ta-greet", "lang": "ta", "text": "வணக்கம். இன்று உங்களுக்கு இன்னும் இரண்டு நினைவூட்டல்கள் உள்ளன. முதலாவது, மாலை ஆறரை மணிக்கு நூலகத்தை அழைக்க வேண்டும்."},
+  {"id": "en-intro", "lang": "en", "text": "Hello Meena. This is Eva, an automated AI assistant, calling for Sam. May I give you a short message?"},
+  {"id": "en-message", "lang": "en", "text": "Sam is running twenty minutes late, and will meet you at seven. Thank you. Goodbye."}
+]

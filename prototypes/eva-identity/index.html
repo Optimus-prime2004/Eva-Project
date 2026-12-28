@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'self' 'unsafe-inline' file:; font-src 'self' data: file:; media-src 'self' data: file:; img-src 'self' data: file:; connect-src 'none'; form-action 'none'">
+<title>EVA identity prototype</title>
+<link rel="icon" href="logos/axis/icon-dark.svg">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/eva.css">
+<link rel="stylesheet" href="css/review.css">
+</head>
+<body>
+<header class="strip" id="strip">
+  <p class="strip-name">EVA identity <span>prototype, simulated data</span></p>
+  <nav id="tabs" aria-label="Prototype pages"></nav>
+  <button class="strip-go" data-do="present"><span>Present</span> <kbd>F2</kbd></button>
+</header>
+<main id="pages">
+  <section class="page" id="page-logos" hidden></section>
+  <section class="page" id="page-animations" hidden></section>
+  <section class="page interface" id="page-interface" hidden><div id="stage" class="eva"></div><aside id="drawer" aria-label="Review controls"></aside></section>
+  <section class="page" id="page-sounds" hidden></section>
+  <section class="page" id="page-performance" hidden></section>
+  <section class="page" id="page-guide" hidden></section>
+</main>
+<p id="live" class="quiet" aria-live="polite"></p>
+<p id="hint" role="status" hidden></p>
+<noscript>This prototype needs JavaScript.</noscript>
+<script src="js/shaders.js"></script><script src="js/logos.js"></script><script src="js/engine.js"></script><script src="js/cores.js"></script><script src="js/theme.js"></script><script src="js/voice.js"></script>
+<script src="js/stage.js"></script><script src="js/sound.js"></script><script src="js/eva.js"></script><script src="js/scenes.js"></script><script src="js/results.js"></script><script src="js/ui.js"></script><script src="js/review.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+/* Mukta Malar has small old-style digits, so numbers come from a font that ships with Windows. */
+@font-face{font-family:"Eva Digits";src:local("Nirmala UI"),local("Segoe UI");unicode-range:U+30-3A}
+@font-face{font-family:"Eva Digits";font-weight:500 700;src:local("Nirmala UI Semibold"),local("Segoe UI Semibold"),local("Nirmala UI Bold");unicode-range:U+30-3A}
+@font-face{font-family:"Eva Mukta";font-weight:400;src:url(../fonts/MuktaMalar-Regular.ttf)}
+@font-face{font-family:"Eva Mukta";font-weight:500;src:url(../fonts/MuktaMalar-Medium.ttf)}
+@font-face{font-family:"Eva Mukta";font-weight:600;src:url(../fonts/MuktaMalar-SemiBold.ttf)}
+@font-face{font-family:"Eva Mukta";font-weight:700;src:url(../fonts/MuktaMalar-Bold.ttf)}

@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;background:#030609;color:#9db3c2;font:14px Bahnschrift;display:flex;flex-wrap:wrap}canvas{display:block}div{text-align:center}</style>
+<script src="../js/shaders.js"></script><script src="../js/logos.js"></script><script src="../js/engine.js"></script><script src="../js/cores.js"></script><script src="../js/theme.js"></script><script src="../js/voice.js"></script>
+<body><script>
+const q=new URLSearchParams(location.hash.slice(1)),S=+(q.get('s')||420),th=THEMES[q.get('theme')||'arc'];document.body.style.background=th.bg;
+const cv=document.createElement('canvas');cv.width=cv.height=S;const E=new Engine(cv);
+let T=0;const snd=()=>(b,dt)=>speechAt(T+=dt,b);
+for(const id of (q.get('c')||Object.keys(CONCEPTS).join()).split(','))for(const st of (q.get('st')||'idle').split(',')){const c=new Core(E,id,q.get('logo')||'axis');c.progress=.6;const bt=+(q.get('boot')||1);let o={theme:th,size:S,quality:QUALITY.high,glow:1,speed:1,sound:snd(1)};c.set(st);if(bt<1){c.boot=bt;c.bootLen=1e9}
+for(let i=0;i<+(q.get('n')||70);i++)c.step(.033,{...o,size:i<+(q.get('n')||70)-1?64:S,quality:i<+(q.get('n')||70)-1?QUALITY.low:QUALITY.high});
+const d=document.createElement('div'),k=document.createElement('canvas');k.width=k.height=S;k.getContext('2d').drawImage(cv,0,0);d.append(k,id+' '+st);document.body.append(d)}
+document.title='done';
+</script>
