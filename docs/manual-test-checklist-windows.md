@@ -1,4 +1,4 @@
-# Manual test checklist (Windows): E0 to E1a
+# Manual test checklist (Windows): E0 to E2
 
 These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
@@ -178,3 +178,36 @@ Use another new folder, `D:\eva-e1a-setup`, with the same command. **Win+L** bel
 If the lock page ever says "Windows isn't telling Eva when it locks", that is Eva protecting your data, not a failed step. Eva asks Windows again every 30 seconds, and you can unlock it once Windows answers. If it lasts more than a few minutes, restart the PC, and note when it happened. This can't be produced by hand; the automated tests cover it.
 
 Afterwards delete `D:\eva-e1a-setup`.
+
+---
+
+## Part E1b and E2: the new look, voice and local AI
+
+Items 1 to 90 describe the earlier look; where a colour or a place differs, this part is right. Use a new demo folder and made-up text only.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e2-demo
+```
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 91 | Start Eva with sound on | The gyroscope turns into the reactor in about two seconds, with a start-up sound. A click or a key skips it, and buttons work meanwhile | |
+| 92 | Settings: try Arc Blue, Royal Violet and Arctic, then Glow, Quality and Save battery | Everything changes at once and stays easy to read | |
+| 93 | Settings, **Everyday sounds** and **Start-up sound**: listen to the sets | Pleasant, not loud. Tell us which ones to change | |
+| 94 | Press F11, then Esc | Full screen, and back | |
+| 95 | Settings: show the floating assistant. Drag it to an edge, click it, then lock Eva | It snaps to the edge and opens its controls. While locked it shows no text | |
+| 96 | Settings, **AI on this PC**: switch it on and choose a model. Ask "What is the capital of France?", then "and how many people live there?" | The first answer can take 15 seconds. The second one understands "there". Both say that a local AI model wrote them | |
+| 97 | Ask something long and press **Stop** while it writes. Do it again with **Lock** | The answer ends at once and does not come back | |
+| 98 | Type "nyabagam vachuko naalaikku kaalai 9 manikku bank-ku call pannanum", then "send a WhatsApp message to Ravi" | The first opens the approval window. The second says it isn't available and that nothing was done | |
+| 99 | Type "remember that I like filter coffee" and press **Save**. Then look at **Memory**, change it and delete it. Try to save "my password is abcd1234" | Saved only after the button. The password is refused | |
+| 100 | **Workspaces**: add a small folder of made-up files, open one, ask about it, then close it | Answers are about that file. A line such as "password = abc12345" is taken out | |
+
+**Your microphone, only if you want to.** Nothing opened it before this point.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 101 | Settings, **Voice**: switch the microphone on | In a normal folder Windows Hello asks first. The top bar changes from "Mic off" to "Push to talk", and Windows shows no microphone sign yet | |
+| 102 | Hold **Talk**, say "help", let go | "Listening" shows only while you hold it. English only for now | |
+| 103 | Hold **Talk** and press **Win+L** | Listening ends. Nothing you said is used | |
+| 104 | With a reminder waiting, hold **Talk** and say "approve" | Nothing is approved | |
+| 105 | Switch on spoken replies, ask "what time is it?" and press **Stop** while Eva speaks. Then switch on Private mode and ask again | The voice stops at once. In Private mode Eva is silent. The voice is a Windows placeholder, not Eva's final one | |

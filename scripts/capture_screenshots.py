@@ -1,15 +1,17 @@
 """Render Eva's own windows to PNG files with QWidget.grab() (no screen capture), using
 synthetic data in a throwaway data folder, on the real Windows platform.
 
-    .venv\\Scripts\\python.exe scripts\\capture_screenshots.py C:\\path\\to\\empty-scratch-folder
+    .venv\\Scripts\\python.exe scripts\\capture_screenshots.py C:\\empty-folder [theme]
     .venv\\Scripts\\python.exe scripts\\capture_screenshots.py C:\\path\\to\\empty-folder --scaling
 
-The first form walks through every screen in the dark and the light theme and writes
-docs/screenshots/e1a/{dark,light}/. The second renders the main and approval windows at
-100, 125, 150, 175 and 200 % for 1366x768, 1920x1080 and 2560x1440 screens and checks the
+The first form walks through every screen and writes docs/screenshots/e1b/{dark,light,violet}/
+(dark is Arc Blue, light is Arctic; Royal Violet has the assistant's screens only). With a theme
+it does that one, so the three can run side by side. The second renders the main and approval
+windows at 100, 125, 150, 175 and 200 % for 1366x768, 1920x1080 and 2560x1440 screens and checks the
 layout of each. The folder must be empty or missing and must not be Eva's real data folder.
 Every step checks what it expects; the script exits non-zero if any check fails. Windows Hello
-is the tests' software stand-in: this script never shows a Windows prompt.
+is the tests' software stand-in: this script never shows a Windows prompt. So are the AI model,
+the microphone and the voice in the assistant's screens: the answers there are made up.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -27,8 +30,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
-from PySide6.QtCore import QCoreApplication, QPoint, QRect  # noqa: E402
-from PySide6.QtGui import QColor, QPixmap, QRegion  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QPoint, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QPainter, QPixmap, QRegion  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QAbstractButton,
     QApplication,
@@ -36,24 +39,36 @@ from PySide6.QtWidgets import (  # noqa: E402
     QScrollArea,
     QWidget,
 )
+from tests.gui.fakes import FakeModel, Room  # noqa: E402
 from tests.owner import FakeHello  # noqa: E402
 
 from eva.app import KEY_MISSING_TEXT, WITH_CODE_TEXT, Composition, compose, seed_demo  # noqa: E402
 from eva.core.application import CodeCheck, HelloStatus  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
+from eva.desktop.ui.core3d.core import CoreModel  # noqa: E402
+from eva.desktop.ui.core3d.renderer import QUALITIES, Renderer  # noqa: E402
 from eva.desktop.ui.dialogs import ConfirmDialog  # noqa: E402
 from eva.desktop.ui.identity_dialogs import RecoveryDialog, SetupDialog, Step  # noqa: E402
 from eva.desktop.ui.main_window import MainWindow  # noqa: E402
 from eva.desktop.ui.onboarding import OnboardingDialog  # noqa: E402
 from eva.desktop.ui.pages.privacy import FACTORY_RESET  # noqa: E402
 from eva.desktop.ui.theme import ThemeManager, active_tokens  # noqa: E402
+from eva.desktop.ui.tokens import THEMES  # noqa: E402
 from eva.infra.paths import data_dir, ensure_layout  # noqa: E402
 from eva.infra.security.dpapi import DpapiKeyProtector  # noqa: E402
 
-OUT = ROOT / "docs" / "screenshots" / "e1a"
+OUT = ROOT / "docs" / "screenshots" / "e1b"
 START = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)  # 08:30 in Asia/Kolkata
 ZONE = "Asia/Kolkata"
 SYNTHETIC_NAME = "Asha"  # a made-up name for the greeting
+ANSWER = """This adds up the prices:
+
+```python
+def total(items):
+    return sum(i.price for i in items)
+```
+
+It returns 0 for an empty list."""
 SCALES = (1.0, 1.25, 1.5, 1.75, 2.0)
 SCREENS = ((1366, 768), (1920, 1080), (2560, 1440))
 TASKBAR = 48  # Windows 11 taskbar height in logical pixels, at every scale
@@ -124,12 +139,18 @@ def approve_next(c: Composition) -> None:
 
 
 def open_composition(
-    app: QApplication, data: Path, clock: ManualClock, hello: FakeHello | None
+    app: QApplication,
+    data: Path,
+    clock: ManualClock,
+    hello: FakeHello | None,
+    model: FakeModel | None = None,
+    room: Room | None = None,
 ) -> Composition:
     """A normal folder with the stand-in for Windows Hello, or, without one, a demo folder."""
     return compose(
         app, ensure_layout(data), protector=DpapiKeyProtector(), clock=clock, zone=ZONE,
         reduce_motion=True, use_tray=False, use_hotkey=False, hello=hello, demo=hello is None,
+        model=model, kit=room.kit if room else None,
     )  # fmt: skip
 
 
@@ -150,6 +171,16 @@ def set_up(c: Composition) -> SetupDialog:
 def walkthrough(app: QApplication, data: Path, mode: str) -> None:
     folder = OUT / mode
     folder.mkdir(parents=True, exist_ok=True)
+    model, room = FakeModel(says=ANSWER), Room()
+    c = open_composition(
+        app, data.with_name(f"{mode}-ai"), ManualClock(START), FakeHello(), model, room
+    )
+    try:
+        _walk_assistant(c, model, room, data.with_name(f"{mode}-files"), folder, mode)
+    finally:
+        c.shutdown()
+    if mode == "violet":
+        return
     clock = ManualClock(START)
     hello = FakeHello()
     c = open_composition(app, data, clock, hello)
@@ -164,10 +195,137 @@ def walkthrough(app: QApplication, data: Path, mode: str) -> None:
         demo.shutdown()
 
 
+def choose_theme(window: MainWindow, mode: str) -> None:
+    """As the theme menu does it: saved, and shown."""
+    window._theme_requested(mode)
+    check(active_tokens() is THEMES[mode], f"[{mode}] the theme shows")
+
+
+def wait_for(what: Callable[[], bool], name: str) -> None:
+    end = time.monotonic() + 5
+    while not what() and time.monotonic() < end:
+        pump(0.02)
+    check(what(), name)
+
+
+def _core_sheet(folder: Path) -> None:
+    """Every state of the core, and the start-up from the gyroscope to the reactor."""
+    renderer, side, columns = Renderer.shared(), 260, 6
+    if renderer is None:
+        raise SystemExit("no OpenGL 3.3: the core can't be drawn")
+    colours = active_tokens().core
+    states = ("ready", "listening", "thinking", "speaking", "approval",
+              "success", "error", "paused", "locked", "lockdown")  # fmt: skip
+    shots = [(state, 0.0) for state in states] + [
+        (f"start-up {at:.1f} s", at) for at in (0.2, 0.5, 0.8, 1.1, 1.5, 1.9)
+    ]
+    rows = -(-len(shots) // columns)
+    sheet = QPixmap(side * columns, (side + 30) * rows)
+    sheet.fill(QColor(active_tokens().bg))
+    painter = QPainter(sheet)
+    painter.setPen(QColor(active_tokens().text))
+    for index, (name, at) in enumerate(shots):
+        model = CoreModel()
+        model.set("ready" if at else name)
+        model.sound = [0.7]
+        if at:
+            model.wake(2.0)
+        for _ in range(round((at or 1.6) * 60)):
+            model.step(1 / 60, colours)
+        picture = model.draw(renderer, side, QUALITIES["high"], colours, 1.0)
+        if picture is None:
+            raise SystemExit(f"the core did not draw {name}")
+        x, y = index % columns * side, index // columns * (side + 30)
+        painter.drawImage(QRect(x, y, side, side), picture)
+        painter.drawText(QRect(x, y + side, side, 24), Qt.AlignmentFlag.AlignHCenter, name)
+    painter.end()
+    _write(sheet, folder, "60-core-states.png")
+
+
+def _walk_assistant(
+    c: Composition, model: FakeModel, room: Room, files: Path, folder: Path, mode: str
+) -> None:
+    """The AI model, voice, memory, workspaces and the floating assistant."""
+    window, controller, home = c.window, c.controller, c.window.home
+    choose_theme(window, mode)
+    controller.set_setting("ui.onboarded", True)
+    window.resize(1366, 860)
+    window.show()
+    controller.startup()
+    pump(0.4)
+    set_up(c).close()
+    controller.set_display_name(SYNTHETIC_NAME)
+    save(window, folder, "50-home.png")
+    home.temporary_button.click()
+    check(controller.temporary, f"[{mode}] a temporary conversation can be chosen")
+    save(window, folder, "51-home-temporary.png")
+    home.temporary_button.click()
+
+    controller.set_setting("ai.provider", "ollama")
+    controller.set_setting("ai.model", "fake:1b")
+    say(c, "Write a function that adds up the prices")
+    wait_for(lambda: controller.messages[-1].text == ANSWER, f"[{mode}] the model's answer shows")
+    save(window, folder, "52-conversation.png")
+    model.waits = True
+    say(c, "and what is it for?")
+    wait_for(lambda: controller.answer != "", f"[{mode}] an answer shows while it is written")
+    save(window, folder, "53-thinking.png")
+    controller.stop()
+    model.waits = False
+    say(c, "send a WhatsApp message to Ravi")
+    check("isn't available" in controller.messages[-1].text, f"[{mode}] says what it can't do")
+    controller.new_conversation()
+
+    check(room.microphone.opened == 0, f"[{mode}] the microphone stays shut")
+    controller.set_setting("voice.microphone", True)
+    home.talk_button.pressed.emit()
+    wait_for(lambda: controller.voice.listening, f"[{mode}] holding Talk listens")
+    pump(0.4)
+    save(window, folder, "54-listening.png")
+    controller.stop()
+    home.talk_button.released.emit()
+    controller.set_setting("voice.speak", True)
+    room.speakers.waits = True
+    say(c, "what time is it?")
+    wait_for(lambda: controller.voice.speaking, f"[{mode}] replies are spoken once allowed")
+    wait_for(lambda: home.captions.text() != "", f"[{mode}] with captions")
+    save(window, folder, "55-speaking.png")
+    controller.stop()
+    check(not controller.voice.speaking, f"[{mode}] Stop ends the speech")
+    controller.set_setting("voice.speak", False)
+
+    controller.remember("I prefer short answers")
+    controller.remember("I work in Chennai")
+    window.show_page(window.memory_page)
+    save(window, folder, "56-memory.png")
+    files.mkdir()
+    (files / "plan.md").write_text("# Plan\nLaunch in March.\n", encoding="utf-8")
+    (files / "prices.py").write_text("TOKEN = 'sk-made-up'\nprices = [3, 4]\n", encoding="utf-8")
+    controller.add_workspace(str(files), lambda _workspace, _problem: None)
+    (workspace,) = controller.workspaces()
+    window.show_page(window.workspaces_page)
+    save(window, folder, "57-workspaces.png")
+    check(controller.attach(workspace.id, "plan.md") == "", f"[{mode}] a file is attached")
+    window.show_page(home)
+    controller.set_setting("ui.layout", "workspace")
+    say(c, "Write a function that adds up the prices")
+    wait_for(lambda: controller.messages[-1].text == ANSWER, f"[{mode}] answers beside the panel")
+    save(window, folder, "58-workspace-layout.png")
+    controller.set_setting("ui.layout", "centre")
+    controller.set_setting("ui.floating", True)
+    window.floating.toggle_card()
+    check(window.floating.isVisible(), f"[{mode}] the floating assistant shows")
+    save_floating(window.floating, folder, "59-floating.png")
+    controller.set_setting("ui.floating", False)
+    _core_sheet(folder)
+    window.show_page(window.settings_page)
+    save_full_page(window.settings_page, folder, "61-settings-full.png")
+
+
 def _walk_demo(c: Composition, folder: Path, mode: str) -> None:
     window, controller = c.window, c.controller
     seed_demo(c.core)
-    controller.set_setting("ui.theme", mode)
+    choose_theme(window, mode)
     controller.set_setting("ui.onboarded", True)
     window.resize(1280, 800)
     window.show()
@@ -629,7 +787,7 @@ def main(argv: list[str]) -> int:
     if argv[2:3] == ["--child"]:
         width, height = (int(n) for n in argv[3].split("x"))
         return scaling_child(app, data, (width, height), float(argv[4]))
-    for mode in ("dark", "light"):
+    for mode in argv[2:3] or ("dark", "light", "violet"):
         walkthrough(app, data / mode, mode)
     print(f"{len(CHECKS)} checks passed")
     return 0

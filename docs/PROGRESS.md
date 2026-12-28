@@ -2,9 +2,9 @@
 
 ## Current state
 
-**Phase:** E0 with the E0.1 and E0.2 refinements and the final correction pass is accepted and merged into `main` (`7ae2810`, on GitHub). E1a (identity) is built, reviewed and pushed to `Vallidev`. The owner's outside review accepted it provisionally (2026-12-24) for their own test with Windows Hello; the points it raised are done.
+**Phase:** E0 and E1a are accepted and on GitHub `main` (`ef15ea1`). E1b (new look, voice, sound) and E2 (local AI, memory, workspaces) are built on `Vallidev`.
 **Automated checks:** see the E1a run in `TEST_REPORT.md` (1,334 tests offscreen; the 543 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
-**Next step:** the owner's own check with Windows Hello (`manual-test-checklist-windows.md`, part E1a) and their review. No merge into `main` and no E1b before the owner approves each.
+**Next step:** the owner's check (items 91 to 105), their answer to `DEPENDENCY_REQUEST.md`, and an independent review before any merge into `main`.
 
 ## Milestones
 
@@ -15,9 +15,9 @@
 | E0.1 Redesign, security hardening, retention, performance | Built; conditional approval by the owner's outside review (2026-12-22), which led to E0.2 | `IMPLEMENTATION_PLAN.md` §11, `STATUS.md`, `TEST_REPORT.md`, `screenshots/e0.1/` |
 | E0.2 Conversation reset, reliable deletion, privacy of unsent text, small screens, visual polish | Built; conditionally accepted by the owner's outside review (2026-12-22), which led to the correction pass | `IMPLEMENTATION_PLAN.md` §12, `TEST_REPORT.md`, `screenshots/e0.2/` |
 | Final correction pass: reset ownership, global shortcut, minor issues | Accepted by the owner and merged into `main` (2026-12-22) | `IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md` |
-| E1a Identity | Built and independently reviewed (2026-12-23); waits for the owner | `IMPLEMENTATION_PLAN.md` §14, `SECURITY.md` §7, `TEST_REPORT.md`, `screenshots/e1a/` |
-| E1b Voice | Not authorized | `superpowers/plans/2026-12-22-e1-proposal.md` |
-| E2 Chat, translation, screen and code | Not started | — |
+| E1a Identity | Accepted after the owner's own Windows Hello check (items 66 to 90) and merged into `main` (2026-12-28) | `IMPLEMENTATION_PLAN.md` §14, `SECURITY.md` §7, `TEST_REPORT.md`, `screenshots/e1a/` |
+| E1b New look, voice, sound | Built with placeholder voices; models wait for approval | `STATUS.md`, `DEPENDENCY_REQUEST.md`, `screenshots/e1b/` |
+| E2 Local AI, memory, workspaces | Built for chat, code, translation, memory and files; screen reading not started | `STATUS.md`, `SECURITY.md` §10.1 |
 | E3 Android app and pairing | Not started | — |
 | E4 Messaging, calls, calendar, OS controls | Not started | — |
 | E5 Remote session and encrypted delivery | Not started | — |

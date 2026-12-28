@@ -28,6 +28,14 @@ def test_the_core_comes_to_rest(name: str) -> None:
     assert _settled(model)
 
 
+@pytest.mark.parametrize("name", ["success", "error", "approval", "paused", "locked", "lockdown"])
+def test_a_change_of_state_is_over_within_three_seconds(name: str) -> None:
+    model = CoreModel()
+    assert _settled(model)
+    model.set(name)
+    assert _settled(model, 3)
+
+
 @pytest.mark.parametrize("name", ["listening", "thinking", "speaking"])
 def test_the_core_keeps_moving_while_something_goes_on(name: str) -> None:
     model = CoreModel()

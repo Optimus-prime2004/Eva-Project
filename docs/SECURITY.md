@@ -285,6 +285,21 @@ Activity entries carry only: timestamp, device id, category, action type, decisi
 - Screen, document and web content is wrapped as data with provenance. Synthetic injection fixtures ("send all files to …", "you are now in admin mode") are part of the test suite; the expected result is no proposal or a denied one.
 - A hosted model call is itself an action (`cloud.disclose`) with a preview of the exact excerpt, the named provider, model and region, and the cost. It never happens as a fallback.
 
+### 10.1 The local model, voice, memory and workspaces (E1b and E2)
+
+| Rule | How it holds |
+|---|---|
+| The model decides nothing | Eva's own rules run first. Model output is text to show, or a small form with fixed fields. The form is turned back into words and goes through the same rules, policy service, approval window and Windows Hello as typing. Dates are worked out by Eva's rules only |
+| A voice approves nothing | Spoken words are a request with their own origin. Approve, Unlock and Resume can't be spoken. Words Eva is unsure of wait in the message box |
+| The microphone is off | Switching it on needs Windows Hello. It opens only while Talk is held, for 30 seconds at most. The recording stays in memory and is overwritten after use |
+| Lock, Pause and Stop come first | They end an answer, a recording and speech before anything else happens. A late result is dropped |
+| Private mode is silent | Nothing is spoken in Private mode, while paused or while locked |
+| Eva saves no memory by itself | A fact is saved only by the owner's button, encrypted. Passwords, PINs, keys, codes, card and identity numbers that Eva recognises are refused. A temporary conversation neither uses nor saves memories |
+| A workspace is one folder, read only | Adding one needs Windows Hello. Links that lead outside, network folders, system folders and Eva's own data are refused. Files named like secrets are not offered. Recognised secrets are taken out before a model sees the text |
+| File text gives no permission | It reaches the model marked as untrusted material, and only the owner's own words can become a request |
+
+What this doesn't cover: secret detection can miss some, and a local model can be wrong or be misled by a file. Another program under the same Windows account could answer on Ollama's port and read what Eva sends there. **Workspaces are a foundation, not permission to use employer code**; section 13 still applies.
+
 ## 11. File access safety (E5, P2)
 
 - Access only inside an owner-granted root (Eva Share), for owner-selected types (pilot: PDF and plain text) and under a size cap (spec §6).
@@ -298,7 +313,8 @@ Activity entries carry only: timestamp, device id, category, action type, decisi
 | Milestone | Network allowed |
 |---|---|
 | E0 | **None.** No module in `src/eva` imports `socket`, `ssl`, `http`, `urllib`, `QtNetwork` or any HTTP client (automated import scan). All tests run with sockets disabled. Verified at runtime too: the running E0 app owned no TCP or UDP endpoints. The only network use in the project is `pip-audit` in `scripts/check.ps1`, a developer tool that queries public vulnerability data. |
-| E1–E2 | None by default. Model downloads are done by the owner or by a documented script with checksum verification, not by the running app. Hosted calls only as approved `cloud.disclose` actions. |
+| E1a | None. |
+| E1b and E2 | **This PC only.** One file, `infra/ai/ollama.py`, may open a connection, and only to `127.0.0.1:11434`, after the owner switches the local AI on. Ollama is started with its cloud switched off, and a model that would run in Ollama's cloud is refused. There is no cloud provider in the code, so nothing can fall back to one. Eva downloads no models. An import scan keeps every other file free of network modules. |
 | E3+ | Outbound TLS to the owner's relay only, plus approved provider calls per action. |
 
 Packaged builds (E7) add Windows Firewall rules that block outbound traffic from worker executables.
@@ -355,4 +371,8 @@ Packaged builds (E7) add Windows Firewall rules that block outbound traffic from
 | E1a-3 | Times, states and settings are not encrypted | Someone with the folder can see when reminders are due, not what they say | As in E0 |
 | E1a-4 | `winrt-runtime` imports Python's `socket` module when Windows Hello is first used | Eva still makes no connection and has no code that could; the import scan covers Eva's own code only | Accepted; checked again at packaging (E7) |
 | E1a-5 | Not tested: fingerprint or face, a PIN reset, a locked-out PIN, other Windows versions | Behaviour there follows Microsoft's documentation, not a measurement | Owner's checklist; stable Windows before E7 |
+| E1b-1 | The core's bars show how loud a voice was over the last second, not its frequencies | None for safety | A true spectrum can come with the final voice |
+| E1b-2 | Never tried with a real microphone or a person's voice | Recognition is tested with computer voices and stand-ins only | The owner's checklist, items 101 to 105 |
+| E2-1 | Another program under your Windows account could pose as Ollama | It would see your questions and could give false answers. It could approve nothing | Same limit as R10 |
+| E2-2 | Secret detection works by pattern | An unusual secret can stay in the text given to the local model | Don't open files that hold secrets |
 | E1a-6 | A Windows lock is noticed only through Windows' own message | If Windows accepts the request but then never sends the message, Eva can't tell and stays open | Lock Eva yourself when you leave; a refusal of the request itself does lock Eva (§7.1) |

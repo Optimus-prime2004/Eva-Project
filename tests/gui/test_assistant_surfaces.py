@@ -336,3 +336,32 @@ def test_full_screen_and_back_with_escape(ui: Ui, qtbot: QtBot) -> None:
     qtbot.waitUntil(ui.window.isFullScreen, timeout=2000)
     qtbot.keyClick(ui.window.home.input, Qt.Key.Key_Escape)
     qtbot.waitUntil(lambda: not ui.window.isFullScreen(), timeout=2000)
+
+
+def test_a_temporary_conversation_is_offered_before_it_starts_and_named_while_it_lasts(
+    ui: Ui,
+) -> None:
+    home = ui.window.home
+    assert not home.temporary_button.isHidden() and not home.temporary_button.isChecked()
+    home.temporary_button.click()
+    assert ui.controller.temporary and home.temporary_button.isChecked()
+    ui.controller.send("remember that I like filter coffee")
+    assert ui.controller.messages[-1].memory is None  # nothing to save
+    assert home.temporary_button.isHidden() and "Temporary" in home.shortcut_hint.text()
+    ui.window.sidebar.new_conversation_button.click()
+    assert not ui.controller.temporary and not home.temporary_button.isChecked()
+    assert "Temporary" not in home.shortcut_hint.text()
+
+
+def test_a_temporary_conversation_can_be_switched_off_again(ui: Ui) -> None:
+    ui.window.home.temporary_button.click()
+    ui.window.home.temporary_button.click()
+    assert not ui.controller.temporary
+
+
+def test_the_floating_card_leaves_code_to_the_main_window(ui: Ui) -> None:
+    ui.controller.set_setting("ui.floating", True)
+    ui.window.floating.toggle_card()
+    ui.controller.messages.append(ChatMessage("eva", "Use this:\n```python\nx = 1\n```\nDone."))
+    ui.controller.conversation_changed.emit()
+    assert ui.window.floating.said.text() == "Use this: (code in Eva's window) Done."

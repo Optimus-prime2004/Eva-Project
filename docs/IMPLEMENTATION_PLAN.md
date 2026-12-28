@@ -442,3 +442,9 @@ Lock and Lockdown stay available before set-up (decision E1a-2) and say what end
 | Never open by itself; fresh authentication | With an owner the lock stays after Windows agrees; old answers do nothing, and a set-up begun meanwhile opens nothing |
 | No permanent lock-out | Set-up and recovery work meanwhile; the refusal is not saved |
 | Start-up, enrolment, recovery, normal use | `test_session_watch.py`, `gui/test_session_watch.py`, `gui/test_hello_adapter.py` |
+
+---
+
+## 15. E1b and E2: new look, voice and local AI (owner brief of 2026-12-28)
+
+Design and module map: `superpowers/plans/2026-12-28-e1b-e2-build.md`. Built on `Vallidev` only. What works and what waits: `STATUS.md`. Models to approve: `DEPENDENCY_REQUEST.md`.

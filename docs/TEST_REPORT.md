@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| E1b and E2 | **1,651 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **665 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough (111 checks, three themes), scaling matrix (15 of 15), core's speed, start-up, memory and idle CPU; a trial with a real local model | **Pending**: items 91 to 105 | None | See the run below |
 | E1a | **1,334 passed** (offscreen) + **543 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (70 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 90) | n/a | Measured (below) |
 | Correction pass | **978 passed** (offscreen) + **389 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (65 items) | n/a | Measured (below) |
 | E0.2 | **911 passed** (offscreen) + **325 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (60 items) | n/a | Measured (below) |
@@ -25,6 +26,47 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-28 — E1b and E2: new look, voice and local AI
+
+On `Vallidev`, the commit that adds this entry.
+
+    ruff check, ruff format --check, mypy (strict)    clean; 190 files formatted, 135 checked
+    pytest, offscreen, in 4 parts side by side        1651 passed, 4 skipped (371 + 196 + 94 + 990)
+    EVA_GUI_REAL=1 pytest tests/gui                   665 passed in 633.76s, real desktop
+    pip-audit --require-hashes (both lock files)      No known vulnerabilities found
+    capture_screenshots.py, three themes              49 + 49 + 13 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+1,655 tests: 469 unit, 521 integration, 665 GUI. The 4 skipped ones draw the core and need OpenGL, which Qt's offscreen platform lacks; they run in the desktop run.
+
+**Found on the real desktop.** An earlier full run there had 1 failure in 657: the "Done" glow takes 2.7 s in three dimensions, and the test allowed 2.5 s from the old drawing. The look is meant to be that way. The desktop wait is now 6 s, and a new test without a clock holds every change of state to 3 s.
+
+**The core in the real window** (`measure_core.py`, 241 px at 125 % scaling, one run of 5 s each, Intel graphics):
+
+| State | Pictures a second | One core |
+|---|---|---|
+| Start-up | 62 | 39 % |
+| Working, listening, speaking | 30 | 26 to 29 % |
+| Ready, once still | 0 | 0.9 % |
+| Minimised | 0 | 0.0 % |
+
+Before a fix the middle row was 21 a second: Windows rounded a 33 ms timer up to about 47 ms.
+
+**Idle, start-up and memory** (`measure.ps1`, 3 runs, 40 s each after 15 s to settle; nobody used the PC; AI and sounds off). Taken just before that timer fix, which changes only a moving core:
+
+| State | Median of one core | Highest run | Highest, whole PC | Memory |
+|---|---|---|---|---|
+| Window open | 0.51 % | 0.66 % | 0.055 % | 178 MB |
+| Minimised | 0.35 % | 0.51 % | 0.042 % | 178 MB |
+| Tray only | 0 % | 0.04 % | 0.003 % | 124 MB |
+| Locked | 0.39 to 0.47 % | 0.63 % | 0.052 % | 181 MB |
+
+Ready after launch: 1.5 to 1.6 s (median), 1.8 s at most. E1a had about 1.0 s and 103 to 117 MB: the 3D core costs roughly half a second and 60 MB.
+
+**Trial with a real model.** Eva's real window and controller, on made-up data, with `qwen2.5:1.5b-instruct` in Ollama and a Windows voice whose sound went to a stand-in. First answer after 15.2 s (loading), the next two after 0.4 s and 1.2 s. A follow-up question was understood. A Tanglish reminder stopped at the approval window. A WhatsApp request was refused as unavailable. Locking took 0.05 s. Five questions are a trial, not a measure of quality; earlier trials showed the installed models to be weak in Tamil.
+
+**Not run:** a real microphone, a person's voice, sound judged by ear, a real Windows Hello prompt with the new screens, a screen reader, battery use, the RTX 2050 for drawing, long sessions, a real 1440p screen. **No independent review** was made of E1b and E2.
 
 ### 2026-12-24 — E1a, Windows not reporting its lock screen; CPU check — final check
 

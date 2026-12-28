@@ -233,7 +233,8 @@ def test_orb_respects_reduced_motion(qtbot: QtBot) -> None:
 
 def test_orb_success_glow_ends_by_itself(qtbot: QtBot) -> None:
     orb = _shown_orb(qtbot, OrbState.SUCCESS)
-    qtbot.waitUntil(lambda: not orb.is_animating(), timeout=2500)
+    # The solid core takes 2.7 s of its own time; test_core3d.py holds it to 3 s without a clock.
+    qtbot.waitUntil(lambda: not orb.is_animating(), timeout=6000)
     assert orb.state is OrbState.SUCCESS
 
 

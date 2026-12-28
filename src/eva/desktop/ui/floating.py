@@ -16,11 +16,13 @@ from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QVBoxLayout, QW
 from eva.desktop.ui.captions import Captions, Levels, TalkButton
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import Orb, OrbState
+from eva.desktop.ui.replies import blocks
 from eva.desktop.ui.widgets import IconButton, ink, label, wrapped
 
 CARD_WIDTH = 300
 SNAP = 28  # px from a screen edge
 EDGE = 6
+CODE = "(code in Eva's window)"
 SAID = 160  # characters of an answer; the rest is in the window
 
 
@@ -278,7 +280,8 @@ class FloatingAssistant(QWidget):
         text = c.answer or next((m.text for m in reversed(c.messages) if m.author == "eva"), "")
         if c.locked or c.paused or c.private:
             text = ""
-        short = " ".join(text.split())
+        parts = (part if kind is None else CODE for kind, part in blocks(text))
+        short = " ".join(" ".join(parts).split())
         self.said.setText(short if len(short) <= SAID else short[:SAID].rstrip() + "...")
         self.said.setVisible(bool(text) and not c.voice.speaking)
 

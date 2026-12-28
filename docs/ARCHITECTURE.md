@@ -505,6 +505,13 @@ E1a adds `0003_identity.sql`: `auth_credentials` (the credential's name in Windo
 
 E0 shipped an "ink and paper" design with a kolam presence mark. The owner's E0.1 brief redirected it to a premium dark and light design with an animated orb, and E0.2 refined that design without changing its palette. This section describes E0.2; earlier looks are kept in `docs/screenshots/e0/` and `e0.1/` for comparison.
 
+**E1b replaced that look.** The owner chose the Holographic Reactor as Eva's core, a Quantum Gyroscope for start-up, the Vector mark, Arc Blue first and Royal Violet second. Where 9.2 to 9.5 differ from this list, the list is right; exact colours are in `tokens.py`:
+
+- **Themes:** Arc Blue (`dark`), Royal Violet (`violet`), Arctic (`light`) and Match Windows. High contrast still wins.
+- **Core:** `desktop/ui/core3d/` draws real geometry with OpenGL 3.3 off screen and hands a picture to ordinary widgets. Below 56 px, under high contrast or without OpenGL a flat drawing takes over. It stops when still, hidden, minimised or with reduced motion. States now also cover listening, speaking and Lockdown.
+- **Places:** Home (control centre or workspace layout), Quick ask, a floating assistant, Memory and Workspaces. F11 is full screen.
+- **Mark and sounds:** `mark.py`, and original sounds in `assets/sounds/`, made for this project.
+
 ### 9.1 Design intent
 
 Eva is a personal instrument that asks permission. Every screen makes two things unmistakable: **what Eva is doing** (the orb and its words) and **what Eva can use** ("On this PC" and "No network" chips; the Privacy page). The memorable element is one luminous object, the orb; everything around it stays quiet: flat surfaces, hairline borders, one reading column (760 px), no decorative gradients.
@@ -682,6 +689,17 @@ All components sit behind ports, load on demand and run in workers. Candidates a
 | Screen capture | Windows Graphics Capture picker (user selects the window) | Fallback: Eva's own region selector, single frame |
 | Chat/coding model | llama.cpp with a 3–4 B instruct model, 4-bit quantised, GPU offload | Fits 4 GB VRAM; quality for Tamil and coding is limited and will be reported honestly |
 | Translation | IndicTrans2 (en↔ta); MADLAD-400 or equivalent for Malay | NLLB-200 is CC-BY-NC, so it is avoided unless use stays personal and non-commercial |
+
+**Built in E1b and E2 so far** (the table above lists the first ideas; open choices are in `DEPENDENCY_REQUEST.md`):
+
+| Part | Where | State |
+|---|---|---|
+| Local chat model | `core/ai/`, `core/assistant/`, `infra/ai/ollama.py` | Works with Ollama, streaming, cancel, time limits; the model is given back when idle or locked |
+| Speech out | `core/voice/`, `infra/audio/sapi.py` | Windows voices as placeholders; no Tamil voice |
+| Speech in | `infra/audio/winmm.py`, `sapi.py` | Push-to-talk with Windows' US English recogniser; Tamil and Tanglish need a model |
+| Wake phrase, clap | `ActivationDetector` in `core/voice/ports.py` | An interface only. Nothing implements it, so nothing listens by itself |
+
+Slow work runs on worker threads that get and give plain values. The core and its database stay on the window's thread (`desktop/ui/worker.py`, `ai_desk.py`, `voice_desk.py`).
 
 Resource policy on this PC (11.7 GB RAM, RTX 2050 4 GB): one heavy model resident at a time; models unload after idle; never switch to paid cloud processing automatically; spending starts disabled (spec §7).
 

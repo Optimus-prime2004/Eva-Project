@@ -1,6 +1,19 @@
 # EVA — Status
 
-Snapshot: 2026-12-24. **E0, with its refinements, is accepted and merged into `main`** (`7ae2810`, on GitHub). **E1a (identity) is built on `Vallidev`** and waits for the owner's review and their own check with Windows Hello. E1b (voice) is not authorized. Plan: `superpowers/plans/2026-12-22-e1-proposal.md`.
+Snapshot: 2026-12-28. **E0 and E1a (identity) are accepted and on GitHub `main`** (`ef15ea1`). **E1b (new look, voice, sound) and E2 (local AI, memory, workspaces) are built on `Vallidev`** and wait for the owner's check and for model approval (`DEPENDENCY_REQUEST.md`). They have had automated tests but no independent review.
+
+## E1b and E2 at a glance
+
+| Fully working | Working with a placeholder or a limit | Waiting |
+|---|---|---|
+| Reactor core with 11 looks, gyroscope start-up, Vector mark, Arc Blue, Royal Violet, Arctic | **Answers:** from the installed Ollama models; weak in Tamil and Tanglish | **Tamil and Tanglish speech recognition:** needs a model |
+| Control centre, workspace layout, quick ask, floating assistant, full screen | **Eva's voice:** Windows voices, not Eva's final one; no Tamil | **A final female voice, and any Tamil voice:** needs a model |
+| Original start-up and everyday sounds, each can be switched off | **Push-to-talk:** Windows' US English recogniser, tried only with computer voices | **First use of the microphone:** the owner's decision |
+| Reminders in English, Tamil and Tanglish, always through the approval window | **Core's bars:** show loudness, not frequencies | **Wake phrase and clap:** an interface only; nothing listens |
+| Memory: save, change, delete, temporary conversation | **Translation:** by the AI model when it is on, otherwise sample phrases | **Cloud AI:** not built, and never a fallback |
+| Workspaces: one folder, read only, secrets taken out | **Secret detection:** by pattern; can miss some | **Notes, calendar, opening apps, file search, screen, WhatsApp, email, booking:** recognised, then "isn't available", nothing done |
+
+Safety rules for all of this: `SECURITY.md` §10.1.
 
 ## Works now (tested)
 
@@ -33,7 +46,7 @@ Snapshot: 2026-12-24. **E0, with its refinements, is accepted and merged into `m
 | Key problems | A missing key or a key from another database stops Eva with a recovery message; no new key is made and nothing is changed or deleted. A database from before E0.1 must decrypt one of its own rows with the key before the key is recorded | `test_security_infra.py`, `gui/test_app.py` |
 | Errors | An unexpected error shows a short notice and is logged as type and code location only. If Eva cannot start, it says so and that nothing was deleted, also when its log or data folder can't be opened. A leftover lock file is explained instead of being called a running Eva. A damaged reminder is still announced, without its text, and does not hold back the others; a damaged history entry is reported by Verify | `gui/test_app.py`, `gui/test_surfaces.py`, `test_damaged_data.py` |
 | Crash safety | A crash during execution leaves a consistent state; startup reconciliation marks it failed | `test_crash_and_sweep.py` |
-| No network | No network modules in the code; sockets disabled in tests; the running app owned no TCP/UDP endpoints (E0 check) | `test_boundaries.py` |
+| No internet | One file may connect, and only to Ollama on this PC, once the owner switches the AI on. Every other file is free of network modules; sockets are disabled in tests | `test_boundaries.py`, `test_ollama.py` |
 | Layout and accessibility | Accessible names, 40 px targets, visible focus, keyboard operation, reduced motion (Windows or Eva's setting), sidebar collapses below 900 px; checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 | `gui/test_desktop.py`, `gui/test_redesign.py`, `screenshots/e1a/scaling/results.json` |
 
 ## Demo or limited (labelled in the app)
@@ -43,15 +56,15 @@ Snapshot: 2026-12-24. **E0, with its refinements, is accepted and merged into `m
 
 ## Not in this build
 
-Voice, wake word, microphone, camera, screen capture, file access, cloud AI, company context, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing. The Privacy page shows each as "Not available in this build" or Off. The orb has looks for listening, speaking and voice checking, but nothing in this build can reach them.
+Always-on listening, wake phrase, camera, screen capture, file changes, cloud AI, company mode, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing.
 
 ## Pending
 
-1. The owner's own check of E1a with real Windows Hello prompts, on new synthetic folders: `manual-test-checklist-windows.md`, part E1a (items 66 to 90). No automated test may show a real prompt.
-2. The owner's review of E1a. Nothing is merged into `main` before that.
-3. The rest of the manual checklist.
+1. The owner's check of E1b and E2: `manual-test-checklist-windows.md`, items 91 to 105.
+2. The owner's answer to `DEPENDENCY_REQUEST.md`.
+3. An independent review before any merge into `main`.
 
-**Before you open your real data with this version:** it is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it at the end of set-up or in Privacy and security. The code on `main` is still E0.
+**Before you open your real data with this version or with `main`:** data from E0 is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it. E1b and E2 change nothing in the database's structure.
 
 ## Known limitations
 
@@ -81,6 +94,8 @@ Voice, wake word, microphone, camera, screen capture, file access, cloud AI, com
 | L21 | Eva can't close a Windows Hello prompt; an old one can stay on screen. Answering it does nothing | None: Windows offers no way |
 | L22 | Windows Hello was tried with a PIN only, on this PC only. Fingerprint, face, a PIN reset and a locked-out PIN are untested | Owner's checklist; stable Windows before E7 |
 | L23 | A program that already runs under your Windows account can read Eva's data without Windows Hello | `SECURITY.md` §7.3; `enhanced-privacy-evaluation.md` |
+| L25 | The first AI answer takes about 15 s while the model loads; later ones about a second | Smaller or faster model; keeps the model for 5 minutes |
+| L26 | Two Evas or a model beside other programs can run short of memory (12 GB) | Eva gives the model back when idle or locked, and says so when there is no room |
 | L24 | While Windows refuses to report its lock screen, Eva can't be unlocked at all. No real refusal has been seen; tests simulate it | By design (`SECURITY.md` §7.1). Restart the PC if it lasts; no data is lost |
 
 ### Minor issues found by the E0.1 review, not yet fixed

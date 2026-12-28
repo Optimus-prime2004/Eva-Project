@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import (
     QCloseEvent,
     QKeyEvent,
@@ -330,9 +330,25 @@ class MainWindow(QMainWindow):
         window.present()
 
     def open_up(self) -> None:
-        """Eva has just started: its core assembles, once. Everything already works meanwhile."""
+        """Eva has just started: its core assembles, once. Everything already works meanwhile, and
+        a key or a click ends the show."""
         self.home.hero_orb.wake(START_SECONDS)
         self._controller.voice.chime("startup")
+        app = QApplication.instance()
+        if app is not None and self.home.hero_orb.waking:
+            app.installEventFilter(self)
+            QTimer.singleShot(round(START_SECONDS * 1000), self, self._opened)
+
+    def _opened(self) -> None:
+        self.home.hero_orb.skip()
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
+        if event.type() in (QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress):
+            self._opened()
+        return False  # what was pressed still counts
 
     def toggle_full_screen(self) -> None:
         if self.isFullScreen():

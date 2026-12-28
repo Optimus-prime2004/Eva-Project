@@ -56,6 +56,7 @@ for name in ("demo", "tray", "normal"):
     if name == "normal":
         enrol(core)
     core.settings.set("ui.onboarded", True)
+    core.settings.set("sound.on", False)  # three start-up sounds at once would only annoy
     store.close()
 '@
 $seed | & $py - $data

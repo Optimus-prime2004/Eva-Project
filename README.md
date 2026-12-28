@@ -2,9 +2,9 @@
 
 Eva is a private personal assistant for one person. This repository holds the Windows desktop app; an Android companion comes later. The full vision is in `Eva-Standalone-Plan.md`.
 
-**Current build: E1a (identity).** Eva is a tray app with typed chat and local reminders that happen only after you approve them in a separate window. Every approval, unlock, resume and security change now needs Windows Hello: your PIN, fingerprint or face, checked by Windows, for exactly that action. A recovery code on paper is the way back if Windows Hello is lost. Eva locks when Windows locks, keeps a tamper-evident history, and has an emergency pause, a Private mode and a Lockdown. There is no voice, AI model or network code in this build.
+**Current build on `Vallidev`: E1b and E2** (`main` holds E1a). Eva is a tray app you can type or, if you allow it, talk to. It sets reminders only after you approve them in a separate window with Windows Hello. With Ollama installed it can also answer questions, in a local AI model on this PC: nothing you write goes to the internet. It remembers only what you save, reads only the folders you add, locks when Windows locks, and has an emergency pause, a Private mode and a Lockdown. The voices are Windows placeholders for now. `docs/STATUS.md` says exactly what works, what is limited and what is waiting.
 
-![Eva home screen in the dark theme, with a reminder request waiting for approval](docs/screenshots/e1a/dark/12-home-waiting.png)
+![Eva's home screen in the Arc Blue theme, with its three-dimensional core](docs/screenshots/e1b/dark/50-home.png)
 
 ## Requirements
 
@@ -40,6 +40,8 @@ A demo and a normal folder can't be turned into each other. Starting this versio
 
 Eva opens its window and puts an icon in the system tray. The first start shows a short welcome, then offers to set up Windows Hello and your recovery code. Closing the window keeps Eva running in the tray; use **Quit Eva** in the tray menu to stop it. Press **Win+Alt+E** anywhere for quick ask (Settings lets you choose another shortcut). Only one Eva runs per data folder; a second start shows a short notice and exits.
 
+**Local AI (optional).** Install [Ollama](https://ollama.com) and a model yourself, then switch on "AI on this PC" in Settings. Eva never downloads a model. Check a model's licence before selling anything built on it.
+
 To start straight to the tray, run it directly with `--minimized`:
 
 ```powershell
@@ -65,9 +67,9 @@ The owner's manual checks are in `docs/manual-test-checklist-windows.md`.
 
 Renders of Eva's own windows, made from synthetic data:
 
-- `docs/screenshots/e1a/dark/` and `docs/screenshots/e1a/light/`: every screen of the current build in both themes, set-up, recovery and a demo folder included.
-- `docs/screenshots/e1a/scaling/`: Home, approval, Settings, the lock page, the welcome, the recovery code and the factory-reset question at 100 % to 200 % for 1366x768, 1920x1080 and 2560x1440, with `results.json`.
-- `docs/screenshots/e0.2/`, `docs/screenshots/e0.1/` and `docs/screenshots/e0/`: the earlier builds, kept for before-and-after comparison.
+- `docs/screenshots/e1b/dark/` (Arc Blue) and `light/` (Arctic): every screen of the current build. `violet/` (Royal Violet) has the assistant's screens. AI answers in them come from a stand-in.
+- `docs/screenshots/e1b/scaling/`: Home, approval, Settings, the lock page, the welcome, the recovery code and the factory-reset question at 100 % to 200 % for 1366x768, 1920x1080 and 2560x1440, with `results.json`.
+- `docs/screenshots/e1a/`, `docs/screenshots/e0.2/`, `docs/screenshots/e0.1/` and `docs/screenshots/e0/`: the earlier builds, kept for before-and-after comparison.
 
 To regenerate them (the walkthrough checks each step as it goes, with a software stand-in for Windows Hello):
 
@@ -85,6 +87,10 @@ powershell -ExecutionPolicy Bypass -File scripts\measure.ps1 -DataDir C:\path\to
 ```
 
 In each run it starts three Evas side by side in the scratch folder: a demo with its window open and then minimised, a demo in the tray, and a normal folder that starts locked. It reports start-up time, memory and CPU, with warm-up apart from idle, the median and maximum over all runs, and the busiest second. Ten runs take about 25 minutes; leave the PC alone meanwhile. It stops only the Evas it started.
+
+```powershell
+.venv\Scripts\python.exe scripts\measure_core.py   # how smoothly the core moves, and what it costs
+```
 
 ## Where Eva keeps data
 
@@ -116,6 +122,7 @@ Privacy and security in Eva lets you preview and run clean-up, delete reminder h
 - `docs/STATUS.md`: what works today and what is pending
 - `docs/ARCHITECTURE.md`: how Eva is built
 - `docs/SECURITY.md`: threat model and safeguards
+- `docs/DEPENDENCY_REQUEST.md`: voice and language models that wait for approval
 - `docs/IMPLEMENTATION_PLAN.md`: milestones, the E0 checklist, E0.1 (§11), E0.2 (§12) and the owner's decisions (§10)
 - `docs/enhanced-privacy-evaluation.md`: could Windows Hello protect the encryption key too? (not built)
 - `docs/PROGRESS.md`: progress log

@@ -282,3 +282,23 @@ def test_an_approval_has_a_sound_and_a_muted_one_has_none(talk: Talk, qtbot: QtB
     talk.set("sound.muted", [])
     talk.controller.send("remind me to stretch in 20 minutes")
     qtbot.waitUntil(lambda: len(talk.room.speakers.played) == 1, timeout=3000)
+
+
+# -- starting --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("how", ["key", "click"])
+def test_a_key_or_a_click_skips_the_start_and_still_counts(
+    talk: Talk, qtbot: QtBot, how: str
+) -> None:
+    home = talk.window.home
+    home.hero_orb.set_reduce_motion(False)
+    talk.window.open_up()
+    assert home.hero_orb.waking
+    if how == "key":
+        qtbot.keyClick(home.input, Qt.Key.Key_H)
+        assert home.input.text() == "h"
+    else:
+        qtbot.mouseClick(talk.window.sidebar.nav_buttons()[1], Qt.MouseButton.LeftButton)
+        assert talk.window.topbar.title_label.text() == "Reminders"
+    assert not home.hero_orb.waking

@@ -68,6 +68,7 @@ SUGGESTIONS = (
 SUBLINE = "I set reminders on this PC and ask before I act. Nothing you type leaves this computer."
 CHECK_WORDS = "Check what Eva heard, then send it."
 SHORTCUT_HINT = "Enter to send. Shift+Enter for a new line."
+TEMPORARY_HINT = "Temporary conversation: Eva neither uses nor saves memories."
 PAUSED_PLACEHOLDER = "Eva is paused. Resume to make new requests."
 HELD_PLACEHOLDER = "Eva is paused. Your unsent text comes back when you resume."
 HIDDEN_CONVERSATION = "Earlier messages are hidden while Eva is paused. Resume to see them."
@@ -317,6 +318,11 @@ class ConversationPage(QWidget):
         hints.addWidget(self.shortcut_icon)
         hints.addWidget(self.shortcut_hint)
         hints.addStretch(1)
+        self.temporary_button = button("Temporary", kind="ghost")
+        self.temporary_button.setCheckable(True)
+        self.temporary_button.setToolTip(TEMPORARY_HINT)
+        self.temporary_button.clicked.connect(self._choose_temporary)
+        hints.addWidget(self.temporary_button)
         hints.addWidget(self.hint)
 
         self.dock = QWidget()
@@ -529,6 +535,22 @@ class ConversationPage(QWidget):
         bar = self.transcript_scroll.verticalScrollBar()
         self._follow = self._follow or bar.value() >= bar.maximum()
 
+    def _choose_temporary(self, on: bool) -> None:
+        """Only before a conversation starts; what is typed so far stays."""
+        text = self.input.text()
+        self._controller.new_conversation(temporary=on)
+        self.input.setText(text)
+        self.input.setFocus()
+
+    def _sync_temporary(self) -> None:
+        on, started = self._controller.temporary, bool(self._controller.messages)
+        self.temporary_button.setChecked(on)
+        self.temporary_button.setText("Temporary: on" if on else "Temporary")
+        self.temporary_button.setAccessibleName("Temporary conversation")
+        self.temporary_button.setAccessibleDescription(TEMPORARY_HINT)
+        self.temporary_button.setHidden(started or self._controller.paused)
+        self.shortcut_hint.setText(TEMPORARY_HINT if on and started else SHORTCUT_HINT)
+
     def _saved_changed(self) -> None:
         self.saved_bar.sync()
         self.fit()
@@ -547,10 +569,12 @@ class ConversationPage(QWidget):
         self._dock_box.setContentsMargins(24, above, 24, below)
         self._dock_box.setSpacing(between)
         self.saved_bar.set_room(not (short and waiting))
+        self._sync_temporary()
         self.hint_row.setVisible(said or not short)
-        needed = self.hint.sizeHint().width() + self.shortcut_hint.sizeHint().width() + 80
+        shown = [w for w in (self.hint, self.temporary_button) if not w.isHidden()]
+        needed = sum(w.sizeHint().width() for w in (*shown, self.shortcut_hint)) + 90
         for part in (self.shortcut_icon, self.shortcut_hint):
-            part.setVisible(not (said and self.width() < needed))
+            part.setVisible(self.width() >= needed)
         inside = self.width() - 2 * 24 - bar.sizeHint().width()
         for chip in self.suggestion_buttons:  # one that does not fit would be cut off
             chip.setVisible(chip.sizeHint().width() <= inside)
@@ -676,6 +700,7 @@ class ConversationPage(QWidget):
         self._show_stage()
         if not messages:
             self.refresh_greeting()
+        if not messages or self._shown == 0:  # it was cleared, or has just begun
             self.fit()
         for index in range(self._shown, len(messages)):
             message = messages[index]

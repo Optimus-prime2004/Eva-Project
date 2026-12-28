@@ -224,7 +224,8 @@ class Orb(QWidget):
         else:
             wait = 16 if self._renderer() is not None and self._model.lively else 33
         if self._timer.interval() != wait or not self._timer.isActive():
-            fine = Qt.TimerType.PreciseTimer if wait < 30 else Qt.TimerType.CoarseTimer
+            # Windows rounds a coarse 33 ms up to about 47: 21 pictures a second instead of 30.
+            fine = Qt.TimerType.CoarseTimer if Orb.look.saver else Qt.TimerType.PreciseTimer
             self._timer.setTimerType(fine)
             self._timer.start(wait)
 

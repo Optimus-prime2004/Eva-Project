@@ -6,6 +6,16 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-28 (E1b and E2, on `Vallidev`):
+  - A new look: a three-dimensional reactor as Eva's core, a gyroscope at start-up, the Vector mark, and the themes Arc Blue, Royal Violet and Arctic. They replace the kolam and the glass orb.
+  - Control centre and workspace layouts, a floating assistant, full screen (F11), Memory and Workspaces pages, code blocks with Copy.
+  - Answers from a local AI model through Ollama, off until you switch it on: follow-up questions, code, translation, English, Tamil and Tanglish. A model can only suggest an action; your approval is still needed.
+  - Reminders understood in Tamil and Tanglish. For things Eva can't do yet it says so.
+  - Memory that saves only what you press Save for, and temporary conversations.
+  - Workspaces: read-only folders, with recognised secrets taken out.
+  - Push-to-talk (off until Windows Hello allows it), spoken replies with captions, and original sounds. Voices are Windows placeholders.
+  - `measure_core.py`; screenshots in `docs/screenshots/e1b/`.
+  - No new packages.
 - 2026-12-24 (E1a, locks that Windows won't report):
   - If Windows refuses to report its lock screen, Eva locks at once, cancels waiting approvals and Windows Hello requests, and says why. It asks again every 30 seconds and afterwards needs Windows Hello or the recovery code. Setting up and recovering stay possible, and open nothing meanwhile.
   - The recovery window at start-up warns in that case and clears a half-typed code after a minute.
