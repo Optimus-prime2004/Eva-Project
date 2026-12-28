@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import io
+import threading
 import time
+import tracemalloc
 import zipfile
 import zlib
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
@@ -13,6 +16,7 @@ import pytest
 
 from eva.core.assistant.finding import Find, finding
 from eva.core.services.workspaces import FolderError
+from eva.infra.document_process import DocumentReader
 from eva.infra.documents import DocumentError, docx_text, pdf_text
 from eva.infra.workspace import LocalFolders
 
@@ -145,3 +149,128 @@ def test_folders_list_search_and_read_documents(tmp_path: Path) -> None:
             reader.read_exact(root, name)
         with pytest.raises(FolderError):
             reader.write(root, name, "", "x")
+
+
+# -- hostile files -------------------------------------------------------------------------------
+
+
+def longest_silence(work: Callable[[], object]) -> float:
+    """How long the other threads had to wait while ``work`` ran on one of its own."""
+    worker = threading.Thread(target=work)
+    worker.start()
+    longest, last = 0.0, time.monotonic()
+    while worker.is_alive():
+        time.sleep(0.005)
+        now = time.monotonic()
+        longest, last = max(longest, now - last), now
+    return longest
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"BT (" + rb"\(" * 60_000, b"BT (a" + b" " * 300_000 + b"b) Tj ET", b"BT " + b"(" * 200_000],
+    ids=["never closed", "spaces", "brackets"],
+)
+def test_a_hostile_pdf_never_holds_up_the_window(tmp_path: Path, content: bytes) -> None:
+    (tmp_path / "evil.pdf").write_bytes(make_pdf(content))
+    reader = LocalFolders()
+    root = reader.check_folder(str(tmp_path))
+
+    def work() -> None:
+        with suppress(FolderError):
+            reader.read(root, "evil.pdf")
+
+    began = time.monotonic()
+    assert longest_silence(work) < 0.7
+    assert time.monotonic() - began < 5
+
+
+def test_a_reader_that_never_answers_is_ended() -> None:
+    with DocumentReader(seconds=0.4, program="import time; time.sleep(60)") as reader:
+        began = time.monotonic()
+        with pytest.raises(DocumentError, match="too long"):
+            reader.read(".pdf", b"%PDF-", lambda: False)
+        assert time.monotonic() - began < 5 and not reader.running
+
+
+def test_a_canceled_reader_is_ended() -> None:
+    with DocumentReader(program="import time; time.sleep(60)") as reader:
+        with pytest.raises(DocumentError):
+            reader.read(".pdf", b"%PDF-", lambda: True)
+        assert not reader.running
+
+
+def test_one_reader_reads_many_files_and_ends_after_them() -> None:
+    with DocumentReader() as reader:
+        for name in ("Invoice 1", "மொத்தம் 2"):
+            assert reader.read(".docx", make_docx(name), lambda: False) == name
+        with pytest.raises(DocumentError):
+            reader.read(".docx", b"junk", lambda: False)
+        assert reader.read(".pdf", make_pdf(b"BT (Last one) Tj ET"), lambda: False) == "Last one"
+        assert reader.running
+    assert not reader.running
+
+
+def deep_pdf(levels: int) -> bytes:
+    tree = b"".join(
+        b"%d 0 obj << /Type /Pages /Kids [%d 0 R] >> endobj\n" % (i, i + 1)
+        for i in range(2, levels)
+    )
+    page = b"%d 0 obj << /Type /Page /Contents 1 0 R >> endobj\n" % levels
+    return (
+        b"%PDF-1.4\n9999 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+        + tree
+        + page
+        + (b"1 0 obj << /Length 40 >>\nstream\nBT (Deep words here) Tj ET\nendstream endobj")
+    )
+
+
+def test_odd_pdfs_are_read_or_refused_but_never_break() -> None:
+    assert pdf_text(make_pdf(rb"BT (total\8\9 amount) Tj ET")) == "total89 amount"
+    assert pdf_text(deep_pdf(3000)) == "Deep words here"
+
+
+def test_one_bad_file_does_not_end_a_search(tmp_path: Path) -> None:
+    (tmp_path / "a.pdf").write_bytes(make_pdf(b"BT (" + rb"\(" * 60_000))
+    (tmp_path / "b.pdf").write_bytes(b"%PDF-1.4\n" + bytes(range(256)) * 50)
+    (tmp_path / "c.pdf").write_bytes(make_pdf(b"BT (Chennai office) Tj ET"))
+    reader = LocalFolders()
+    root = reader.check_folder(str(tmp_path))
+    assert [m.path for m in reader.search(root, "chennai", lambda: False)] == ["c.pdf"]
+
+
+def nested_docx(xml: str) -> bytes:
+    box = io.BytesIO()
+    with zipfile.ZipFile(box, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr("word/document.xml", f"<w:document {_NS}>{xml}</w:document>")
+    return box.getvalue()
+
+
+def test_a_text_box_in_word_is_read_once() -> None:
+    inner = "<w:p><w:r><w:t>box text</w:t></w:r></w:p>"
+    text = docx_text(nested_docx(
+        f"<w:p><w:r><w:t>Outer</w:t></w:r>{inner}<w:r><w:t>after</w:t></w:r></w:p>"
+    ))  # fmt: skip
+    assert text.split("\n") == ["Outer", "box text", "after"]
+
+
+def test_paragraphs_inside_each_other_take_no_memory() -> None:
+    depth = 3000
+    data = nested_docx("<w:p>" * depth + f"<w:t>{'x' * 100_000}</w:t>" + "</w:p>" * depth)
+    tracemalloc.start()
+    assert len(docx_text(data)) == 100_000
+    assert tracemalloc.get_traced_memory()[1] < 20_000_000
+    tracemalloc.stop()
+
+
+def test_a_long_word_document_stops_at_the_limit() -> None:
+    assert len(docx_text(make_docx("word " * 100_000, "word " * 200_000))) == 1_000_000
+
+
+def test_a_document_cannot_fill_the_memory() -> None:
+    greedy = "x = bytearray(900_000_000); import time; time.sleep(30)"
+    with DocumentReader(program=greedy) as reader:
+        began = time.monotonic()
+        with pytest.raises(DocumentError, match="damaged"):
+            reader.read(".pdf", b"%PDF-", lambda: False)
+        assert time.monotonic() - began < 8

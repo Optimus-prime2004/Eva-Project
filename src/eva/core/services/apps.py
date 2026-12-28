@@ -64,8 +64,8 @@ def add_app(program: str) -> Protected:
 
 _VERB = re.compile(
     r"^(?:open|launch|start|run)\s+(?:up\s+)?(?:the\s+|my\s+)?(?P<a>.+?)(?:\s+(?:app|program|"
-    r"application))?$|^(?P<b>.+?)(?:[\s-]*(?:ah|ai|a|ஐ|ை))?\s+(?:open|start)\s+(?:pannu|"
-    r"pannunga|panu)$|^(?P<c>.+?)(?:[\s-]*(?:ah|ai|a))?\s+thira(?:ndhu)?$|"
+    r"application))?$|^(?P<b>.+?)(?:[\s-]*(?:ah|ai|a|ஐ|ை))?\s+(?:open|start|ஓபன்)\s+(?:pannu|"
+    r"pannunga|pannuda|pannidu|panu|பண்ணு|பண்ணுங்க|செய்)$|^(?P<c>.+?)(?:[\s-]*(?:ah|ai|a))?\s+thira(?:ndhu)?$|"
     r"^(?P<d>.+?)\s+திற(?:க்கவும்|ந்து விடு|ங்க)?$",
     re.I,
 )
@@ -145,9 +145,11 @@ class AppService:
 
     def named(self, name: str) -> App | None:
         """Only a program on the list, by its whole name."""
-        wanted = _same(name)
+        wanted = {_same(name)}
+        if name.endswith("ை"):  # "பிரவுசரை": the browser, as the thing to open
+            wanted.add(_same(name[:-1] + "்"))
         for app in self.all():
-            if wanted and wanted in {_same(n) for n in (app.name, *app.also)}:
+            if wanted & {_same(n) for n in (app.name, *app.also)} - {""}:
                 return app
         return None
 

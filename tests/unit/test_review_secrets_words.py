@@ -118,9 +118,12 @@ def test_requests_and_questions_are_told_apart(text: str, intent: Intent) -> Non
         ("remember to call mom at 5 pm tomorrow", "remind me to call mom tomorrow at 5:00 pm"),
         (
             "set a reminder to plan the morning meeting at 5:30",
-            "remind me to plan morning meeting at 5:30",
+            "remind me to plan the morning meeting at 5:30",
         ),
-        ("set a reminder to buy an evening gown at 5:30", "remind me to buy evening gown at 5:30"),
+        (
+            "set a reminder to buy an evening gown at 5:30",
+            "remind me to buy an evening gown at 5:30",
+        ),
         (
             "set a reminder to call mum tomorrow morning at 8",
             "remind me to call mum tomorrow at 8:00 am",

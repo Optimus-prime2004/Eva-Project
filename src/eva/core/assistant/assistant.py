@@ -39,19 +39,27 @@ from eva.core.ai.intents import (
 )
 from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
-from eva.core.ai.model import PROBLEM_TEXT, Ask, Message, ModelProblem, Role
+from eva.core.ai.model import PROBLEM_TEXT, ModelProblem
 from eva.core.assistant.conversation import CommandService, Turn
-from eva.core.assistant.finding import finding
+from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
-from eva.core.assistant.phrases import answer_in_english, reminder_in_english, without_time
-from eva.core.assistant.planning import FocusEnd, planned
+from eva.core.assistant.phrases import (
+    answer_in_english,
+    refused,
+    reminder_in_english,
+    without_time,
+)
+from eva.core.assistant.planning import FocusEnd, Plan, Reminders, Save, Show, neat, planned
 from eva.core.assistant.plans import PlanAnswers
+from eva.core.assistant.sorting import sort_ask, worth_sorting
+from eva.core.code.checks import Code, check, language_of, pasted
 from eva.core.domain.models import JsonValue, Origin
 from eva.core.policy.decisions import PolicyContext
 from eva.core.policy.preview import clock_text
 from eva.core.services.apps import AppService
 from eva.core.services.controls import LockedError
 from eva.core.services.memory import MemoryRefusedError, MemoryService, check_memory
+from eva.core.services.planner import Kind
 from eva.core.services.workspaces import SCREEN_ID, Attachment
 
 MAX_TALK = 6000  # characters a message may have when a model can read it
@@ -67,6 +75,7 @@ ASK_TO_SAVE_HERE = (
 )
 NOTHING_REMEMBERED = 'I don\'t remember anything about you yet. Say "remember that ..." to start.'
 FORGOTTEN = "Done. I've forgotten this conversation."
+NOTHING_DONE = "OK. I haven't done anything."
 LOOKING = "Looking in your workspace folders..."
 SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you approve."
 NO_APP = (
@@ -82,37 +91,28 @@ NO_ANSWER = "The AI model gave no answer. Try asking in another way."
 
 type SystemReport = Callable[[], str]
 
-_SORT_KINDS = ("conversation", "reminder", "note", "message", "email", "call", "booking", "other")
-_SORT_SCHEMA: JsonValue = {
-    "type": "object",
-    "properties": {
-        "kind": {"type": "string", "enum": list(_SORT_KINDS)},
-        "what": {"type": "string"},
-        "when": {"type": "string"},
-    },
-    "required": ["kind", "what", "when"],
-}
-_SORT_TEXT = """Sort the owner's message. It may be English, Tamil or Tamil in English letters.
-kind: "reminder" only if they want to be reminded or must not forget something; "message", \
-"email", "call", "booking" or "note" only if they ask you to do that for them; else "conversation".
-what: for a reminder, what it is about, in the owner's own words, without the time. Else "".
-when: for a reminder, only the day and time they gave, in English, like "tomorrow at 8 am". \
-"" if they gave none. Never invent a time.
-Answer only with JSON."""
-_SORTED = {
+# What a model may sort a message as, and what Eva then does. Anything else is a conversation.
+_MISSING = {
     "message": Intent.WHATSAPP,
     "email": Intent.EMAIL,
     "call": Intent.CALL,
     "booking": Intent.BOOKING,
 }
-# Words that make a request worth sorting: a time, a day, or not wanting to forget.
-_CUE = re.compile(
-    r"\b(?:\d{1,2}(?::\d{2})?\s?(?:am|pm)|tomorrow|tonight|naa?lai\w*|innai\w*|innik\w*|mani\w*|"
-    r"in \d+ (?:min|hour)\w*|forget|marakk\w*|maran\w*|miss|make sure|alert|notify|alarm)\b"
-    r"|நாளை|இன்று|இன்னைக்கு|மணி|மறக்|அலாரம்",
+_LISTS: dict[str, Plan] = {
+    "list_reminders": Reminders(),
+    "list_notes": Show(Kind.NOTE),
+    "list_tasks": Show(Kind.TASK),
+    "list_calendar": Show(Kind.EVENT),
+}
+_SAVES = {"note": Intent.NOTE, "task": Intent.TASK, "calendar": Intent.CALENDAR}
+_TALKS = {"translate": Intent.TRANSLATE, "code": Intent.CODE_WRITE}
+_KNOWN = {"pc_status": Intent.SYSTEM, "date_time": Intent.TIME}
+_REMEMBER = re.compile(r"^remember (?:that |this[:,]? )?(?P<fact>.+)|^note that (?P<note>.+)", re.I)
+_REMEMBER_TAMIL = re.compile(
+    r"^(?P<fact>.+?)\s+(?:nu|nnu|endru|enru|என்று)\s+(?:remember\b|(?:gn|ny|nj)[aiy]*bagam|"
+    r"நினைவில்|ஞாபகத்தில்)",
     re.I,
 )
-_REMEMBER = re.compile(r"^remember (?:that |this[:,]? )?(?P<fact>.+)|^note that (?P<note>.+)", re.I)
 _CALL_ME = re.compile(r"^(?:call me|my name is)\s+(?P<name>.+)", re.I)
 _TASKS = {
     Intent.TRANSLATE: (
@@ -215,6 +215,11 @@ class Assistant:
         turn = self._commands.handle(text, origin)
         if turn.understood:
             return turn
+        if refused(text):
+            return Turn(NOTHING_DONE)
+        ctx = self._context()
+        if isinstance(planned(text, ctx.now, ctx.zone), Reminders):
+            return None  # asked about the reminders there are, not for a new one
         if recognise(text) is Intent.REMINDER:
             form = reminder_in_english(plain_request(text))
             if form is not None:
@@ -236,13 +241,16 @@ class Assistant:
             return Turn(PAUSED_REPLY)
         model = self.model
         if model is None:
-            return Turn(PROBLEM_TEXT[ModelProblem.OFF])
+            found = self._syntax(text, intent)
+            return Turn(" ".join(filter(None, (found, PROBLEM_TEXT[ModelProblem.OFF]))))
         if len(text) > MAX_TALK:
             return Turn(TOO_LONG)
-        if self._attached is None and len(text) <= 300 and _CUE.search(text):
-            messages = (Message(Role.SYSTEM, _SORT_TEXT), Message(Role.OWNER, text))
-            ask = Ask(messages, max_tokens=120, temperature=0.0, schema=_SORT_SCHEMA)
-            return Turn("", job=Job(self._epoch, JobKind.SORT, model, ask, text, origin))
+        if (
+            self._attached is None
+            and intent is Intent.CONVERSATION
+            and worth_sorting(plain_request(text))
+        ):
+            return Turn("", job=Job(self._epoch, JobKind.SORT, model, sort_ask(text), text, origin))
         return Turn("", job=self._chat(text, origin, model, intent))
 
     def _by_feature(self, text: str, origin: Origin) -> Turn | None:
@@ -256,13 +264,14 @@ class Assistant:
         if ctx.paused and not isinstance(plan, FocusEnd):
             return Turn(PAUSED_REPLY)
         if plan is not None:
-            return self._plans.answer(
-                plan, ctx.now, ctx.zone, private=self._private(), temporary=self.temporary
-            )
+            return self._planned(plan)
         if find is not None:
             return Turn(LOOKING, find=find)
         if name is None or recognise(text) is not Intent.OPEN_APP:
             return None
+        return self._open(name, origin)
+
+    def _open(self, name: str, origin: Origin) -> Turn:
         if not self._apps.available:
             return Turn("I can't open programs here.")
         try:
@@ -274,11 +283,18 @@ class Assistant:
             return Turn(NO_APP.format(known=known))
         return self._commands.propose(self._apps.proposal(app), origin)
 
+    def _planned(self, plan: Plan) -> Turn:
+        ctx = self._context()
+        return self._plans.answer(
+            plan, ctx.now, ctx.zone, private=self._private(), temporary=self.temporary
+        )
+
     def _chat(self, text: str, origin: Origin, model: str, intent: Intent) -> Job:
         ctx = self._context()
         prefs = self.preferences()
         local = ctx.now.astimezone(ZoneInfo(ctx.zone))
         attached = self._attached
+        task = _TASKS.get(intent, _TASKS[Intent.DOCUMENT] if attached else "")
         ask = self._dialogue.ask(
             text,
             prefs,
@@ -288,11 +304,23 @@ class Assistant:
             material=""
             if attached is None
             else untrusted(attached.name, cut(attached.text, ATTACHMENT_TOKENS)),
-            task=_TASKS.get(intent, _TASKS[Intent.DOCUMENT] if attached else ""),
+            task=" ".join(filter(None, (task, self._syntax(text, intent)))),
         )
         if attached is not None:  # room for the file: what was said before matters less
             ask = replace(ask, messages=(ask.messages[0], *ask.messages[-2:]))
         return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
+
+    def _syntax(self, text: str, intent: Intent) -> str:
+        """What a plain syntax check says about the code this message is about, or ""."""
+        if intent not in (Intent.CODE_EXPLAIN, Intent.CODE_DEBUG):
+            return ""
+        code = pasted(text)
+        if code is None and (file := self._attached) is not None and not file.shortened:
+            code = Code(file.text, language_of(file.name))
+        found = None if code is None else check(code)
+        if code is None or found is None:
+            return ""
+        return f"A {code.language} syntax check stops at line {found.line}: {found.message}."
 
     def preferences(self) -> Preferences:
         def choice(key: str, allowed: tuple[str, ...], default: str) -> str:
@@ -364,6 +392,8 @@ class Assistant:
         asked = plain_request(text)
         if match := _REMEMBER.match(asked):
             fact = match.group("fact") or match.group("note")
+        elif match := _REMEMBER_TAMIL.match(asked):
+            fact = match.group("fact")
         elif match := _CALL_ME.match(asked):
             fact = f"Call me {match.group('name')}"
         else:
@@ -421,8 +451,8 @@ class Assistant:
             return None
         return Job(self._epoch, JobKind.SUMMARY, model, ask)
 
-    def _talk_instead(self, job: Job) -> Turn:
-        return Turn("", job=self._chat(job.text, job.origin, job.model, Intent.CONVERSATION))
+    def _talk_instead(self, job: Job, intent: Intent = Intent.CONVERSATION) -> Turn:
+        return Turn("", job=self._chat(job.text, job.origin, job.model, intent))
 
     def _sorted(self, job: Job, text: str) -> Turn:
         """The model's form is a suggestion. Only what the owner really wrote is used from it."""
@@ -432,23 +462,46 @@ class Assistant:
             return self._talk_instead(job)
         if not isinstance(form, dict):
             return self._talk_instead(job)
-        kind = form.get("kind")
-        if isinstance(kind, str) and (intent := _SORTED.get(kind)) is not None:
-            return Turn(NOT_YET[intent].reply, NOT_AVAILABLE_LABEL)
-        if kind == "note":
-            return Turn(HOW[Intent.NOTE])
-        what = form.get("what")
-        if kind != "reminder" or not isinstance(what, str) or not what.strip():
+        kind, what = form.get("kind"), form.get("what")
+        if not isinstance(kind, str) or not isinstance(what, str):
+            return self._talk_instead(job)
+        what = " ".join(what.split())[:200]
+        if kind in _MISSING:
+            return Turn(NOT_YET[_MISSING[kind]].reply, NOT_AVAILABLE_LABEL)
+        if kind in _LISTS:
+            return self._planned(_LISTS[kind])
+        if kind in _KNOWN:
+            return self._known(_KNOWN[kind], job.text)
+        if kind in _TALKS:
+            return self._talk_instead(job, _TALKS[kind])
+        if kind == "open_program" and what:
+            return self._open(what, job.origin)
+        if kind == "find_file" and what and _same_words(what, job.text):
+            return Turn(LOOKING, find=Find(words=what))
+        if kind in _SAVES:
+            return self._sorted_plan(kind, what, job)
+        if kind != "reminder" or not what:
             return self._talk_instead(job)
         # The day and time come from the owner's words, read by Eva's own rules, never from the
         # model. If there is none, Eva asks.
         said, when = without_time(plain_request(job.text))
-        what, _ = without_time(" ".join(what.split())[:200])
+        what, _ = without_time(what)
         if not _same_words(what, said):
             what = said
         words = reminder_in_english(f"remind me to {what} {when}")
         turn = self._commands.handle(words or job.text, job.origin)
         return turn if turn.understood else self._talk_instead(job)
+
+    def _sorted_plan(self, kind: str, what: str, job: Job) -> Turn:
+        if not _same_words(what, job.text):
+            return Turn(HOW[_SAVES[kind]])
+        if kind != "calendar":
+            return self._planned(Save(Kind.NOTE if kind == "note" else Kind.TASK, neat(what)))
+        _, when = without_time(plain_request(job.text))
+        ctx = self._context()
+        what, _ = without_time(what)
+        plan = planned(f"schedule {what} {when}", ctx.now, ctx.zone)
+        return Turn(HOW[Intent.CALENDAR]) if plan is None else self._planned(plan)
 
 
 def _same_words(what: str, said: str) -> bool:

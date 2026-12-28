@@ -18,6 +18,7 @@ from eva.core.assistant.planning import (
     FocusEnd,
     NeedTime,
     Plan,
+    Reminders,
     Save,
     Show,
 )
@@ -28,6 +29,8 @@ from eva.core.services.planner import Item, Kind, PlannerError, PlannerService, 
 
 PRIVATE = "Private mode is on, so I don't show or save anything here. Your Planner page has it."
 TEMPORARY = "This is a temporary conversation, so I save nothing from it."
+PRIVATE_REMINDERS = "Private mode is on, so I don't show your reminders here."
+CANCEL_HINT = "Each reminder has its own Cancel button on the Reminders page."
 SETUP = "Set up Windows Hello first. Then I can keep notes, tasks and your calendar."
 _NAMES = {Kind.NOTE: "note", Kind.TASK: "task", Kind.EVENT: "calendar entry"}
 _MANY = {Kind.NOTE: "notes", Kind.TASK: "tasks", Kind.EVENT: "calendar entries"}
@@ -61,6 +64,8 @@ class PlanAnswers:
             match plan:
                 case Agenda():
                     return Turn(self.briefing(now, zone, private=private))
+                case Reminders(cancel=cancel):
+                    return Turn(self._reminders(now, zone, cancel=cancel, private=private))
                 case _ if private:
                     return Turn(PRIVATE)
                 case Save():
@@ -121,6 +126,18 @@ class PlanAnswers:
             Kind.EVENT: _count(len(items), "calendar entry", "calendar entries") + " to come",
         }[kind]
         return "\n".join([f"{head}:", *lines])
+
+    def _reminders(self, now: datetime, zone: str, *, cancel: bool, private: bool) -> str:
+        if private:
+            return f"{PRIVATE_REMINDERS} {CANCEL_HINT}" if cancel else PRIVATE_REMINDERS
+        due = sorted((r for r in self._due() if r[1] >= now), key=lambda r: r[1])
+        if not due:
+            return "You have no reminders to come."
+        lines = [f"{_count(len(due), 'reminder', 'reminders')} to come:"]
+        lines += [f"- {format_when(at, zone, now)}: {text}" for text, at in due[:MOST]]
+        if len(due) > MOST:
+            lines.append(f"{len(due) - MOST} more are on the Reminders page.")
+        return "\n".join([*lines, CANCEL_HINT] if cancel else lines)
 
     def _finish(self, text: str) -> str:
         wanted = text.casefold()

@@ -13,14 +13,13 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QPlainTextEdit,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from eva.core.application import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
-from eva.desktop.ui.widgets import button, clear_layout, label, show_lines, wrapped
+from eva.desktop.ui.widgets import CodeView, button, clear_layout, label, wrapped
 
 NOTES_BESIDE = 560  # px: from this width a note sits beside its command, below it when narrower
 CODE_LINES = 18  # a longer piece of code scrolls
@@ -112,15 +111,9 @@ class CodeBlock(QFrame):
             head.addWidget(self.compare_button)
         head.addWidget(self.copy_button)
         box.addLayout(head)
-        self.view = QPlainTextEdit(code)
-        self.view.setReadOnly(True)
-        self.view.setProperty("role", "codeView")
+        self.view = CodeView(code, min(CODE_LINES, code.count("\n") + 1), "Code from Eva")
         self.view.setFrameShape(QFrame.Shape.NoFrame)
-        self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.view.setAccessibleName("Code from Eva")
-        self.view.setTabChangesFocus(True)
         self.view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        show_lines(self.view, min(CODE_LINES, code.count("\n") + 1))
         box.addWidget(self.view)
 
     def _copy(self) -> None:

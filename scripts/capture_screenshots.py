@@ -71,7 +71,12 @@ def total(items):
 ```
 
 It returns 0 for an empty list."""
-CODE = "def total(prices):\n    result = 0\n    for price in prices:\n        result = price\n    return result\n"
+CODE = """def total(prices):
+    result = 0
+    for price in prices:
+        result = price
+    return result
+"""
 FIXED = CODE.replace("result = price", "result += price")
 SCREEN_TEXT = """Traceback (most recent call last):
   File "prices.py", line 4, in total

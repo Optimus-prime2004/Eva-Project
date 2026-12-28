@@ -9,16 +9,20 @@ from __future__ import annotations
 
 import io
 import re
+import struct
+import sys
 import time
 import zipfile
 import zlib
 from collections.abc import Callable
+from typing import BinaryIO
 from xml.etree import ElementTree
 
 MAX_DOCUMENT = 15_000_000  # bytes of the file
 MAX_UNPACKED = 30_000_000
 MAX_TEXT = 1_000_000
 SECONDS = 8.0
+_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
@@ -30,6 +34,7 @@ NO_TEXT = (
     "Eva can't read the text of that PDF. It may be a scan, protected, or stored in a way this "
     "version doesn't know."
 )
+BROKEN = "Eva can't read that file. It may be damaged."
 
 
 # -- Word ----------------------------------------------------------------------------------------
@@ -49,22 +54,62 @@ def docx_text(data: bytes) -> str:
         text = raw.decode("utf-8-sig")
         if any(sign in text for sign in ("\0", "<!DOCTYPE", "<!ENTITY")):
             raise DocumentError("Eva can't read that Word document.")
-        parser = ElementTree.XMLParser(encoding="utf-8")  # noqa: S314 - see above
-        root = ElementTree.fromstring(text.encode(), parser=parser)  # noqa: S314
+        words = _Words()
+        parser = ElementTree.XMLParser(target=words, encoding="utf-8")  # noqa: S314 - see above
+        for start in range(0, len(text), 65536):
+            parser.feed(text[start : start + 65536].encode())
+            if words.size > MAX_TEXT:
+                break
+        else:
+            parser.close()
     except UnicodeDecodeError, ElementTree.ParseError:
         raise DocumentError("Eva can't read that Word document.") from None
-    lines: list[str] = []
-    for paragraph in root.iter(f"{_W}p"):
-        said: list[str] = []
-        for node in paragraph.iter():
-            if node.tag == f"{_W}t":
-                said.append(node.text or "")
-            elif node.tag == f"{_W}tab":
-                said.append("\t")
-            elif node.tag in (f"{_W}br", f"{_W}cr"):
-                said.append("\n")
-        lines.append("".join(said))
-    return "\n".join(lines).strip()[:MAX_TEXT]
+    return words.text().strip()[:MAX_TEXT]
+
+
+class _Words:
+    """Takes the text as the parser meets it, each piece once. No tree is built, so a document
+    can't fill the memory by nesting."""
+
+    def __init__(self) -> None:
+        self.size = 0
+        self._said: list[str] = []
+        self._inside = False  # a text element
+        self._twice = 0  # inside the copy Word keeps for old programs
+
+    def _add(self, text: str) -> None:
+        self._said.append(text)
+        self.size += len(text)
+
+    def start(self, tag: str, _facts: dict[str, str]) -> None:
+        if self._twice or tag == _FALLBACK:
+            self._twice += 1
+        elif tag == f"{_W}t":
+            self._inside = True
+        elif tag == f"{_W}tab":
+            self._add("\t")
+        elif tag in (f"{_W}br", f"{_W}cr"):
+            self._add("\n")
+        elif tag == f"{_W}p" and self._said and self._said[-1] != "\n":
+            self._add("\n")  # a text box begins inside a line
+
+    def end(self, tag: str) -> None:
+        if self._twice:
+            self._twice -= 1
+        elif tag == f"{_W}t":
+            self._inside = False
+        elif tag == f"{_W}p":
+            self._add("\n")
+
+    def data(self, text: str) -> None:
+        if self._inside and not self._twice:
+            self._add(text)
+
+    def close(self) -> None:
+        pass
+
+    def text(self) -> str:
+        return "".join(self._said)
 
 
 # -- PDF -----------------------------------------------------------------------------------------
@@ -72,7 +117,8 @@ def docx_text(data: bytes) -> str:
 _OBJECT = re.compile(rb"(?<!\d)(\d{1,8})\s+\d{1,5}\s+obj\b")
 _REF = re.compile(rb"(\d{1,8})\s+\d{1,5}\s+R\b")
 _TOKEN = re.compile(
-    rb"\((?P<s>(?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*)\)|<(?P<h>[0-9A-Fa-f\s]*)>|/(?P<n>[^\s/<>\[\]()%]+)|"
+    rb"\((?P<s>(?:[^()\\]++|\\.|\((?:[^()\\]++|\\.)*+\))*+)\)|"
+    rb"(?P<never>\((?:[^()\\]++|\\.)*+)|<(?P<h>[0-9A-Fa-f\s]*)>|/(?P<n>[^\s/<>\[\]()%]+)|"
     rb"(?P<x>[-+]?\d*\.?\d+)|(?P<o>[A-Za-z'\"*]+)|(?P<b>[\[\]])",
     re.S,
 )
@@ -154,25 +200,28 @@ class _Pdf:
         ordered: list[bytes] = []
         seen: set[int] = set()
 
-        def walk(number: int, inherited: bytes) -> None:
-            if number in seen or len(seen) > 5000:
-                return
+        def visit(number: int, inherited: bytes) -> list[tuple[int, bytes]]:
+            """The pages below this one, or none if it is a page."""
             seen.add(number)
             body = self.objects.get(number, b"")
             if re.search(rb"/Type\s*/Pages\b", body):
                 kids = re.search(rb"/Kids\s*\[(.*?)\]", body, re.S)
                 mine = body if b"/Resources" in body else inherited
-                for ref in _REF.finditer(kids[1] if kids else b""):
-                    walk(int(ref[1]), mine)
-            elif re.search(rb"/Type\s*/Page\b", body):
+                return [(int(ref[1]), mine) for ref in _REF.finditer(kids[1] if kids else b"")]
+            if re.search(rb"/Type\s*/Page\b", body):
                 inherited = b"" if b"/Resources" in body else self.look(inherited, b"Resources")
                 ordered.append(body + (b"/Resources " + inherited if inherited else b""))
+            return []
 
         for body in self.objects.values():
             if re.search(rb"/Type\s*/Catalog\b", body) and (
                 root := re.search(rb"/Pages\s+(\d+)\s+\d+\s+R", body)
             ):
-                walk(int(root[1]), b"")
+                left = [(int(root[1]), b"")]
+                while left and len(seen) <= 5000:
+                    number, inherited = left.pop()
+                    if number not in seen:
+                        left.extend(reversed(visit(number, inherited)))
         return ordered or [b for b in self.objects.values() if re.search(rb"/Type\s*/Page\b", b)]
 
 
@@ -185,10 +234,10 @@ class _Font:
             self._read(pdf.stream(int(match[1])))
 
     def _read(self, table: bytes) -> None:
-        for block in re.findall(rb"beginbfchar(.*?)endbfchar", table, re.S):
+        for block in _between(table, b"beginbfchar", b"endbfchar"):
             for code, text in re.findall(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f\s]+)>", block):
                 self.known[int(code, 16)] = _utf16(text)
-        for block in re.findall(rb"beginbfrange(.*?)endbfrange", table, re.S):
+        for block in _between(table, b"beginbfrange", b"endbfrange"):
             for low, high, text, many in _RANGE.findall(block):
                 start, end = int(low, 16), min(int(high, 16), int(low, 16) + 65535)
                 if many:
@@ -209,6 +258,11 @@ class _Font:
         return "".join(self.known.get(b, p) for b, p in zip(raw, plain, strict=True))
 
 
+def _between(table: bytes, start: bytes, end: bytes) -> list[bytes]:
+    parts = table.split(start)[1:]
+    return [part[: part.find(end)] for part in parts if end in part]
+
+
 def _utf16(text: bytes) -> str:
     digits = re.sub(rb"\s", b"", text)
     try:
@@ -221,7 +275,7 @@ def _utf16(text: bytes) -> str:
 def _string(raw: bytes) -> bytes:
     def one(match: re.Match[bytes]) -> bytes:
         said = match[1]
-        if said[:1].isdigit():
+        if said[:1] in b"01234567":
             return bytes([int(said, 8) & 255])
         return b"" if said in (b"\n", b"\r\n", b"\r") else _ESCAPES.get(said, said)
 
@@ -242,6 +296,8 @@ def _page_text(content: bytes, fonts: dict[bytes, _Font], late: Callable[[], boo
         if index % 5000 == 0 and late():
             break
         kind = token.lastgroup or ""
+        if kind == "never":  # a text that doesn't end
+            continue
         if kind != "o":
             stack.append((kind, token[kind]))
             del stack[:-4000]
@@ -306,10 +362,34 @@ def pdf_text(data: bytes, seconds: float = SECONDS) -> str:
         text = _page_text(b"\n".join(streams), fonts, late)
         pages.append(text)
         size += len(text)
-    whole = re.sub(r"[ \t]+\n", "\n", "\n\n".join(p.strip() for p in pages)).strip()
+    lines = "\n\n".join(p.strip() for p in pages).split("\n")
+    whole = "\n".join(line.rstrip(" \t") for line in lines).strip()
     readable = sum(c.isalnum() or c in " \n.,;:-()\u200c\u200d" or ord(c) > 0x900 for c in whole)
     if len(re.sub(r"\s", "", whole)) < 3 or whole.count("\ufffd") > len(whole) * 0.1:
         raise DocumentError(NO_TEXT)
     if readable < len(whole) * 0.7:
         raise DocumentError(NO_TEXT)
     return whole[:MAX_TEXT]
+
+
+# -- as a process of its own ---------------------------------------------------------------------
+
+
+def serve(source: BinaryIO, target: BinaryIO) -> None:
+    """Read documents until ``source`` ends. document_process.py says what goes back and forth."""
+    while len(head := source.read(5)) == 5:
+        kind, size = struct.unpack("<cI", head)
+        data = source.read(size)
+        try:
+            sign, said = b"t", docx_text(data) if kind == b"w" else pdf_text(data)
+        except DocumentError as problem:
+            sign, said = b"e", str(problem)
+        except Exception:  # a file nobody thought of is the file's fault
+            sign, said = b"e", BROKEN
+        body = said.encode("utf-8", "replace")
+        target.write(struct.pack("<cI", sign, len(body)) + body)
+        target.flush()
+
+
+if __name__ == "__main__":
+    serve(sys.stdin.buffer, sys.stdout.buffer)

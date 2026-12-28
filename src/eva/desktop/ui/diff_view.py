@@ -14,10 +14,10 @@ from PySide6.QtGui import (
     QTextCharFormat,
     QTextDocument,
 )
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from eva.desktop.ui.brand import app_icon
-from eva.desktop.ui.widgets import button, fit_window, ink, show_lines, wrapped
+from eva.desktop.ui.widgets import CodeView, button, fit_window, ink, wrapped
 
 SHOWN_LINES = 14
 
@@ -34,23 +34,24 @@ class _Colours(QSyntaxHighlighter):
             self.setFormat(0, len(text), look)
 
 
-class DiffView(QPlainTextEdit):
+class DiffView(CodeView):
     def __init__(self, lines: str) -> None:
-        super().__init__(lines)
-        self.setReadOnly(True)
-        self.setProperty("role", "codeView")
-        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.setTabChangesFocus(True)
-        self.setAccessibleName("Changed lines. A plus is added, a minus is taken out.")
+        shown = max(3, min(SHOWN_LINES, lines.count("\n") + 1))
+        super().__init__(lines, shown, "Changed lines. A plus is added, a minus is taken out.")
         self._colours = _Colours(self.document())
-        show_lines(self, max(3, min(SHOWN_LINES, lines.count("\n") + 1)))
 
 
 class ChangeDialog(QDialog):
     """Compare first. The button only asks for an approval; nothing is written from here."""
 
     def __init__(
-        self, parent: QWidget | None, path: str, summary: str, lines: str, ask: Callable[[], None]
+        self,
+        parent: QWidget | None,
+        path: str,
+        summary: str,
+        lines: str,
+        ask: Callable[[], None],
+        problem: str = "",
     ) -> None:
         super().__init__(parent)
         self._ask = ask
@@ -71,6 +72,10 @@ class ChangeDialog(QDialog):
                 role="muted",
             )
         )
+        self.problem = wrapped(f"The new version has a syntax error. {problem}")
+        self.problem.setProperty("tone", "error")
+        self.problem.setVisible(bool(problem))
+        box.addWidget(self.problem)
         self.view = DiffView(lines)
         self.view.setMinimumHeight(120)
         self.view.setMaximumHeight(16_777_215)

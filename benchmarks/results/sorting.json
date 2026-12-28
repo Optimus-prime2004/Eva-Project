@@ -1,0 +1,23 @@
+{
+  "qwen2.5:1.5b-instruct-q4_K_M": {
+    "dev": "84/161",
+    "held": "78/160",
+    "conversation_taken_for_an_action": 40,
+    "seconds_median": 0.35,
+    "seconds_p90": 0.56
+  },
+  "qwen2.5:3b-instruct-q4_K_M": {
+    "dev": "98/161",
+    "held": "92/160",
+    "conversation_taken_for_an_action": 28,
+    "seconds_median": 0.54,
+    "seconds_p90": 1.09
+  },
+  "qwen3:4b-q4_K_M": {
+    "dev": "128/161",
+    "held": "129/160",
+    "conversation_taken_for_an_action": 26,
+    "seconds_median": 1.48,
+    "seconds_p90": 2.29
+  }
+}

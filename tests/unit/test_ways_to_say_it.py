@@ -1,0 +1,412 @@
+"""The same request in English, Tamil and Tanglish: refusing, dates, controls and lists.
+
+These sentences are not in benchmarks/commands, so the benchmark still measures something new.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from eva.core.ai.intents import Intent, plain_request, recognise
+from eva.core.ai.job import JobKind
+from eva.core.ai.model import Reply
+from eva.core.application import App, EvaCore
+from eva.core.assistant.conversation import Turn
+from eva.core.assistant.finding import finding
+from eva.core.assistant.interpreter import (
+    Ask,
+    Control,
+    ControlKind,
+    Propose,
+    RuleInterpreter,
+    Unrecognized,
+)
+from eva.core.assistant.phrases import refused, reminder_in_english
+from eva.core.assistant.planning import Focus, Reminders, Save, Show, planned
+from eva.core.clock import ManualClock
+from eva.core.services.planner import Kind
+from tests.helpers import make_env
+
+NOW = datetime(2026, 12, 21, 6, 0, tzinfo=UTC)  # Monday, 11:30 in India
+ZONE = "Asia/Kolkata"
+
+
+class OneProgram:
+    def built_in(self) -> list[App]:
+        return [App("calculator", "Calculator", r"C:\made-up\calc.exe", ("calc",))]
+
+    def check(self, path: str) -> tuple[str, str]:
+        return path, "Calculator"
+
+    def fingerprint(self, program: str) -> str | None:
+        return "1"
+
+    def start(self, program: str) -> None:
+        raise AssertionError("not approved")
+
+
+def understood(text: str) -> object:
+    """As Eva does it: the plain form first, then the looser ones."""
+    found = RuleInterpreter().interpret(text, NOW, ZONE, None)
+    if isinstance(found, Unrecognized):
+        form = reminder_in_english(plain_request(text))
+        assert form is not None
+        return RuleInterpreter().interpret(form, NOW, ZONE, None)
+    return found
+
+
+def due(text: str) -> tuple[str, str]:
+    found = understood(text)
+    assert isinstance(found, Propose), found
+    return str(found.proposal.params["text"]), str(found.proposal.params["due_at_utc"])[:16]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't remind me to water the plants at 6 pm",
+        "please do not open notepad",
+        "I don't need a reminder at 7 pm",
+        "no need to set an alarm for 6 am",
+        "you don't have to remind me",
+        "7 manikku remind panna venaam",
+        "notepad open pannaadha",
+        "மாலை 6 மணிக்கு நினைவூட்ட வேண்டாம்",
+        "நோட்பேட் திறக்க வேணாம்",
+        "நோட்பேட் திறக்காதே",
+    ],
+)
+def test_a_refusal_is_noticed(text: str) -> None:
+    assert refused(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't let me forget to buy milk at 6 pm",
+        "don't forget to remind me at 6 pm",
+        "remind me not to eat sweets at 5 pm",
+        "remind me that I don't want sugar at 5 pm",
+        "enakku coffee vendam",
+        "Don't call me sir",
+        "don't open the oven too early, how long should bread bake?",
+        "sweets vendam nu amma ku solla 5 pm ku remind pannu",
+        "why do people say never mind",
+    ],
+)
+def test_what_is_not_a_refusal(text: str) -> None:
+    assert not refused(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "what", "at"),
+    [
+        ("remind me on 3 January at 9 am to renew the pass", "Renew the pass", "2027-01-03T03:30"),
+        ("remind me to pay fees on December 28th at 4 pm", "Pay fees", "2026-12-28T10:30"),
+        ("remind me to stretch in half an hour", "Stretch", "2026-12-21T06:30"),
+        ("I need a reminder to lock the shop at 8 pm", "Lock the shop", "2026-12-21T14:30"),
+        ("Thursday 4 pm ku bill katta remind pannu", "Bill katta", "2026-12-24T10:30"),
+        ("velli kizhamai kaalai 10 manikku bank poga remind pannu", "Bank poga",
+         "2026-12-25T04:30"),
+        ("வியாழக்கிழமை காலை 10 மணிக்கு வங்கிக்கு போக நினைவூட்டு", "வங்கிக்கு போக",
+         "2026-12-24T04:30"),
+        ("ஜனவரி 5 காலை 9 மணிக்கு பள்ளி கட்டணம் கட்ட நினைவூட்டு", "பள்ளி கட்டணம் கட்ட",
+         "2027-01-05T03:30"),
+        ("அரை மணி நேரத்தில் அடுப்பை அணைக்க நினைவூட்டு", "அடுப்பை அணைக்க", "2026-12-21T06:30"),
+        ("naalaiku kaalai 7 manikku tablet eduka marakkama sollu", "Tablet eduka",
+         "2026-12-22T01:30"),
+        ("set an alarm for 6 am tomorrow", "Alarm", "2026-12-22T00:30"),
+        ("wake me up at 6:15 am tomorrow", "Wake up", "2026-12-22T00:45"),
+        ("naalaiku kaalai 6 manikku alarm vai", "Alarm", "2026-12-22T00:30"),
+        ("நாளை காலை 6 மணிக்கு அலாரம் வை", "Alarm", "2026-12-22T00:30"),
+    ],
+)  # fmt: skip
+def test_days_dates_and_alarms(text: str, what: str, at: str) -> None:
+    assert recognise(text) is Intent.REMINDER
+    assert due(text) == (what, at)
+
+
+def test_a_weekday_that_belongs_to_the_reminder_stays_in_it() -> None:
+    text, _ = due("tomorrow at 5 pm the Friday report anuppa remind pannu")
+    assert "Friday" in text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "remind me yesterday at 5 pm to call the bank",
+        "nethu 6 pm ku remind pannu bill katta",
+        "நேற்று காலை 9 மணிக்கு மருந்து சாப்பிட நினைவூட்டு",
+        "remind me on 31 February at 9 am to pay the bill",
+    ],
+)
+def test_a_day_that_cannot_be_is_asked_about(text: str) -> None:
+    assert isinstance(understood(text), Ask)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["remind me about it at 6 pm", "remind me of this tomorrow at 9 am"],
+)
+def test_a_reminder_about_it_needs_to_say_what(text: str) -> None:
+    assert not isinstance(understood(text), Propose)
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("Eva, stop", ControlKind.STOP),
+        ("niruthu", ControlKind.STOP),
+        ("podhum", ControlKind.STOP),
+        ("cancel pannunga", ControlKind.STOP),
+        ("நிறுத்துங்க", ControlKind.STOP),
+        ("வேண்டாம்", ControlKind.STOP),
+        ("eva va pause pannu", ControlKind.PAUSE),
+        ("ஈவாவை இடைநிறுத்து", ControlKind.PAUSE),
+        ("lock", ControlKind.LOCK),
+        ("Eva, lock yourself", ControlKind.LOCK),
+        ("eva va lock pannunga", ControlKind.LOCK),
+        ("ஈவாவை பூட்டு", ControlKind.LOCK),
+    ],
+)
+def test_controls_in_three_languages(text: str, kind: ControlKind) -> None:
+    assert RuleInterpreter().interpret(text, NOW, ZONE, None) == Control(kind)
+
+
+@pytest.mark.parametrize("text", ["stop the car", "lock the front door", "kadhava poottu"])
+def test_other_stops_and_locks_are_not_controls(text: str) -> None:
+    assert not isinstance(RuleInterpreter().interpret(text, NOW, ZONE, None), Control)
+
+
+@pytest.mark.parametrize(
+    ("text", "plan"),
+    [
+        ("list my reminders", Reminders()),
+        ("what reminders do I have?", Reminders()),
+        ("ennoda reminders ah sollu", Reminders()),
+        ("என் நினைவூட்டல்களை சொல்லு", Reminders()),
+        ("cancel my reminder", Reminders(cancel=True)),
+        ("reminder cancel pannu", Reminders(cancel=True)),
+        ("ennoda notes ah kaattunga", Show(Kind.NOTE)),
+        ("எனது குறிப்புகளை காட்டுங்க", Show(Kind.NOTE)),
+        ("30 minutes focus start pannu", Focus(30)),
+        ("40 நிமிடம் ஃபோகஸ் டைமர் ஆரம்பி", Focus(40)),
+        ("note pannu wifi box maadi la irukku", Save(Kind.NOTE, "Wifi box maadi la irukku")),
+        ("குறிப்பு எடு: சாவி மேசையில் இருக்கிறது", Save(Kind.NOTE, "சாவி மேசையில் இருக்கிறது")),
+        ("சாவி மேசையில் இருக்கிறது என்று குறித்து வை", Save(Kind.NOTE, "சாவி மேசையில் இருக்கிறது")),
+        ("பால் வாங்க வேண்டும் என்று பட்டியலில் சேர்", Save(Kind.TASK, "பால் வாங்க வேண்டும்")),
+        ("buy milk list la add pannu", Save(Kind.TASK, "Buy milk")),
+        ("நாளை மாலை 4 மணிக்கு பல் மருத்துவர் காலண்டரில் சேர்",
+         Save(Kind.EVENT, "பல் மருத்துவர்", datetime(2026, 12, 22, 10, 30, tzinfo=UTC))),
+    ],
+)  # fmt: skip
+def test_plans_in_three_languages(text: str, plan: object) -> None:
+    assert planned(text, NOW, ZONE) == plan
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "set up a python virtual environment",
+        "schedule a cron job in linux",
+        "add event listener to the button",
+        "create a task queue in python",
+        "create a task manager app in react",
+        "todo app in react with hooks",
+        "add logging to the task",
+        "write a note to my landlord about the leak",
+        "make a note taking app in python",
+        "complete the task of sorting a list",
+    ],
+)
+def test_help_with_a_job_is_not_a_planner_entry(text: str) -> None:
+    assert planned(text, NOW, ZONE) is None
+
+
+@pytest.mark.parametrize("text", ["find the bug in my file", "find the error in the file"])
+def test_something_in_the_open_file_is_not_a_search(text: str) -> None:
+    assert finding(text) is None and recognise(text) is not Intent.FILE_SEARCH
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("WhatsApp dad that dinner is ready", Intent.WHATSAPP),
+        ("Kumar ku whatsapp la good night sollu", Intent.WHATSAPP),
+        ("குமாருக்கு வாட்ஸ்அப் பண்ணு", Intent.WHATSAPP),
+        ("மருத்துவரை அழை", Intent.CALL),
+        ("மேலாளருக்கு இமெயில் அனுப்பு", Intent.EMAIL),
+        ("9 manikku taxi book pannunga", Intent.BOOKING),
+        ("டாக்ஸி புக் பண்ணு", Intent.BOOKING),
+        ("what is the Tamil word for bread?", Intent.TRANSLATE),
+        ("good night ah tamil la translate pannu", Intent.TRANSLATE),
+        ("idha english la sollu: enakku thookam varudhu", Intent.TRANSLATE),
+        ("இதை ஆங்கிலத்தில் மாற்று: நான் வீட்டில் இருக்கிறேன்", Intent.TRANSLATE),
+        ("how do I fix a TypeError in Python?", Intent.CODE_DEBUG),
+        ("இந்த கோடை விளக்கு: x = [1, 2]", Intent.CODE_EXPLAIN),
+        ("login component ezhudhi kudu", Intent.CODE_WRITE),
+        ("பெயர்களை வரிசைப்படுத்த SQL query எழுது", Intent.CODE_WRITE),
+        ("battery evlo irukku", Intent.SYSTEM),
+        ("ram evlo free ah irukku", Intent.SYSTEM),
+        ("ennai pathi enna gnabagam irukku", Intent.MEMORIES),
+        ("என்னை பற்றி என்ன தெரியும்?", Intent.MEMORIES),
+        ("enakku tea pidikkum nu nyabagam vechuko", Intent.REMEMBER),
+        ("எனக்கு டீ பிடிக்கும் என்று நினைவில் வை", Intent.REMEMBER),
+        ("the book is on the table", Intent.CONVERSATION),
+        ("what a terror that film was", Intent.CONVERSATION),
+        ("the alarm rang for an hour yesterday", Intent.CONVERSATION),
+        ("tamil la romba pudicha padam edhu", Intent.CONVERSATION),
+    ],
+)
+def test_intents_in_three_languages(text: str, intent: Intent) -> None:
+    assert recognise(text) is intent
+
+
+@pytest.fixture
+def core(tmp_path: Path) -> EvaCore:
+    env = make_env(tmp_path)
+    return EvaCore.create(env.store, ManualClock(NOW), env.keyring.audit_mac, ZONE)
+
+
+def say(core: EvaCore, text: str) -> Turn:
+    turn = core.submit_text(text)
+    assert turn is not None
+    return turn
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't remind me to water the plants at 6 pm",
+        "I don't want a reminder at 7 pm",
+        "மாலை 6 மணிக்கு நினைவூட்ட வேண்டாம்",
+        "7 manikku remind panna vendam",
+    ],
+)
+def test_refusing_offers_nothing_and_says_so(core: EvaCore, text: str) -> None:
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    turn = say(core, text)
+    assert turn.request is None and turn.job is None and turn.plan is None
+    assert "haven't done anything" in turn.reply_text
+
+
+def test_reminders_are_listed_from_the_store_and_never_by_a_model(core: EvaCore) -> None:
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    assert "no reminders" in say(core, "show my reminders").reply_text
+    asked = say(core, "remind me to water the plants at 6 pm").request
+    assert asked is not None
+    core.approve(asked.id, asked.content_digest)
+    turn = say(core, "என் நினைவூட்டல்களை காட்டு")
+    assert turn.job is None and "Water the plants" in turn.reply_text
+    assert "Reminders page" in say(core, "cancel my reminder").reply_text
+    core.set_private(True)
+    assert "Water" not in say(core, "show my reminders").reply_text
+
+
+def test_lock_can_be_typed_and_locks(core: EvaCore) -> None:
+    turn = say(core, "Eva, lock")
+    assert turn.control is ControlKind.LOCK and core.locked
+
+
+def test_a_tamil_fact_is_offered_as_a_memory(core: EvaCore) -> None:
+    assert say(core, "enakku tea pidikkum nu nyabagam vechuko").memory == "Enakku tea pidikkum"
+    assert say(core, "எனக்கு டீ பிடிக்கும் என்று நினைவில் வை").memory == "எனக்கு டீ பிடிக்கும்"
+
+
+# -- what the rules don't know, sorted by a model --------------------------------------------------
+
+
+@pytest.fixture
+def sorter(core: EvaCore) -> EvaCore:
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    return core
+
+
+def sorted_as(core: EvaCore, text: str, kind: str, what: str = "") -> Turn:
+    asked = say(core, text)
+    assert asked.job is not None and asked.job.kind is JobKind.SORT, asked
+    turn = core.finish_job(asked.job, Reply(json.dumps({"kind": kind, "what": what})))
+    assert turn is not None
+    return turn
+
+
+@pytest.mark.parametrize(
+    ("text", "kind", "what", "plan"),
+    [
+        ("jot down the router is behind the shelf", "note", "the router is behind the shelf",
+         Save(Kind.NOTE, "The router is behind the shelf")),
+        ("put eggs on the shopping list", "task", "eggs", Save(Kind.TASK, "Eggs")),
+        ("get the dentist into my calendar tomorrow at 4 pm", "calendar", "the dentist",
+         Save(Kind.EVENT, "Dentist", datetime(2026, 12, 22, 10, 30, tzinfo=UTC))),
+    ],
+)  # fmt: skip
+def test_a_sorted_plan_is_only_offered(
+    sorter: EvaCore, text: str, kind: str, what: str, plan: object
+) -> None:
+    turn = sorted_as(sorter, text, kind, what)
+    assert turn.plan == plan and turn.request is None
+    assert not any(sorter.planner.all(kind) for kind in Kind)
+
+
+def test_a_sorted_note_keeps_only_the_owners_words(sorter: EvaCore) -> None:
+    turn = sorted_as(sorter, "jot down the router is behind the shelf", "note", "Buy gold today")
+    assert turn.plan is None and "gold" not in turn.reply_text
+
+
+def test_a_sorted_program_must_be_on_the_list_and_needs_approval(tmp_path: Path) -> None:
+    env = make_env(tmp_path)
+    core = EvaCore.create(
+        env.store, ManualClock(NOW), env.keyring.audit_mac, ZONE, launcher=OneProgram()
+    )
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    turn = sorted_as(core, "bring up the adding machine", "open_program", "calculator")
+    assert turn.request is not None and turn.request.action_type == "app.open"
+    turn = sorted_as(core, "bring up the shell", "open_program", "powershell")
+    assert turn.request is None and "isn't on my list" in turn.reply_text
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [("list_reminders", "no reminders"), ("list_tasks", "no open tasks"),
+     ("list_notes", "no notes"),
+     ("date_time", "11:30"), ("email", "isn't available")],
+)  # fmt: skip
+def test_sorted_questions_are_answered_by_eva(sorter: EvaCore, kind: str, said: str) -> None:
+    turn = sorted_as(sorter, "show the thing I saved", kind)
+    assert turn.job is None and said in turn.reply_text
+
+
+@pytest.mark.parametrize("kind", ["stop", "pause", "lock", "approve", "unlock", ""])
+def test_a_model_never_controls_eva(sorter: EvaCore, kind: str) -> None:
+    turn = sorted_as(sorter, "show the thing I saved", kind)
+    assert turn.control is None and turn.request is None
+    assert turn.job is not None and turn.job.kind is JobKind.CHAT
+    assert not sorter.locked and not sorter.paused
+
+
+def test_a_sorted_translation_is_asked_for_as_one(sorter: EvaCore) -> None:
+    turn = sorted_as(sorter, "put this into French for me: see you soon, set", "translate", "x")
+    assert turn.job is not None
+    assert "wants a translation" in " ".join(m.text for m in turn.job.ask.messages)
+
+
+@pytest.mark.parametrize(
+    "text", ["tell me a story", "suggest a drink", "why is the sky blue?", "epdi irukka"]
+)
+def test_small_talk_is_not_held_up_by_sorting(sorter: EvaCore, text: str) -> None:
+    turn = say(sorter, text)
+    assert turn.job is not None and turn.job.kind is JobKind.CHAT
+
+
+def test_private_mode_offers_no_sorted_plan(sorter: EvaCore) -> None:
+    sorter.set_private(True)
+    turn = sorted_as(sorter, "put eggs on the shopping list", "task", "eggs")
+    assert turn.plan is None

@@ -83,8 +83,10 @@ class Speech:
 
 class TextToSpeech(Protocol):
     def voices(self) -> list[Voice]: ...
-    def say(self, text: str, voice: str, speed: int) -> Speech:
-        """``speed``: -5 slow to 5 fast."""
+    def say(
+        self, text: str, voice: str, speed: int, canceled: Callable[[], bool] = lambda: False
+    ) -> Speech:
+        """``speed``: -5 slow to 5 fast. ``canceled`` is asked again and again while it is made."""
         ...
 
     def release(self) -> None:

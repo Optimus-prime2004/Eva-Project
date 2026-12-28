@@ -527,3 +527,16 @@ def test_an_open_question_expires_with_a_new_conversation(core: EvaCore) -> None
     core.submit_text("remind me to call the bank")
     core.new_conversation()
     assert core.submit_text("tomorrow at 9 am").request is None
+
+
+BROKEN = "explain this code:\n```python\ndef f(:\n    pass\n```"
+
+
+def test_a_syntax_error_is_named_without_a_model_and_told_to_one(core: EvaCore) -> None:
+    core.settings.set("ai.model", "")
+    said = core.submit_text(BROKEN).reply_text
+    assert said.startswith("A Python syntax check stops at line 1:")
+    core.settings.set("ai.model", MODEL)
+    assert "syntax check stops at line 1" in prompt(core.submit_text(BROKEN))
+    good = BROKEN.replace("f(:", "f():")
+    assert "syntax check" not in prompt(core.submit_text(good))

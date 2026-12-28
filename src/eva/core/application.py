@@ -930,7 +930,26 @@ class EvaCore:
         if attached is not None and attached.workspace_id == workspace_id:
             self._assistant.new_session()  # what was said may quote its files
         self._memory.delete_project(workspace_id)
-        return self._workspaces.remove(workspace_id)
+        removed = self._workspaces.remove(workspace_id)
+        if removed:
+            self._forget_changes(workspace_id)
+        return removed
+
+    def _forget_changes(self, workspace_id: str) -> None:
+        """A change can't be undone in a folder Eva may not use, so the texts of its files that
+        were kept for that go too. Changes still waiting are canceled first."""
+        ours = [s for s in RequestState if s is not RequestState.EXECUTING]
+        with self._store.transaction() as tx:
+            found = [
+                r
+                for r in tx.requests_in_states(ours)
+                if r.action_type == "file.change" and r.params["workspace_id"] == workspace_id
+            ]
+        for request in found:
+            self._approvals.cancel(request.id, "workspace_removed")
+        with self._store.transaction() as tx:
+            for request in found:
+                tx.delete_request(request.id)
 
     def attach_file(self, workspace_id: str, path: str) -> Attachment:
         """The owner picked a file: the next messages are about it."""
@@ -1169,6 +1188,9 @@ class EvaCore:
             canceled = self.pause()
             extra = f" {_requests(canceled)} canceled." if canceled else ""
             return f"Eva is paused. New requests are blocked.{extra} Use Resume to continue."
+        if kind is ControlKind.LOCK:
+            self.lock()
+            return "Eva is locked."
         canceled = self.stop()
         if canceled == 0:
             return "Stopped. Nothing was waiting for approval."

@@ -169,7 +169,9 @@ class WindowsVoices:
     def release(self) -> None:
         pass  # nothing stays between two calls
 
-    def say(self, text: str, voice: str, speed: int) -> Speech:
+    def say(
+        self, text: str, voice: str, speed: int, canceled: Callable[[], bool] = lambda: False
+    ) -> Speech:
         try:
             with com() as scope:
                 speaker = scope.create(*_VOICE)

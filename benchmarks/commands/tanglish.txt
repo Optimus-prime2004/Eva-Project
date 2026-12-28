@@ -1,0 +1,101 @@
+saayangalam 4 manikku dentist ku call panna remind pannu | reminder:dentist@2026-12-21T16:00
+night 9 manikku medicine saapida remind pannu | reminder:medicine@2026-12-21T21:00
+20 nimishathula oven check panna remind pannu | reminder:oven@2026-12-21T08:50
+naalaiku kaalaila 7 manikku walking poga remind pannu | reminder:walking@2026-12-22T07:00
+naalaiku 10 am ku invoice anuppa remind pannu | reminder:invoice@2026-12-22T10:00
+2 mani nerathula chedikku thanni oothha remind pannu | reminder:thanni@2026-12-21T10:30
+kaalaila 9:45 ku standup join panna remind pannu | reminder:standup@2026-12-21T09:45
+Friday 11 am ku current bill katta remind pannu | reminder:bill@2026-12-25T11:00
+5:30 pm ku Priya va pick up panna remind pannu | reminder:Priya@2026-12-21T17:30
+arai mani nerathula laptop charge panna nyabagapaduthu | reminder:laptop@2026-12-21T09:00
+naalaiku madhiyam 3 manikku passport renew panna marakkama sollu | reminder:passport@2026-12-22T15:00
+2 pm ku code review pathi remind pannu | reminder:code review@2026-12-21T14:00
+madhiyam 12 manikku lunch saapida remind pannu | reminder:lunch@2026-12-21T12:00
+45 minutes la break edukka remind pannu | reminder:break@2026-12-21T09:15
+Wednesday 5 pm ku timesheet submit panna remind pannu | reminder:timesheet@2026-12-23T17:00
+Karthik ku night 8 manikku call panna remind pannu | reminder:Karthik@2026-12-21T20:00
+night 10 manikku door lock panna nyabagam paduthu | reminder:door@2026-12-21T22:00
+naalaiku saayangalam 6 manikku paatti ya paakka remind pannu | reminder:paatti@2026-12-22T18:00
+naalaiku 8 am ku hospital poganum remind pannu | reminder:hospital@2026-12-22T08:00
+innaiku saayangalam 7 manikku amma ku phone panna remind pannu | reminder:amma@2026-12-21T19:00
+10 nimisham kazhichu tea kudikka remind pannu | reminder:tea@2026-12-21T08:40
+naalaiku kaalaila 6 manikku ezhuppi vidu | reminder:@2026-12-22T06:00
+naalaiku kaalaila 5 manikku alarm vai | reminder:@2026-12-22T05:00
+paal vaanga remind pannu | clarify
+naalaiku remind pannu | clarify
+daily 5 pm ku nadakka remind pannu | clarify
+en reminders ah kaattu | reminders
+enakku enna reminders irukku? | reminders
+reminders list pannu | reminders
+innaiku reminder edhavadhu irukka? | reminders
+ellathaiyum pause pannu | pause
+Eva lock pannu | lock
+stop pannu | stop
+unnala enna panna mudiyum? | help
+ippo time enna? | time
+innaiku enna date? | time
+calculator open pannu | app:calculator
+notepad thora | app:notepad
+VS Code open pannu da | app:vscode
+browser ah open pannu | app:browser
+file explorer open pannunga | app:explorer
+calculator konjam open panna mudiyuma? | app:calculator
+notepad ah start pannu | app:notepad
+chrome open pannu | app:browser
+note pannu parcel pakkathu veetla irukku | note:parcel
+note eduthukko meeting room B12 | note:B12
+car tyre maathanum nu note pannu | note:tyre
+kitchen clean panna task add pannu | task:kitchen
+muttai vaanganum nu to-do list la podu | task:muttai
+plumber ku call panna task create pannu | task:plumber
+naalaiku 11 am ku team meeting calendar la podu | event:meeting@2026-12-22T11:00
+Friday 4 pm ku dentist appointment calendar la add pannu | event:dentist@2026-12-25T16:00
+25 minutes focus timer start pannu | focus:25
+50 nimisham focus pannanum | focus:50
+innaiku enna velai irukku? | agenda
+innaiku en schedule enna? | agenda
+en notes ah kaattu | show:note
+en tasks ah kaattu | show:task
+budget file ah thedu | find:budget
+report.pdf enga irukku? | find:report.pdf
+kadaisi file ah kaattu | find:
+invoice file kandupidi | find:invoice
+Ravi ku whatsapp la late ah varuven nu message anuppu | no:whatsapp
+amma ku whatsapp pannu | no:whatsapp
+Divya ku whatsapp la hi sollu | no:whatsapp
+Suresh ku phone pannu | no:call
+office ku call pannu | no:call
+manager ku leave pathi email anuppu | no:email
+Anita ku mail pannu | no:email
+Madurai ku train ticket book pannu | no:booking
+6 manikku cab book pannu | no:booking
+innaiku night rendu movie ticket book pannu | no:booking
+good morning ah tamil la translate pannu | translate
+thank you tamil la eppadi solradhu? | translate
+idha english la sollu: enakku pasikkudhu | translate
+where is the station nu tamil la maathu | translate
+"naan varen" nu english la eppadi sollanum? | translate
+string reverse panna python function ezhudhu | code
+indha code ah explain pannu: for i in range(3): print(i) | code
+java la NullPointerException yen varudhu? | code
+duplicate emails kandupidikka SQL query ezhudhu | code
+indha code la enna thappu: def add(a, b) return a + b | code
+button oda oru React component ezhudhi kudu | code
+binary search eppadi work aagudhu? | talk
+Australia oda capital enna? | talk
+oru joke sollu | talk
+photosynthesis na enna? | talk
+thirukkural ezhudhinadhu yaaru? | talk
+eppadi irukka? | talk
+healthy breakfast ku moonu idea kudu | talk
+240 la 15 percent evlo? | talk
+vaanam yen blue ah irukku? | talk
+good evening Eva | talk
+romba nandri | talk
+nalla thoonga enna pannalam? | talk
+friend ku birthday wish ezhudhi kudu | talk
+indha computer la memory evlo free ah irukku? | system
+enakku short answers pidikkum nu nyabagam vechuko | memory:short answers
+enna pathi enna nyabagam irukku? | memories
+tamil la pesu | talk
+thanni kudikiradhala enna nalladhu? | talk

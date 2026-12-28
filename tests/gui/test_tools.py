@@ -12,7 +12,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from eva.core.application import App, AppError, EvaCore, Kind, Workspace
@@ -265,7 +265,7 @@ def test_a_lock_ends_a_search_and_an_opening(tools: Tools, qtbot: QtBot) -> None
     tools.controller.lock()
     qtbot.wait(300)
     assert not any(m.found for m in tools.controller.messages)
-    assert said == []
+    assert said == ["Stopped. The file wasn't opened."]
     assert tools.core._assistant.attached is None
     assert not tools.controller.tools.busy
 
@@ -281,6 +281,7 @@ def corrected(tools: Tools, qtbot: QtBot, code: str) -> Change:
     tools.controller.send("fix the area function")
     qtbot.waitUntil(lambda: "The sign" in tools.last(), timeout=4000)
     code = tools.window.home.findChildren(CodeBlock)[-1].view
+    qtbot.waitUntil(lambda: code.height() == code.maximumHeight(), timeout=2000)
     assert code.verticalScrollBar().maximum() == 0
     press(tools.window.home, "Compare this code with the file")
     assert shown
@@ -314,6 +315,45 @@ def test_a_correction_is_compared_approved_written_and_undone(tools: Tools, qtbo
         for w in tools.window._approvals.values()), timeout=4000)  # fmt: skip
     tools.controller.approve(waiting[0].id, waiting[0].digest)
     assert file.read_text(encoding="utf-8") == CODE
+
+
+def test_a_correction_with_a_syntax_error_says_so(tools: Tools, qtbot: QtBot) -> None:
+    from eva.desktop.ui.diff_view import ChangeDialog
+
+    change = corrected(tools, qtbot, "def area(w, h):\n    return (w * h\n")
+    assert change.problem.startswith("Line 2:")
+    dialog = ChangeDialog(None, "a.py", "1 line", change.lines, lambda: None, change.problem)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog.problem.isVisible() and "Line 2" in dialog.problem.text()
+
+
+def test_stop_while_a_file_is_read_says_so(tools: Tools, qtbot: QtBot) -> None:
+    workspace = tools.open_folder()
+    said: list[str] = []
+    tools.controller.attach(workspace.id, "src/shapes.py", said.append)
+    tools.controller.tools.cancel()
+    assert said == ["Stopped. The file wasn't opened."]
+    qtbot.wait(100)
+    assert len(said) == 1 and tools.controller.attached is None
+
+
+def test_private_mode_closes_an_entry_being_changed(tools: Tools, qtbot: QtBot) -> None:
+    tools.controller.tools.add(Kind.TASK, "the blue suitcase")
+    page = tools.window.planner_page
+    tools.window.show_page(page)
+    item = (tools.controller.tools.items(Kind.TASK) or [])[0]
+    page._edit(item.id)
+    assert any("suitcase" in e.text() for e in page.findChildren(QLineEdit))
+    tools.controller.set_private(True)
+    qtbot.waitUntil(
+        lambda: not any("suitcase" in e.text() for e in page.findChildren(QLineEdit)), timeout=2000
+    )
+
+
+def test_a_typed_lock_locks(tools: Tools) -> None:
+    tools.controller.send("Eva, lock")
+    assert tools.controller.locked
 
 
 def test_code_that_fits_nowhere_is_not_guessed(tools: Tools, qtbot: QtBot) -> None:

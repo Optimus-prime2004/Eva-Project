@@ -51,6 +51,17 @@ def _first(*paths: Path) -> Path | None:
     return next((p for p in paths if p.is_file()), None)
 
 
+# What else each program is called.
+ALSO: dict[str, tuple[str, ...]] = {
+    "calculator": ("calc", "calculater", "கால்குலேட்டர்", "கால்குலேட்டர", "கணிப்பான்"),
+    "notepad": ("note pad", "நோட்பேட்", "நோட்பேட"),
+    "explorer": ("explorer", "windows explorer", "files", "my files", "folders",
+                 "ஃபைல் எக்ஸ்ப்ளோரர்", "பைல் எக்ஸ்ப்ளோரர்"),
+    "browser": ("browser", "web browser", "internet", "பிரவுசர்", "பிரௌசர்", "உலாவி"),
+    "vscode": ("visual studio code", "vs code", "code editor", "விஎஸ் கோட்", "வி எஸ் கோட்"),
+}  # fmt: skip
+
+
 class WindowsApps:
     def __init__(
         self,
@@ -73,17 +84,16 @@ class WindowsApps:
         code = Path("Microsoft VS Code") / "Code.exe"
         browser = self._browser()
         known = _CHROMIUM.get(browser.stem.casefold(), "") if browser else ""
+        browser_names = (*ALSO["browser"], known, known.split(" ")[-1])
         wanted: tuple[tuple[str, str, Path | None, tuple[str, ...]], ...] = (
             ("calculator", "Calculator", _first(windows / "System32" / "calc.exe"),
-             ("calc", "கால்குலேட்டர்")),
+             ALSO["calculator"]),
             ("notepad", "Notepad", _first(windows / "System32" / "notepad.exe",
-             windows / "notepad.exe"), ("நோட்பேட்",)),
-            ("explorer", "File Explorer", _first(windows / "explorer.exe"),
-             ("explorer", "files", "my files", "folders")),
-            ("browser", f"Browser ({known})" if known else "Browser", browser,
-             ("browser", "web browser", "internet", "பிரவுசர்", known, known.split(" ")[-1])),
+             windows / "notepad.exe"), ALSO["notepad"]),
+            ("explorer", "File Explorer", _first(windows / "explorer.exe"), ALSO["explorer"]),
+            ("browser", f"Browser ({known})" if known else "Browser", browser, browser_names),
             ("vscode", "VS Code", _first(local / "Programs" / code, programs / code),
-             ("visual studio code", "vs code", "code editor")),
+             ALSO["vscode"]),
         )  # fmt: skip
         found: list[App] = []
         for app_id, name, path, also in wanted:

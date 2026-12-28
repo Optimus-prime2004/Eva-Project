@@ -20,6 +20,7 @@ from eva.core.ai.secrets import redact
 from eva.core.clock import Clock
 from eva.core.domain.models import JsonValue
 from eva.core.ids import new_id
+from eva.core.policy.files import MAX_CHANGE
 from eva.core.ports import Store, Tx
 from eva.core.services.activity import ActivityRecorder
 from eva.core.services.identity import Proof, Protected, Purpose
@@ -188,6 +189,8 @@ class WorkspaceService:
         AI never saw that part, so what it wrote would put a note in its place."""
         workspace = self._find(workspace_id)
         text = self._need_reader().read_exact(workspace.root, path)
+        if len(text) > MAX_CHANGE:
+            raise FolderError("That file is too long for Eva to change.")
         if redact(text)[1]:
             raise FolderError(NOT_CHANGEABLE)
         return workspace, text

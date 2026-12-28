@@ -81,6 +81,12 @@ HOW: dict[Intent, str] = {
     ),
 }
 
+# "... pannu da", "..., please": how somebody is spoken to, not part of the request.
+_TAIL = re.compile(
+    r"(?<=[a-z\u0b80-\u0bff])(?:(?:,\s*eva|,?\s+(?:please|pls))|"
+    r"(?<=pannu|kaatu|sollu)\s+(?:da|di|pa|bro))\W*$",
+    re.I,
+)
 # Polite openings, taken off before matching: "Eva, can you please open ...".
 _LEAD = re.compile(
     r"^(?:(?:hey|hi|ok|okay|eva|ஈவா|please|pls|kindly|can you|could you|would you|will you|"
@@ -103,20 +109,34 @@ def _all(*patterns: str) -> tuple[re.Pattern[str], ...]:
 # First match wins, so the more particular come first.
 _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     (
+        Intent.MEMORIES,
+        _all(
+            r"^what do you (?:remember|know) about me\b",
+            r"^(?:show|list) (?:me )?(?:my |your )?memor(?:y|ies)\b",
+            r"^enn?ai? ?pa(?:th|t|tr|ttr)h?i enna "
+            r"(?:theriyum|therinj\w*|(?:gn|ny|nj)[aiy]*bagam\w*)",
+            r"^என்னை(?:ப்)? ?(?:பற்றி|பத்தி) .*(?:தெரியும்|ஞாபக|நினைவ)",
+        ),
+    ),
+    (
+        Intent.REMEMBER,
+        _all(
+            rf"\s(?:nu|nnu|endru|enru)\s+(?:(?:gn|ny|nj)[aiy]*bagam\w*\s+v(?:e|a|ai|ei)\w*|"
+            rf"remember\s+{_DO})",
+            r"\sஎன்று\s+(?:நினைவில்|ஞாபகத்தில்)\s+(?:வை|கொள்|வெச்|வச்)",
+        ),
+    ),
+    (
         Intent.REMINDER,
         _all(
             r"\bremind(?:er)?\b",
             r"^remember to\b",
             r"\b(?:gn|ny|nj)[aiy]*bagam?\w*\b",
             r"நினைவூட்ட|நினைவு ?படுத்|ஞாபக",
-        ),
-    ),
-    (
-        Intent.MEMORIES,
-        _all(
-            r"^what do you (?:remember|know) about me\b",
-            r"^(?:show|list) (?:me )?(?:my |your )?memor(?:y|ies)\b",
-            r"^enn?a? ?pathi enna theriyum\b",
+            r"^(?:set|create|make|put|add)\b.{0,12}\balarm\b|^wake me\b",
+            r"\balarm\s+(?:ah\s+)?(?:vai|vei|podu|set)\w*|அலாரம்\s*(?:வை|செட்|போடு)",
+            r"\bezhup+[iu]\w*(?:\s+vidu\w*)?$|எழுப்ப?ு?\S*(?:\s+விடு\S*)?$",
+            r"\bmarak+aa?ma?l?u?\s+sollu|மறக்காம(?:ல்)?\s+சொல்",
         ),
     ),
     (Intent.FORGET, _all(r"^forget (?:this|the|our) (?:conversation|chat)\b", r"^forget this$")),
@@ -133,7 +153,9 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             rf"\bwhats ?app\b.*\b(?:{_SEND}|message|msg|call)\b",
             rf"^{_SEND}\b.*\bwhats ?app\b",
-            r"வாட்ஸ் ?ஆப்",
+            r"வாட்ஸ் ?(?:ஆப்|அப்)",
+            r"\bwhats ?app\b.*\b(?:sollu|solli)\w*$",
+            r"^whats ?app\s+(?:my\s+)?\w+(?:\s+\w+)?\s+(?:that|saying|to say)\b",
             rf"^(?:message|text|msg)\s+(?!me\b|queues?\b|brokers?\b|passing\b)\w+|\b(?:message|msg)\s+{_SEND}",
         ),
     ),
@@ -142,7 +164,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             r"^(?:send|reply to|forward|check|read|open)\b.*\be-?mails?\b",
             rf"\be?-?mail\b.*\b(?:anuppu|anuppunga|anupu|{_DO})",
-            r"மின்னஞ்சல்.*அனுப்பு",
+            r"(?:மின்னஞ்சல்|[இஈ]-?மெயில்|மெயில்).*அனுப்பு",
         ),
     ),
     (
@@ -151,7 +173,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"^(?:call|phone|ring|dial)\s+(?!me\b|it\b|this\b|a function\b|stacks?\b|"
             r"by (?:value|reference)\b)\S+",
             rf"\b(?:call|phone)\s+{_DO}",
-            r"(?:கால்|போன்|அழை)\s*(?:பண்ணு|செய்|ப்பு)",
+            r"(?:கால்|ஃ?போன்)\s*(?:பண்ணு|செய்|போடு)|அழைப்பு|\sஅழை(?:க்கவும்|ங்க)?$",
         ),
     ),
     (
@@ -159,7 +181,8 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             r"^(?:book|reserve)\b.*\b(?:tickets?|train|bus|flight|cab|taxi|hotel|table|room|seat)s?\b",
             rf"\btickets?\b.*\b(?:book|{_DO})",
-            r"டிக்கெட்",
+            r"டிக்கெட்|புக்\s+(?:பண்ணு|செய்)|முன்பதிவு",
+            r"\bbook\s+(?:pannu\w*|panni\w*)$",
         ),
     ),
     (
@@ -182,16 +205,18 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     (
         Intent.OPEN_APP,
         _all(
-            r"^(?:open|launch|start|run)\s+(?!a (?:conversation|chat)|the (?:conversation|chat)|"
-            r"source\b|with\b|by\b|from\b)[\w .+-]{2,40}$",
-            r"\b(?:open|start)\s+(?:pannu|pannunga)\b|\bthira(?:ndhu)?\b|திற(?:க்க|ந்து)?$",
+            r"^(?:open|launch|start|run)\s+(?!an?\b|the (?:conversation|chat|door)\b|through\b|"
+            r"source\b|with\b|by\b|from\b|me\b)(?=.{2,40}$)[\w.+-]+(?:\s+[\w.+-]+){0,3}$",
+            r"\bopen\s+pann[ui]\w*|\bstart\s+pann[ui]\w*|ஓபன்\s+(?:பண்ணு|செய்)|\bthira(?:ndhu)?\b|திற(?:க்க|ந்து)?$",
         ),
     ),
     (Intent.CODE_DEBUG, _all(r"\b(?:error|bug|mistake)\b.*\bin (?:this|the) (?:file|code)\b")),
     (
         Intent.FILE_SEARCH,
         _all(
-            r"^(?:find|search|look for|locate|where is)\b.*\b(?:files?|folders?|documents?|pdfs?|"
+            r"^(?:find|search|look for|locate|where is)\b"
+            r"(?!.*\bin (?:this|the|my) (?:file|document)\b)"
+            r".*\b(?:files?|folders?|documents?|pdfs?|"
             r"photos?|on my (?:pc|computer|laptop))\b",
             r"\bfile\w*\b.*\b(?:thedu|kandupidi)\b|கோப்பு.*தேடு",
         ),
@@ -201,7 +226,10 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             r"^translate\b",
             r"\bin(?:to)? (?:tamil|english|hindi|malay)\b.{0,12}$",
-            r"\b(?:tamil|english|hindi)(?:la|il)\s+(?:sollu|eppadi|epdi|maathu)",
+            r"\b(?:tamil|english|hindi|malay)\s*(?:la|le|il|ku|kku)\s+(?:translate|convert|sollu|"
+            r"solli|sollanum|eppadi|epdi|maa?thu)",
+            r"^what(?:'s| is) the (?:tamil|english|hindi|malay)\b.*\bfor\b",
+            r"(?:ஆங்கில|தமிழ|இந்திய?|ஹிந்திய?)(?:த்தில்|ில்|ில)\s+(?:சொல்|மாற்|எப்படி|என்ன)",
             r"மொழிபெயர்",
         ),
     ),
@@ -210,6 +238,8 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             r"^(?:debug|fix)\b.*\b(?:code|bug|error|function|script|program)\b",
             r"\b(?:why|what).{0,40}\b(?:error|exception|traceback|bug)\b",
+            r"\b\w*(?:type|value|syntax|key|index|name|attribute|import|reference|runtime|pointer|"
+            r"cast|state|bounds|assertion)(?:exception|error)s?\b",
             r"Traceback \(most recent call last\)",
             r"\bcode\b.*\b(?:problem|error|thappu|work aagala)\b",
         ),
@@ -218,15 +248,18 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         Intent.CODE_WRITE,
         _all(
             r"^(?:write|create|generate|make|give)\b.*\b(?:code|function|script|program|class|"
-            r"query|regex|unit tests?)\b",
-            r"\b(?:code|function|program)\s+(?:ezhudhu|eludhu|ezhuthu|ezhudhi)",
+            r"query|regex|component|unit tests?)\b",
+            r"\b(?:code|function|program|query|script|component|class|regex)\s+"
+            r"(?:e(?:zh|l)u(?:dh|th)[iu])",
+            r"(?:code|function|program|query|script|component|class|கோட்|நிரல்)\s+(?:எழுது|எழுதி|உருவாக்)",
         ),
     ),
     (
         Intent.CODE_EXPLAIN,
         _all(
             r"^(?:explain|review|describe)\b.*\b(?:code|function|script|program|class|query)\b",
-            r"\bcode\b.*\b(?:explain|check|puriya\w*)\b",
+            r"\bcode\b.*\b(?:explain|check|puriya\w*|vilakk?u\w*)\b",
+            r"(?:கோட்|கோடை|நிரலை|code)\s+விளக்",
         ),
     ),
     (
@@ -249,7 +282,8 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             r"\b(?:battery|disk space|free space|free memory|memory usage|ram usage|cpu usage)\b",
             r"^(?:show )?(?:system|pc|laptop|computer) (?:info|information|status)\b",
-            r"பேட்டரி",
+            r"\b(?:battery|ram|memory|disk|storage|space)\b.*\b(?:evlo|evvalo|evvalavu)\b",
+            r"பேட்டரி|(?:மெமரி|நினைவகம்|டிஸ்க்|சேமிப்பிடம்)\s.*எவ்வளவு",
         ),
     ),
     (
@@ -267,13 +301,15 @@ _ACTIONS = frozenset(NOT_YET) | frozenset(HOW) | {Intent.REMINDER}
 # "What's on my screen?" and "where is that file?" are requests; "how do I ...?" is not.
 _ASKED_ABOUT = frozenset({Intent.SCREEN, Intent.CALENDAR, Intent.FILE_SEARCH})
 _HOW = re.compile(r"^(?:how|why|should|explain)\b", re.I)
-_WORKING = re.compile(r"^(?:how (?:do|does|can|to|is a|are)|why|explain|what is an?)\b", re.I)
+_WORKING = re.compile(
+    r"^(?:who|when|where|which|how (?:do|does|can|to|is a|are)|why|explain|what is an?)\b", re.I
+)
 _TOPIC = re.compile(r"\b(?:explained|meaning|definition)\W*$", re.I)
 
 
 def plain_request(text: str) -> str:
     """The request without "Eva, could you please"."""
-    return _LEAD.sub("", " ".join(text.split())).strip()
+    return _TAIL.sub("", _LEAD.sub("", " ".join(text.split()))).strip()
 
 
 def recognise(text: str) -> Intent:

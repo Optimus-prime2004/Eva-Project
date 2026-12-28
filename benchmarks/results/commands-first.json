@@ -1,0 +1,226 @@
+{
+  "rules": {
+    "dev": {
+      "en": {
+        "intent": "43/51",
+        "details": "26/31",
+        "date_time": "10/13",
+        "wrong_action_offered": 0
+      },
+      "ta": {
+        "intent": "24/50",
+        "details": "12/30",
+        "date_time": "10/13",
+        "wrong_action_offered": 1
+      },
+      "tg": {
+        "intent": "32/51",
+        "details": "18/28",
+        "date_time": "10/13",
+        "wrong_action_offered": 1
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 6
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "33/51",
+        "details": "18/27",
+        "date_time": "7/12",
+        "wrong_action_offered": 1
+      },
+      "ta": {
+        "intent": "24/50",
+        "details": "11/27",
+        "date_time": "7/12",
+        "wrong_action_offered": 2
+      },
+      "tg": {
+        "intent": "29/50",
+        "details": "15/29",
+        "date_time": "7/12",
+        "wrong_action_offered": 2
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 4
+      }
+    },
+    "model_questions": 0,
+    "model_seconds_median": 0
+  },
+  "qwen2.5:1.5b-instruct-q4_K_M": {
+    "dev": {
+      "en": {
+        "intent": "44/51",
+        "details": "27/31",
+        "date_time": "11/13",
+        "wrong_action_offered": 0
+      },
+      "ta": {
+        "intent": "24/50",
+        "details": "12/30",
+        "date_time": "11/13",
+        "wrong_action_offered": 2
+      },
+      "tg": {
+        "intent": "34/51",
+        "details": "20/28",
+        "date_time": "12/13",
+        "wrong_action_offered": 1
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 7
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "35/51",
+        "details": "20/27",
+        "date_time": "9/12",
+        "wrong_action_offered": 1
+      },
+      "ta": {
+        "intent": "25/50",
+        "details": "12/27",
+        "date_time": "8/12",
+        "wrong_action_offered": 3
+      },
+      "tg": {
+        "intent": "30/50",
+        "details": "16/29",
+        "date_time": "8/12",
+        "wrong_action_offered": 2
+      },
+      "hard": {
+        "intent": "23/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 4
+      }
+    },
+    "model_questions": 19,
+    "model_seconds_median": 0.63
+  },
+  "qwen2.5:3b-instruct-q4_K_M": {
+    "dev": {
+      "en": {
+        "intent": "43/51",
+        "details": "26/31",
+        "date_time": "10/13",
+        "wrong_action_offered": 0
+      },
+      "ta": {
+        "intent": "25/50",
+        "details": "13/30",
+        "date_time": "11/13",
+        "wrong_action_offered": 1
+      },
+      "tg": {
+        "intent": "35/51",
+        "details": "21/28",
+        "date_time": "12/13",
+        "wrong_action_offered": 1
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 7
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "34/51",
+        "details": "19/27",
+        "date_time": "8/12",
+        "wrong_action_offered": 1
+      },
+      "ta": {
+        "intent": "25/50",
+        "details": "12/27",
+        "date_time": "8/12",
+        "wrong_action_offered": 3
+      },
+      "tg": {
+        "intent": "30/50",
+        "details": "16/29",
+        "date_time": "8/12",
+        "wrong_action_offered": 2
+      },
+      "hard": {
+        "intent": "23/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 4
+      }
+    },
+    "model_questions": 19,
+    "model_seconds_median": 0.64
+  },
+  "qwen3:4b-q4_K_M": {
+    "dev": {
+      "en": {
+        "intent": "44/51",
+        "details": "27/31",
+        "date_time": "11/13",
+        "wrong_action_offered": 0
+      },
+      "ta": {
+        "intent": "25/50",
+        "details": "13/30",
+        "date_time": "12/13",
+        "wrong_action_offered": 2
+      },
+      "tg": {
+        "intent": "35/51",
+        "details": "21/28",
+        "date_time": "12/13",
+        "wrong_action_offered": 1
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 7
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "35/51",
+        "details": "20/27",
+        "date_time": "9/12",
+        "wrong_action_offered": 1
+      },
+      "ta": {
+        "intent": "25/50",
+        "details": "12/27",
+        "date_time": "8/12",
+        "wrong_action_offered": 3
+      },
+      "tg": {
+        "intent": "30/50",
+        "details": "16/29",
+        "date_time": "8/12",
+        "wrong_action_offered": 2
+      },
+      "hard": {
+        "intent": "23/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 4
+      }
+    },
+    "model_questions": 19,
+    "model_seconds_median": 1.64
+  }
+}

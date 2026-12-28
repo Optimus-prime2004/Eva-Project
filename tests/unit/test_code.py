@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from eva.core.code.changes import compare, put_back
@@ -116,3 +118,10 @@ def test_a_whole_file_and_its_line_ends() -> None:
 def test_an_uncertain_place_is_no_place(piece: str) -> None:
     assert put_back(OLD, piece) is None
     assert put_back("def f():\n    pass\n" * 6, "def f():\n    return 1") is None
+
+
+def test_a_long_file_of_alike_lines_is_put_back_quickly() -> None:
+    old = "x\n" * 29_000
+    began = time.monotonic()
+    assert put_back(old, "x\n" * 28_999 + "y\n") == "x\n" * 28_999 + "y\n"
+    assert time.monotonic() - began < 2

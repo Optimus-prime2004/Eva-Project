@@ -20,11 +20,16 @@ class Secret:
 # Every repeat below is bounded, or starts only where a run starts: a file made to be slow must not
 # hold up the window, and with it Stop, Pause and Lock.
 _NAME = (
-    r"(?:pass(?:word|phrase|wd|code)|(?<![a-z])pass(?![a-z])|pwd|secret|token(?!s)|api[ _-]?key|"
-    r"access[ _-]?key|private[ _-]?key|client[ _-]?(?:secret|key)|key-data|"
+    r"(?:pass(?:word|phrase|wd|code)|(?<![a-z])pass(?![a-z])|pwd|secret(?!ar)|token(?!s|i[sz])|"
+    r"api[ _-]?key|(?:access|account|private)[ _-]?key|client[ _-]?(?:secret|key)|key-data|"
     r"auth(?:orization|(?![a-z]))|credentials?|connection[ _-]?string)"
 )
-_KEY = rf"{_NAME}[\w-]{{0,64}}[\"']?"
+# "token_count", "passwordField": about a secret, but not one.
+_ABOUT = (
+    r"(?![_-]?(?:count|field|len|length|limit|type|usage|size|input|label|error|hint|policy|index)"
+    r"(?![a-z]))"
+)
+_KEY = rf"{_NAME}{_ABOUT}[\w-]{{0,64}}[\"']?"
 _TYPE = r"(?:str(?:ing)?|int|bool|bytes|any|none|null|true|false|varchar|optional|required)\b"
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -60,7 +65,35 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "password or key",
         re.compile(
-            rf"""(?i){_KEY}\s{{0,20}}(?::=|=>|[:=])\s{{0,20}}(?P<value>"[^"\n]{{3,}}"|'[^'\n]{{3,}}')"""
+            rf"""(?i){_KEY}\s{{0,20}}(?::=|=>|[:=])\s{{0,20}}(?P<value>"(?:[^"\\\n]|\\.){{3,}}"|'(?:[^'\\\n]|\\.){{3,}}')"""
+        ),
+    ),
+    # passwords = ["x", "y"]
+    (
+        "password or key",
+        re.compile(
+            rf"""(?i){_KEY}\s{{0,20}}[:=]\s{{0,20}}\[\s{{0,20}}(?P<value>["'][^\]]{{3,2000}})\]"""
+        ),
+    ),
+    # passwords:
+    #   - x
+    (
+        "password or key",
+        re.compile(
+            rf"(?i){_KEY}[ \t]{{0,20}}:[ \t]{{0,20}}\r?\n"
+            r"(?P<value>(?:[ \t]{0,40}-[ \t]{1,20}[^\n]+(?:\n|\Z))+)"
+        ),
+    ),
+    # curl -u name:x
+    (
+        "password or key",
+        re.compile(r"""(?<!\S)(?:-u|--user)[ =]{1,4}["']?[^\s:"']{1,64}:(?P<value>[^\s"']{2,})"""),
+    ),
+    # use the token abc123def
+    (
+        "password or key",
+        re.compile(
+            r"(?i)\btoken[ ](?:is[ ])?(?P<value>(?=[\w-]{0,64}\d)(?=[\w-]{0,64}[a-z])[\w-]{8,})"
         ),
     ),
     # a line of settings: the value is the rest of the line, spaces and commas too
@@ -131,6 +164,17 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
 )
+# What code puts where a secret could stand: another name, a member or a call.
+_CALL = re.compile(
+    r"(?:await\s+|new\s+)?[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*[(\[](?P<given>[^\r\n]*)[)\]]"
+    r"[\w$.()?\[\]]*"
+)
+_MEMBER = re.compile(
+    rf"(?i)(?:self|this|cls|req|request|res|response|config|settings|props|state|os|process|env|user|"
+    rf"args|ctx|options|params|data|form|event)(?:\??\.[a-z_$][\w$]*)+|"
+    rf"(?:[a-z_$]+\.)*[a-z_$]*{_NAME}[a-z_$]*(?:\.[a-z_$]+)*(?:\s*\|\s*None)?(?:\s*=\s*None)?"
+)
+_GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']""")
 _CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
 _AADHAAR = re.compile(r"(?<![\d-])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\d-])")
 _PAN = re.compile(r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b")
@@ -138,6 +182,7 @@ _PAN = re.compile(r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b")
 _TOPIC = re.compile(
     r"(?i)\b(?:password|passcode|passphrase|pin|otp|cvv|recovery code|api key|secret key|"
     r"access token|private key|seed phrase|account number|card number|pwd|passwd|"
+    r"log-?in (?:is|was|details)|net ?banking|"
     r"pass (?:is|was)|wi-?fi pass|secret (?:is|was)|"
     r"(?:door|gate|lock|locker|safe|entry|access|alarm) code|code (?:is|was) \S{0,20}\d)\b"
     r"|கடவுச்சொல்"
@@ -168,6 +213,19 @@ def _verhoeff(digits: str) -> bool:
     return check == 0
 
 
+def _is_code(value: str) -> bool:
+    """Whether an unquoted value is plainly code that gets a secret from somewhere else."""
+    value = value.strip().rstrip(";,)} \t")
+    if value[:1] == "(":  # a tuple, unless it holds something like a password
+        return not _GIVEN.search(value)
+    for closed in ("", ")", "))", ")))"):
+        if match := _CALL.fullmatch(value + closed):
+            # A real password may hold a bracket too, but hardly after a name without a digit.
+            name = re.split(r"[(\[]", value)[0]
+            return not re.search(r"\d", name) and not _GIVEN.search(match["given"])
+    return _MEMBER.fullmatch(value) is not None
+
+
 def find_secrets(text: str) -> list[Secret]:
     """Every secret found, in order, without overlaps."""
     found: list[Secret] = []
@@ -175,6 +233,10 @@ def find_secrets(text: str) -> list[Secret]:
         for match in pattern.finditer(text):
             whole = "value" not in pattern.groupindex
             start, end = match.span() if whole else match.span("value")
+            if kind in ("password or key", "password or code") and _is_code(text[start:end]):
+                continue
+            if kind == "recovery code" and len(set(text[start:end]) - {"-", " "}) == 1:
+                continue  # XXXXX-XXXXX-...: where to type one
             found.append(Secret(kind, start, end))
     for match in _CARD.finditer(text):
         digits = re.sub(r"\D", "", match.group())

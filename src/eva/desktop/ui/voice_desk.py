@@ -326,10 +326,16 @@ class VoiceDesk(QObject):
                 for i, (part, voice) in enumerate(ready):
                     if stopped():
                         return
-                    speech = made.result() if made else engine.say(part, voice.id, settings.speed)
+                    speech = (
+                        made.result()
+                        if made
+                        else engine.say(part, voice.id, settings.speed, stopped)
+                    )
                     if i + 1 < len(ready):
                         after, its_voice = ready[i + 1]
-                        made = ahead.submit(engine.say, after, its_voice.id, settings.speed)
+                        made = ahead.submit(
+                            engine.say, after, its_voice.id, settings.speed, stopped
+                        )
                     if speech.pcm:
                         self._play(speakers, speech, part, turn, stopped)
             finally:

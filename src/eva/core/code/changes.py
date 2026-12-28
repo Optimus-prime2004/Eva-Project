@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from collections import Counter
 from dataclasses import dataclass
 
 
@@ -67,8 +68,7 @@ def put_back(before: str, piece: str) -> str | None:
         return None
     ending = "\r\n" if "\r\n" in before else "\n"
     tail = ending if before.endswith(("\n", "\r")) else ""
-    alike = difflib.SequenceMatcher(None, old, new, autojunk=False)
-    same = sum(block.size for block in alike.get_matching_blocks())
+    same = (Counter(old) & Counter(new)).total()  # lines in both; quick for a file of any kind
     whole = same >= 0.5 * len(old) and len(new) >= 0.7 * len(old)
     if whole or (len(old) <= 3 and len(new) <= 12):
         return ending.join(new) + tail

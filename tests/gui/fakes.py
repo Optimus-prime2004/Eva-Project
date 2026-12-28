@@ -172,9 +172,18 @@ class FakeVoices:
     def voices(self) -> list[Voice]:
         return [Voice("test-voice", "Test", "en-IN", True)]
 
-    def say(self, text: str, voice: str, speed: int) -> Speech:
+    hold: threading.Event | None = None  # a sentence that takes long, until it is stopped
+    stopped: bool = False
+
+    def say(
+        self, text: str, voice: str, speed: int, canceled: Callable[[], bool] = lambda: False
+    ) -> Speech:
         self.said.append(text)
         self.asked.append(voice)
+        while self.hold is not None and not self.hold.wait(0.01):
+            if canceled():
+                self.stopped = True
+                raise VoiceError(VoiceProblem.CANCELED)
         return Speech(LOUD * 200, RATE, (Word(0.0, 0, len(text.split()[0])),))
 
 

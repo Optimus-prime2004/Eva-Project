@@ -146,6 +146,8 @@ class PlannerPage(QWidget):
             return
         self._left = -1
         self._show_focus()
+        if self._controller.private:  # an entry being changed shows all of its text
+            self._editing = None
         for kind, items in lists.items():
             self._rows.addWidget(label(SECTIONS[kind], role="section"))
             if not items:

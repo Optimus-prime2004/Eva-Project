@@ -237,7 +237,7 @@ def test_changes_eva_refuses(made: Made) -> None:
             core.workspaces.exact(ws, name)
     turn = core.request_file_change(ws, "a.py", "x = 1\n", "x = 2\n")
     core.remove_workspace(ws)
-    assert _approve(core, turn) == "resource_changed"
+    assert _approve(core, turn) == "not_found"
     assert (folder / "a.py").read_bytes() == b"x = 1\n"
 
 
@@ -265,9 +265,104 @@ def test_a_crash_after_writing_is_told_apart(made: Made, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(core._recorder, "record", fails)
     assert _approve(core, turn) == "outcome_unknown" and calls == [1]
+    assert (folder / "a.py").read_bytes() == b"x = 2\n"
+    monkeypatch.undo()
+    core.startup()  # as at the next start: the file shows how it ended
+    assert _state(core, turn) is RequestState.COMPLETED
+    assert [c.path for c in core.file_changes(ws)] == ["a.py"]
+
+
+def _state(core: EvaCore, turn: Turn) -> RequestState:
     assert turn.request is not None
     view = core.request_view(turn.request.id)
-    assert view is not None and view.state is RequestState.FAILED
+    assert view is not None
+    return view.state
+
+
+class Killed(BaseException):
+    """Eva ends here, without a chance to tidy up."""
+
+
+@pytest.mark.parametrize("written", [True, False])
+def test_a_change_cut_short_by_a_crash_is_settled_at_the_next_start(
+    made: Made, monkeypatch: pytest.MonkeyPatch, written: bool
+) -> None:
+    core, _, folder = made
+    ws = _open(core, folder, "a.py", b"x = 1\n")
+    turn = core.request_file_change(ws, "a.py", "x = 1\n", "x = 2\n")
+    real = LocalFolders.write
+
+    def dies(self: LocalFolders, *args: str) -> None:
+        if written:
+            real(self, *args)
+        raise Killed
+
+    monkeypatch.setattr(LocalFolders, "write", dies)
+    with pytest.raises(Killed):
+        _approve(core, turn)
+    monkeypatch.undo()
+    assert _state(core, turn) is RequestState.EXECUTING
+    core.startup()
+    if written:
+        assert _state(core, turn) is RequestState.COMPLETED
+        change = core.file_changes(ws)[0]
+        assert _approve(core, core.request_undo(change.id)) == "completed"
+        assert (folder / "a.py").read_bytes() == b"x = 1\n"
+    else:
+        assert _state(core, turn) is RequestState.UNKNOWN and core.file_changes(ws) == []
+
+
+def test_a_program_start_cut_short_is_not_called_failed(
+    made: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core, launcher, _ = made
+
+    def dies(_program: str) -> None:
+        raise Killed
+
+    monkeypatch.setattr(launcher, "start", dies)
+    turn = core.submit_text("open calculator")
+    with pytest.raises(Killed):
+        _approve(core, turn)
+    core.startup()
+    assert _state(core, turn) is RequestState.UNKNOWN
+
+
+def test_a_start_that_plainly_failed_is_called_failed(made: Made) -> None:
+    core, launcher, _ = made
+    launcher.fails = True
+    turn = core.submit_text("open calculator")
+    assert _approve(core, turn) == "execution_error"
+    assert _state(core, turn) is RequestState.FAILED
+
+
+@pytest.mark.parametrize(
+    ("left", "kept"),
+    [("both", b"x = 1\n"), ("backup only", b"x = 1\n"), ("new only", b"x = 2\n")],
+)
+def test_a_replace_that_fails_halfway_never_loses_the_file(
+    made: Made, monkeypatch: pytest.MonkeyPatch, left: str, kept: bytes
+) -> None:
+    """Windows can fail after the old file was moved away (errors 1176 and 1177)."""
+    _, _, folder = made
+    (folder / "a.py").write_bytes(b"x = 1\n")
+
+    def halfway(file: Path, new: Path, backup: Path) -> None:
+        if left == "backup only":
+            file.rename(backup)
+        elif left == "new only":
+            file.unlink()
+        raise OSError
+
+    monkeypatch.setattr("eva.infra.workspace._swap", halfway)
+    with pytest.raises(FolderError) as told:
+        LocalFolders().write(str(folder), "a.py", "x = 1\n", "x = 2\n")
+    files = {f.name: f.read_bytes() for f in folder.iterdir()}
+    if left == "new only":
+        (name,) = files
+        assert files[name] == kept and name in str(told.value)
+    else:
+        assert files == {"a.py": kept} and "as it was" in str(told.value)
 
 
 def test_denied_prefixes_still_hold(made: Made) -> None:
@@ -276,3 +371,25 @@ def test_denied_prefixes_still_hold(made: Made) -> None:
         outcome = core._approvals.submit(ActionProposal(name, 1, {}), core.context(), "s")
         assert isinstance(outcome, Deny)
     assert open_folder("a") != open_folder("b")
+
+
+def test_removing_a_folder_removes_the_texts_kept_for_undo(made: Made) -> None:
+    core, _, folder = made
+    ws = _open(core, folder, "a.py", b"x = 1\n")
+    change = core.request_file_change(ws, "a.py", "x = 1\n", "x = 2\n")
+    assert _approve(core, change) == "completed"
+    waiting = core.request_file_change(ws, "a.py", "x = 2\n", "x = 3\n")
+    program = core.submit_text("open calculator")
+    assert waiting.request is not None and program.request is not None
+    core.remove_workspace(ws)
+    with core._store.transaction() as tx:
+        assert [r.id for r in tx.request_lifecycles()] == [program.request.id]  # nothing else goes
+    assert [r.id for r in core.pending()] == [program.request.id]
+    assert (folder / "a.py").read_bytes() == b"x = 2\n"
+
+
+def test_a_file_too_long_to_change_is_refused_before_it_is_compared(made: Made) -> None:
+    core, _, folder = made
+    ws = _open(core, folder, "a.py", b"x\n" * 40_000)
+    with pytest.raises(FolderError, match="too long"):
+        core.workspaces.exact(ws, "a.py")

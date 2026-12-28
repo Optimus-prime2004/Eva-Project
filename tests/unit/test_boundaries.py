@@ -90,15 +90,16 @@ def test_ui_does_not_touch_storage_or_policy_directly() -> None:
 
 
 # The files that may start a program: Ollama, the owner's approved programs, and Eva's own speech
-# process. Each names a program file; none goes through a shell.
+# and document processes. Each names a program file; none goes through a shell.
 STARTERS = (
     LOOPBACK_ONLY,
     SRC / "infra" / "windows" / "apps.py",
     SRC / "infra" / "speech" / "client.py",
+    SRC / "infra" / "document_process.py",
 )
 
 
-def test_only_three_files_start_other_programs() -> None:
+def test_only_four_files_start_other_programs() -> None:
     offenders = [
         str(p.relative_to(SRC))
         for p in _py_files(SRC)

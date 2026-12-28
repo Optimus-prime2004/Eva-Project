@@ -6,10 +6,12 @@ import ctypes
 import os
 import secrets
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from eva.core.services.workspaces import FileEntry, FolderError, Match
-from eva.infra.documents import MAX_DOCUMENT, DocumentError, docx_text, pdf_text
+from eva.infra.document_process import DocumentReader
+from eva.infra.documents import MAX_DOCUMENT, DocumentError
 
 MAX_FILE = 1_000_000  # bytes
 MAX_FILES = 2_000
@@ -25,6 +27,7 @@ DOCUMENTS = frozenset({".pdf", ".docx"})  # read as text, never changed
 READABLE = TEXT_TYPES | DOCUMENTS
 MAX_FOUND = 60  # lines in one search
 SEARCH_BYTES = 40_000_000
+SEARCH_SECONDS = 3.0  # for one document; a slow one is passed over
 SKIP_FOLDERS = frozenset(
     """
     node_modules __pycache__ venv dist build target bin obj site-packages
@@ -163,14 +166,17 @@ class LocalFolders:
         return data
 
     def read(self, root: str, path: str) -> str:
-        file = self._file(root, path)
-        return self._text(file, self._bytes(file))
+        with DocumentReader() as documents:
+            return self._text(root, path, documents, lambda: False)
 
-    @staticmethod
-    def _text(file: Path, data: bytes) -> str:
-        if file.suffix.casefold() in DOCUMENTS:
+    def _text(
+        self, root: str, path: str, documents: DocumentReader, canceled: Callable[[], bool]
+    ) -> str:
+        file = self._file(root, path)
+        data = self._bytes(file)
+        if (kind := file.suffix.casefold()) in DOCUMENTS:
             try:
-                return docx_text(data) if file.suffix.casefold() == ".docx" else pdf_text(data)
+                return documents.read(kind, data, canceled)
             except DocumentError as problem:
                 raise FolderError(str(problem)) from None
         if b"\0" in data and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -200,7 +206,9 @@ class LocalFolders:
             data = new.replace("\n", ending).encode(encoding)
         except UnicodeEncodeError:
             raise FolderError("That change doesn't fit the file's encoding.") from None
-        beside = file.with_name(f".{file.name}.{secrets.token_hex(6)}.eva-tmp")
+        mark = secrets.token_hex(6)
+        beside = file.with_name(f".{file.name}.{mark}.eva-tmp")
+        backup = file.with_name(f".{file.name}.{mark}.eva-old")
         try:
             with beside.open("xb") as handle:
                 handle.write(data)
@@ -208,11 +216,15 @@ class LocalFolders:
                 os.fsync(handle.fileno())
             if self._bytes(file) != before:
                 raise FolderError("The file changed meanwhile, so Eva left it alone.")
-            _replace(file, beside)
+            _swap(file, beside, backup)
         except OSError:
+            _put_back(file, beside, backup)
             raise FolderError("Eva couldn't write that file. It is as it was.") from None
         finally:
-            beside.unlink(missing_ok=True)
+            if file.exists():  # otherwise one of these is all that is left of it
+                beside.unlink(missing_ok=True)
+                with suppress(OSError):
+                    backup.unlink(missing_ok=True)
 
     # -- searching --------------------------------------------------------------------------------
 
@@ -221,21 +233,22 @@ class LocalFolders:
         wanted, found, left = " ".join(words.split()).casefold(), list[Match](), SEARCH_BYTES
         if len(wanted) < 2:
             raise FolderError("Type at least two letters to look for.")
-        for entry in self.files(root):
-            left -= entry.size
-            if canceled() or left < 0 or len(found) >= MAX_FOUND:
-                break
-            try:
-                text = self.read(root, entry.path)
-            except FolderError:
-                continue
-            for number, line in enumerate(text.splitlines(), 1):
-                at = line.casefold().find(wanted)
-                if at >= 0:
-                    start = max(0, at - 60)
-                    found.append(Match(entry.path, number, line[start : start + 200].strip()))
-                    if len(found) >= MAX_FOUND:
-                        break
+        with DocumentReader(SEARCH_SECONDS) as documents:
+            for entry in self.files(root):
+                left -= entry.size
+                if canceled() or left < 0 or len(found) >= MAX_FOUND:
+                    break
+                try:
+                    text = self._text(root, entry.path, documents, canceled)
+                except FolderError:
+                    continue
+                for number, line in enumerate(text.splitlines(), 1):
+                    at = line.casefold().find(wanted)
+                    if at >= 0:
+                        start = max(0, at - 60)
+                        found.append(Match(entry.path, number, line[start : start + 200].strip()))
+                        if len(found) >= MAX_FOUND:
+                            break
         return found
 
 
@@ -255,8 +268,23 @@ def _whole(data: bytes) -> tuple[str, str, str]:
     return plain, encoding, ending
 
 
-def _replace(file: Path, new: Path) -> None:
-    """Put ``new`` in the place of ``file``, which keeps its permissions and other attributes."""
+def _put_back(file: Path, new: Path, backup: Path) -> None:
+    """After a replace that Windows didn't finish: the old file may be under its other name."""
+    if file.exists():
+        return
+    with suppress(OSError):
+        os.rename(backup, file)
+    if not file.exists():
+        left = backup if backup.exists() else new
+        raise FolderError(
+            f"Windows didn't finish replacing that file. Its text is in {left.name}, in the "
+            "same folder."
+        )
+
+
+def _swap(file: Path, new: Path, backup: Path) -> None:
+    """Put ``new`` in the place of ``file``, which keeps its permissions and other attributes.
+    ``backup``: where the old one stands meanwhile, so it exists at every moment."""
     if os.name == "nt":
         swap = ctypes.WinDLL("kernel32", use_last_error=True).ReplaceFileW
         swap.argtypes = (ctypes.c_wchar_p,) * 3 + (
@@ -264,7 +292,7 @@ def _replace(file: Path, new: Path) -> None:
             ctypes.c_void_p,
             ctypes.c_void_p,
         )
-        if not swap(str(file), str(new), None, 0, None, None):
+        if not swap(str(file), str(new), str(backup), 0, None, None):
             raise ctypes.WinError(ctypes.get_last_error())
     else:
         os.replace(new, file)

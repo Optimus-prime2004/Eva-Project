@@ -36,6 +36,7 @@ from eva.core.application import (
     ChainResult,
     ClearReport,
     CodeCheck,
+    ControlKind,
     Delivered,
     EvaCore,
     FileEntry,
@@ -717,6 +718,9 @@ class DesktopController(QObject):
 
     def take(self, turn: Turn, *, by_model: bool = False) -> None:
         """Show what came of a message, or let a model go on with it."""
+        if turn.control is ControlKind.LOCK:
+            self.lock()  # exactly what the Lock button does
+            return
         if turn.job is not None:
             self.conversation_changed.emit()
             self.ai.run(turn.job, self._model_done)
@@ -1003,6 +1007,7 @@ class DesktopController(QObject):
         except LockedError:
             return False
         self.workspace_changed.emit()
+        self.approvals_changed.emit()  # changes to its files went with it
         self.memory_changed.emit()
         self.activity_changed.emit()
         return removed

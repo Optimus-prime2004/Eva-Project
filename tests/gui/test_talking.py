@@ -4,6 +4,7 @@ nothing."""
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -253,6 +254,15 @@ def test_speech_ends_at_once(talk: Talk, qtbot: QtBot, how: str) -> None:
     assert not talk.controller.voice.speaking
     assert talk.window.home.captions.text() == ""
     qtbot.waitUntil(lambda: talk.room.speakers.cut == 1, timeout=1000)
+
+
+def test_a_sentence_still_being_made_is_given_up(talk: Talk, qtbot: QtBot) -> None:
+    talk.set("voice.speak", True)
+    talk.room.voices.hold = threading.Event()
+    talk.controller.send("what is the capital of France?")
+    qtbot.waitUntil(lambda: bool(talk.room.voices.said), timeout=3000)
+    talk.controller.voice.hush()
+    qtbot.waitUntil(lambda: talk.room.voices.stopped, timeout=1000)
 
 
 def test_nothing_is_spoken_in_private_mode(talk: Talk, qtbot: QtBot) -> None:

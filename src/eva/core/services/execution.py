@@ -2,6 +2,10 @@
 
 All checks, the approval's consumption, the effect and the COMPLETED state happen in one
 transaction. Any failure rolls the effect back and records FAILED in a second transaction.
+
+An effect outside the database (a program started, a file written) can't be rolled back. There the
+checks, the consumption and EXECUTING are committed first, then the effect happens: whatever stops
+Eva in between, the next start finds EXECUTING and looks at how it ended.
 """
 
 from __future__ import annotations
@@ -93,25 +97,39 @@ class ExecutionService:
         self._policy = policy
         self._recorder = recorder
         self._executors = executors
-        self._done_outside = False
 
     def execute(self, request_id: str, ctx: PolicyContext) -> ExecutionResult:
         now = self._clock.now()
-        self._done_outside = False
+        began = done = False  # outside the database
         try:
             with self._store.transaction() as tx:
-                return self._run(tx, request_id, ctx, now)
+                checked = self._check(tx, request_id, ctx, now)
+                if isinstance(checked, ExecutionResult):
+                    return checked
+                request, executor, version = checked
+                if not executor.external:
+                    executor.apply(tx, request, now)
+                    return self._complete(tx, request, version, now)
+            began = True
+            with self._store.transaction() as tx:
+                executor.apply(tx, request, now)
+                done = True
+                return self._complete(tx, request, version, now)
         except RequestNotFoundError:
             raise
         except _CheckFailedError as failed:
             code = failed.code
         except Exception as exc:  # any fault inside the effect: rolled back, fail closed
             _log.error("execution_error", extra={"error_type": type(exc).__name__})
-            # A program that started or a file that was written can't be rolled back.
-            code = "outcome_unknown" if self._done_outside else "execution_error"
-        return self._fail(request_id, code, now)
+            if done:  # it happened, but can't be written down now: the next start settles it
+                return ExecutionResult(S.EXECUTING, None, "outcome_unknown")
+            code = "execution_error"
+        return self._fail(request_id, code, now, began=began)
 
-    def _run(self, tx: Tx, request_id: str, ctx: PolicyContext, now: datetime) -> ExecutionResult:
+    def _check(
+        self, tx: Tx, request_id: str, ctx: PolicyContext, now: datetime
+    ) -> ExecutionResult | tuple[ActionRequest, Executor, int]:
+        """Everything that must hold, then the approval is used up."""
         request = tx.get_request(request_id)
         if request is None:
             raise RequestNotFoundError(request_id)
@@ -143,9 +161,11 @@ class ExecutionService:
             raise _CheckFailedError("not_authorized")
 
         check_transition(S.AUTHORIZED, S.EXECUTING)
-        version = move(tx, request, S.EXECUTING)
-        executor.apply(tx, request, now)
-        self._done_outside = executor.external
+        return request, executor, move(tx, request, S.EXECUTING)
+
+    def _complete(
+        self, tx: Tx, request: ActionRequest, version: int, now: datetime
+    ) -> ExecutionResult:
         receipt = receipt_id()
         check_transition(S.EXECUTING, S.COMPLETED)
         move(tx, request, S.COMPLETED, version=version, closed_at=now, outcome_code="completed",
@@ -156,14 +176,15 @@ class ExecutionService:
         )  # fmt: skip
         return ExecutionResult(S.COMPLETED, receipt)
 
-    def _fail(self, request_id: str, code: str, now: datetime) -> ExecutionResult:
+    def _fail(self, request_id: str, code: str, now: datetime, *, began: bool) -> ExecutionResult:
         with self._store.transaction() as tx:
             request = tx.get_request(request_id)
             if request is None:
                 raise RequestNotFoundError(request_id)
-            if request.state is not S.AUTHORIZED:
+            if request.state is not (S.EXECUTING if began else S.AUTHORIZED):
                 return _settled(request)
-            tx.consume_approval(request.id, now)
+            if not began:
+                tx.consume_approval(request.id, now)
             self._finish_failed(tx, request, code, now)
         return ExecutionResult(S.FAILED, None, code)
 

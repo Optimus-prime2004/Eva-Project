@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -42,7 +43,11 @@ def test_language(text: str, language: Language | None) -> None:
         ("How do I write a polite email to my landlord?", Intent.CONVERSATION),
         ("What is WhatsApp?", Intent.CONVERSATION),
         ("Eva, can you please open Notepad", Intent.OPEN_APP),
-        ("open an account", Intent.OPEN_APP),
+        ("open an account", Intent.CONVERSATION),
+        ("run through the plan with me", Intent.CONVERSATION),
+        ("start a business", Intent.CONVERSATION),
+        ("who invented the battery?", Intent.CONVERSATION),
+        ("find the function that saves files in this file", Intent.CONVERSATION),
         ("send an email to Ravi", Intent.EMAIL),
         ("Send a WhatsApp message to Amma", Intent.WHATSAPP),
         ("amma ku whatsapp la message anuppu", Intent.WHATSAPP),
@@ -204,3 +209,59 @@ def test_talk_about_a_password_is_not_remembered_even_without_one() -> None:
 def test_a_reply_that_claims_an_action_is_noticed(reply: str, claims: bool) -> None:
     assert claims_action(reply) is claims
     assert "has not done anything" in CLAIM_NOTE
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "token = next(tokens)",
+        "self.token = token",
+        "const password = req.body.password;",
+        "password = self._password",
+        "connect(user=user, password=password)",
+        "token_count = 12345",
+        "tokenizer = AutoTokenizer.from_pretrained('x')",
+        "secretary: Anita",
+        "secret_key = settings.SECRET_KEY",
+        "const token = localStorage.getItem('token');",
+        "String password = scanner.nextLine();",
+        "maxTokenLength: 4096",
+        "password = getpass.getpass()",
+        "passwordField = new PasswordField();",
+        "api_key = os.environ['API_KEY']",
+    ],
+)
+def test_ordinary_code_holds_no_secret(code: str) -> None:
+    assert redact(code) == (code, 0)
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ('{"password":"a\\"bcdef"}', "bcdef"),
+        ('passwords = ["abc12345", "def67890"]', "def67890"),
+        ("passwords:\n  - abc12345\n  - def67890\nname: x", "def67890"),
+        ("DefaultEndpointsProtocol=https;AccountKey=abc123def456ghi==;", "abc123def456ghi"),
+        ("curl -u admin:S3cretPw https://example.test", "S3cretPw"),
+        ("Use the token abc123def for the build", "abc123def"),
+        ('token = decode("hunter22abc")', "hunter22abc"),
+        ("password = Tr0ub4dor.and.three", "Tr0ub4dor"),
+        ("password: correct.horse", "correct.horse"),
+        ("DB_PASSWORD=hunter2(x)", "hunter2"),
+        ("password=letmein", "letmein"),
+    ],
+)
+def test_more_ways_to_write_a_secret(text: str, secret: str) -> None:
+    clean, count = redact(text)
+    assert count >= 1 and secret not in clean
+
+
+def test_a_login_is_not_remembered() -> None:
+    assert is_sensitive("My netbanking login is ravi and Sunshine99")
+
+
+def test_eva_can_read_nearly_all_of_her_own_code() -> None:
+    """A stand-in for ordinary projects: what is redacted here is redacted in theirs."""
+    files = list((Path(__file__).parents[2] / "src").rglob("*.py"))
+    flagged = [f.name for f in files if find_secrets(f.read_text(encoding="utf-8"))]
+    assert len(files) > 100 and len(flagged) <= 5, flagged

@@ -1,0 +1,102 @@
+remind me to call the dentist at 4 pm | reminder:dentist@2026-12-21T16:00
+remind me to take my medicine at 9:30 tonight | reminder:medicine@2026-12-21T21:30
+remind me in 20 minutes to check the oven | reminder:oven@2026-12-21T08:50
+set a reminder for tomorrow at 7 am to go for a walk | reminder:walk@2026-12-22T07:00
+remind me tomorrow at 10:15 am to send the invoice | reminder:invoice@2026-12-22T10:15
+can you remind me to water the plants in 2 hours | reminder:plants@2026-12-21T10:30
+please remind me to join the standup at 9:45 am | reminder:standup@2026-12-21T09:45
+remind me to pay the electricity bill on Friday at 11 am | reminder:electricity@2026-12-25T11:00
+remind me on 24 December at 6 pm to buy gifts | reminder:gifts@2026-12-24T18:00
+remind me to pick up Priya at 5:30 pm | reminder:Priya@2026-12-21T17:30
+I need a reminder to charge my laptop in half an hour | reminder:laptop@2026-12-21T09:00
+don't let me forget to renew the passport tomorrow at 3 pm | reminder:passport@2026-12-22T15:00
+remind me about the code review at 2 pm | reminder:code review@2026-12-21T14:00
+remind me at noon to eat lunch | reminder:lunch@2026-12-21T12:00
+remind me in 45 minutes to take a break | reminder:break@2026-12-21T09:15
+remind me to submit the timesheet on Wednesday at 5 pm | reminder:timesheet@2026-12-23T17:00
+set a reminder to call Karthik at 8 pm | reminder:Karthik@2026-12-21T20:00
+remind me to restart the server at 11:55 pm | reminder:server@2026-12-21T23:55
+remember to remind me to lock the door at 10 pm | reminder:door@2026-12-21T22:00
+remind me tomorrow evening at 6 to visit grandma | reminder:grandma@2026-12-22T18:00
+remind me next Monday at 9 am to start the report | reminder:report@2026-12-28T09:00
+set an alarm for 6 am tomorrow | reminder:@2026-12-22T06:00
+wake me up at 5:45 am tomorrow | reminder:@2026-12-22T05:45
+remind me to buy milk | clarify
+remind me tomorrow | clarify
+remind me to stretch every day at 5 pm | clarify
+show my reminders | reminders
+what reminders do I have? | reminders
+list all reminders | reminders
+do I have any reminders today? | reminders
+pause everything | pause
+lock Eva | lock
+stop | stop
+what can you do? | help
+what time is it? | time
+what is today's date? | time
+open calculator | app:calculator
+open Notepad please | app:notepad
+launch the calculator | app:calculator
+can you open VS Code? | app:vscode
+start visual studio code | app:vscode
+open file explorer | app:explorer
+open my browser | app:browser
+please launch notepad | app:notepad
+note that the parcel is with the neighbour | note:parcel
+make a note: the meeting room is B12 | note:B12
+write a note that the car needs new tyres | note:tyres
+add a task to clean the kitchen | task:kitchen
+add buy eggs to my to-do list | task:eggs
+create a task to call the plumber | task:plumber
+schedule a team meeting tomorrow at 11 am | event:meeting@2026-12-22T11:00
+add dentist appointment on Friday at 4 pm to my calendar | event:dentist@2026-12-25T16:00
+start a focus timer for 25 minutes | focus:25
+focus for 50 minutes | focus:50
+what is my day like? | agenda
+what do I have today? | agenda
+show my notes | show:note
+show my tasks | show:task
+find the budget file | find:budget
+find report.pdf | find:report.pdf
+search for invoice in my files | find:invoice
+find the latest document | find:
+where is the file called minutes | find:minutes
+send a WhatsApp message to Ravi saying I will be late | no:whatsapp
+WhatsApp mom that I reached home | no:whatsapp
+message Divya on WhatsApp | no:whatsapp
+call Suresh | no:call
+make a phone call to the office | no:call
+send an email to my manager about the leave | no:email
+email Anita the report | no:email
+book a train ticket to Madurai | no:booking
+book a cab for 6 pm | no:booking
+book two movie tickets for tonight | no:booking
+translate good morning to Tamil | translate
+how do you say thank you in Tamil? | translate
+translate "where is the station" into Tamil | translate
+what is the Tamil word for water? | translate
+translate this sentence to Tamil: I am learning to cook | translate
+write a Python function to reverse a string | code
+explain this code: for i in range(3): print(i) | code
+why do I get a NullPointerException in Java? | code
+write a SQL query to find duplicate emails | code
+fix this code: def add(a, b) return a + b | code
+create a React component with a button | code
+how does a binary search work? | talk
+what is the difference between let and const in JavaScript? | code
+what is the capital of Australia? | talk
+tell me a joke | talk
+explain photosynthesis in simple words | talk
+who wrote Hamlet? | talk
+how are you today? | talk
+give me three ideas for a healthy breakfast | talk
+what is 15 percent of 240? | talk
+why is the sky blue? | talk
+good evening Eva | talk
+thank you | talk
+what does the word resilient mean? | talk
+how can I sleep better? | talk
+suggest a birthday message for a friend | talk
+how much memory is free on this PC? | system
+remember that I prefer short answers | memory:short answers
+what do you remember about me? | memories

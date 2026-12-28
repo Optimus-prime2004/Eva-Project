@@ -11,11 +11,19 @@ from datetime import date
 
 _TIME = r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s?(?P<mer>am|pm|a\.m\.?|p\.m\.?)?"
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+MONTHS = (
+    "january", "february", "march", "april", "may", "june", "july", "august", "september",
+    "october", "november", "december",
+)  # fmt: skip
+_MONTH = "|".join(f"{m}|{m[:3]}" for m in MONTHS) + "|sept"
 _DAY = (
-    r"(?P<day>today|tomorrow|on (?P<date>\d{4}-\d{2}-\d{2})|"
-    rf"(?:on |next )?(?:{'|'.join(WEEKDAYS)}))"
+    r"(?P<day>yesterday|today|tomorrow|on (?P<date>\d{4}-\d{2}-\d{2})|"
+    rf"(?:on |next )?(?:{'|'.join(WEEKDAYS)})|"
+    rf"(?:on )?(?:the )?(?:(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<mo1>{_MONTH})|"
+    rf"(?P<mo2>{_MONTH}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?)(?:,? (?P<year>\d{{4}}))?)"
 )
 
+_HALF_HOUR = re.compile(r"in (?:a )?half (?:an )?hour")
 _RELATIVE = re.compile(r"in (?P<n>\d{1,6}|an|a|one) (?P<unit>minutes?|mins?|hours?|hrs?)", re.ASCII)
 _CLOCK_DAY_FIRST = re.compile(rf"(?:{_DAY} )?at {_TIME}", re.ASCII)
 _CLOCK_DAY_LAST = re.compile(rf"at {_TIME} {_DAY}", re.ASCII)
@@ -25,7 +33,17 @@ _WORD_TIME = re.compile(
 )
 _DAY_ONLY = re.compile(_DAY, re.ASCII)
 
-type DayRef = str | date  # "today", "tomorrow", "friday", "next friday" or a calendar date
+
+@dataclass(frozen=True)
+class MonthDay:
+    """A date without a year: the next one."""
+
+    month: int
+    day: int
+
+
+# "yesterday", "today", "tomorrow", "friday", "next friday" or a calendar date
+type DayRef = str | date | MonthDay
 
 
 @dataclass(frozen=True)
@@ -68,11 +86,23 @@ def _day(match: re.Match[str]) -> DayRef | BadTime | None:
             return date.fromisoformat(match.group("date"))
         except ValueError:
             return BadTime()
+    if month := match.group("mo1") or match.group("mo2"):
+        number = [m[:3] for m in MONTHS].index(month[:3]) + 1
+        day_number = int(match.group("d1") or match.group("d2"))
+        try:
+            if match.group("year"):
+                return date(int(match.group("year")), number, day_number)
+            date(2000, number, day_number)  # a leap year: 29 February exists
+        except ValueError:
+            return BadTime()
+        return MonthDay(number, day_number)
     day = match.group("day")
     return None if day is None else day.removeprefix("on ")
 
 
 def parse_when(text: str) -> When | None:
+    if _HALF_HOUR.fullmatch(text):
+        return Relative(30)
     if m := _RELATIVE.fullmatch(text):
         raw = m.group("n")
         n = 1 if raw in ("a", "an", "one") else int(raw)

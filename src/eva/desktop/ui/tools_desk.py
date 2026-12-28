@@ -33,6 +33,7 @@ from eva.core.application import (
     matching,
 )
 from eva.core.code.changes import compare, put_back
+from eva.core.code.checks import Code, check, language_of
 from eva.desktop.ui.screen_desk import ScreenDesk
 from eva.desktop.ui.worker import Worker
 
@@ -74,6 +75,7 @@ class Change:
     new: str
     summary: str
     lines: str
+    problem: str = ""  # a syntax error in the new text
 
 
 class ToolsDesk(QObject):
@@ -91,6 +93,7 @@ class ToolsDesk(QObject):
         self._round = 0
         self._opening = 0
         self._finds = self._opens = False
+        self._reader: Callable[[Attachment | None, str], None] | None = None  # waits for a file
         self.screen = screen
         screen.changed.connect(self.busy_changed)
 
@@ -319,6 +322,7 @@ class ToolsDesk(QObject):
         def opened(attachment: Attachment | None, problem: Exception | None) -> None:
             if self._opening != now:
                 return
+            self._reader = None
             self._now_busy(opens=False)
             if isinstance(problem, FolderError):
                 done(None, str(problem))
@@ -328,6 +332,7 @@ class ToolsDesk(QObject):
             else:
                 done(attachment, "")
 
+        self._reader = done
         self._now_busy(opens=True)
         self._worker.submit(read, opened)
 
@@ -340,6 +345,9 @@ class ToolsDesk(QObject):
         self.stop_finding()
         self._opening += 1
         self._now_busy(opens=False)
+        reader, self._reader = self._reader, None
+        if reader is not None:
+            reader(None, "Stopped. The file wasn't opened.")
         self.screen.cancel()
 
     # -- changing a file --------------------------------------------------------------------------
@@ -359,7 +367,9 @@ class ToolsDesk(QObject):
             return "The file already says exactly this."
         difference = compare(old, new)
         lines = "\n".join(difference.lines)
-        return Change(workspace_id, path, old, new, difference.summary, lines)
+        found = check(Code(new, language_of(path)))
+        problem = "" if found is None else f"Line {found.line}: {found.message}."
+        return Change(workspace_id, path, old, new, difference.summary, lines, problem)
 
     def ask_change(self, change: Change) -> None:
         self._ask(

@@ -1,0 +1,58 @@
+{
+  "rules": {
+    "dev": {
+      "en": {
+        "intent": "43/51",
+        "details": "26/31",
+        "date_time": "10/13",
+        "wrong_action_offered": 0
+      },
+      "ta": {
+        "intent": "24/50",
+        "details": "12/30",
+        "date_time": "10/13",
+        "wrong_action_offered": 1
+      },
+      "tg": {
+        "intent": "32/51",
+        "details": "18/28",
+        "date_time": "10/13",
+        "wrong_action_offered": 1
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 6
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "33/51",
+        "details": "18/27",
+        "date_time": "7/12",
+        "wrong_action_offered": 1
+      },
+      "ta": {
+        "intent": "24/50",
+        "details": "11/27",
+        "date_time": "7/12",
+        "wrong_action_offered": 2
+      },
+      "tg": {
+        "intent": "29/50",
+        "details": "15/29",
+        "date_time": "7/12",
+        "wrong_action_offered": 2
+      },
+      "hard": {
+        "intent": "20/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 4
+      }
+    },
+    "model_questions": 0,
+    "model_seconds_median": 0
+  }
+}

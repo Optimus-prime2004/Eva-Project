@@ -49,8 +49,8 @@ _NAME = (
 _RULES = (
     # search for total in my files
     re.compile(
-        rf"^(?:find|search(?:\s+for)?|look\s+for)\s+(?P<inside>.+?)\s+in(?:side)?\s+(?:all\s+)?"
-        rf"(?:the\s+|my\s+)?{_FILE}$",
+        r"^(?:find|search(?:\s+for)?|look\s+for)\s+(?P<inside>.+?)\s+in(?:side)?\s+(?:all\s+)?"
+        r"(?:the\s+|my\s+)?(?:files|documents|pdfs|folders?)$",
         re.I,
     ),
     re.compile(

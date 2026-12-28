@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
 from eva.core.application import RequestView, message_length
 from eva.core.domain.models import ReminderState
@@ -775,17 +776,17 @@ class ConversationPage(QWidget):
 
     def _open_found(self, found: Found, row: _EvaRow) -> None:
         def done(problem: str) -> None:
-            if problem:
-                row.saved((False, problem))
-            else:
+            if not problem:
                 self.opened_file.emit()
+            elif isValid(row):  # a new conversation may have taken it away
+                row.saved((False, problem))
 
         self._controller.attach(found.workspace_id, found.path, done)
 
     def _show_change(self, change: Change) -> None:
         dialog = ChangeDialog(
             self, change.path, change.summary, change.lines,
-            lambda: self._controller.tools.ask_change(change),
+            lambda: self._controller.tools.ask_change(change), change.problem,
         )  # fmt: skip
         self._controller.controls_changed.connect(dialog.reject)  # Lock and Pause close it
         dialog.finished.connect(dialog.deleteLater)

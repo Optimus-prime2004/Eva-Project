@@ -102,13 +102,33 @@ _SYSTEM_ROLES = {
 }
 
 
-def show_lines(view: QPlainTextEdit, lines: int) -> None:
-    """Tall enough for this many lines, so a scroll bar means that there are more."""
-    view.ensurePolished()
-    inside = view.contentsMargins()
-    around = inside.top() + inside.bottom() + 2 * view.document().documentMargin()
-    bar = view.horizontalScrollBar().sizeHint().height()
-    view.setFixedHeight(round(lines * view.fontMetrics().lineSpacing() + around + bar) + 4)
+class CodeView(QPlainTextEdit):
+    """Code to read, tall enough for ``lines`` of it: a scroll bar means that there are more."""
+
+    def __init__(self, text: str, lines: int, name: str) -> None:
+        super().__init__(text)
+        self._lines = lines
+        self.setReadOnly(True)
+        self.setProperty("role", "codeView")
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.setTabChangesFocus(True)
+        self.setAccessibleName(name)
+        self._fit()
+
+    def event(self, event: QEvent) -> bool:
+        done = super().event(event)
+        # Its font and frame are only known once the style sheet has reached it.
+        if event.type() in (QEvent.Type.Polish, QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+        return done
+
+    def _fit(self) -> None:
+        inside = self.contentsMargins()
+        around = inside.top() + inside.bottom() + 2 * self.document().documentMargin()
+        bar = self.horizontalScrollBar().sizeHint().height()
+        height = math.ceil(self._lines * self.fontMetrics().lineSpacing() + around + bar) + 4
+        if height != self.maximumHeight():
+            self.setFixedHeight(height)
 
 
 def ink(role: str) -> QColor:

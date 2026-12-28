@@ -247,7 +247,9 @@ class EvaVoices:
         ]
         return [*english, TAMIL_VOICE]
 
-    def say(self, text: str, voice: str, speed: int) -> Speech:
+    def say(
+        self, text: str, voice: str, speed: int, canceled: Callable[[], bool] = lambda: False
+    ) -> Speech:
         tamil = voice == TAMIL_VOICE.id
         made = spoken(text, self._words, tamil=tamil)
         if not made.parts:
@@ -261,7 +263,7 @@ class EvaVoices:
                 "sounds": made.sounds,
             },
             b"",
-            lambda: False,
+            canceled,
         )
         rate = int(answer["rate"])
         return Speech(pcm, rate, _word_times(made, len(pcm) / 2 / rate))
@@ -287,9 +289,11 @@ class AllVoices:
     def voices(self) -> list[Voice]:
         return [*self._own.voices(), *self._windows.voices()]
 
-    def say(self, text: str, voice: str, speed: int) -> Speech:
+    def say(
+        self, text: str, voice: str, speed: int, canceled: Callable[[], bool] = lambda: False
+    ) -> Speech:
         engine = self._own if voice.startswith("eva:") else self._windows
-        return engine.say(text, voice, speed)
+        return engine.say(text, voice, speed, canceled)
 
     def release(self) -> None:
         self._own.host.stop()
