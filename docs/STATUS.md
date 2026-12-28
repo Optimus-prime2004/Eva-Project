@@ -19,7 +19,7 @@ Safety rules for all of this: `SECURITY.md` §10.1.
 
 | Feature | What it does | Evidence |
 |---|---|---|
-| Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 1 s after launch | Real launches; `measure.ps1`; `gui/test_app.py` |
+| Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 1.5 s after launch (E1a: about 1 s) | Real launches; `measure.ps1`; `gui/test_app.py` |
 | Welcome | First launch only: what Eva is, theme, an optional display name, the shortcut and the safety controls. Skippable; nothing is collected unless you type it | `gui/test_redesign.py` |
 | Windows Hello (E1a) | In a normal folder every approval, unlock, resume and protected change needs its own Windows Hello signature, checked by Eva's core for exactly that action. Canceled, late, reused or changed ones count for nothing. Eva never sees a PIN, fingerprint or face | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_hello_adapter.py` (with a software key; real prompts only in task A1 so far) |
 | Restricted setup mode (E1a) | Before Windows Hello is set up: set-up, conversation, Pause, Stop, Lock and Deny work. Reminders, history and approvals stay closed; reminders approved earlier arrive without their text. A Windows lock cancels a set-up under way, clears what was typed or open and comes back to this mode | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_restricted_setup.py` |
@@ -29,9 +29,9 @@ Safety rules for all of this: `SECURITY.md` §10.1.
 | Fresh start (E1a) | When nothing opens the data: Eva moves it into a folder beside the old one and starts again. Nothing is deleted | `test_fresh_start.py`, `gui/test_startup_identity.py` |
 | Demo folders (E1a) | `run.ps1 -Demo`: a folder of its own with made-up reminders, labelled in every window. A demo never opens a normal folder, or the other way round | `test_demo_folder.py`, `gui/test_startup_identity.py` |
 | Upgrade from E0 (E1a) | Adds the new tables after a copy; the E0 version refuses the result. A copy put back never opens without Windows Hello or the recovery code. Tested on folders made with the released E0 code | `test_identity.py`, `test_recovery.py`, `test_migration_restore.py` |
-| Themes and text | Premium Dark, Premium Light and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
+| Themes and text | Arc Blue (dark), Royal Violet (dark), Arctic (light) and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
 | Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
-| Typed chat | Fixed commands only: help, reminders, sample translation, stop, pause. Anything else gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
+| Typed chat | Fixed rules come first: help, reminders, sample translation, stop, pause. With the AI model on, other text is answered by the model on this PC; with it off, it gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
 | Reminders | Create and cancel through approval; exactly one delivery per reminder; late and missed reminders labelled; survive restart | `test_scheduler.py`, `test_application.py`, walkthrough |
 | Approval window | Separate window; action, exact details, target, where the request came from, countdown and approval method; Deny focused; Approve once armed after 1 s; 2-minute expiry; single use; tied to the exact details shown. Closing it or pressing Esc cancels the request, and it says so. Details scroll on short screens; the buttons stay in view | `test_approvals.py`, `gui/test_desktop.py`, `gui/test_redesign.py`, walkthrough |
 | Policy | Deny by default; company data, work-data sync, cloud AI and every unbuilt capability refused with a reason; everything refused while locked | `test_policy.py` |
@@ -51,7 +51,7 @@ Safety rules for all of this: `SECURITY.md` §10.1.
 
 ## Demo or limited (labelled in the app)
 
-- **Translation** is a table of five sample phrases (English ↔ Tamil), labelled "Sample translation (demo data, not a translator)". Suggestions never offer it.
+- **Translation**, while the AI model is off, is a table of five sample phrases (English ↔ Tamil), labelled "Sample translation (demo data, not a translator)". Suggestions never offer it.
 - **Demo folders** have no real authentication: a click approves and unlocks. Every window says so.
 
 ## Not in this build
