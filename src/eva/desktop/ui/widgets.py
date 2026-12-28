@@ -384,6 +384,10 @@ class Panel(QFrame):
         self._layout.addWidget(widget)
         return widget
 
+    def add_part(self, widget: QWidget) -> None:
+        """Rows that come and go together, with their own lines between them."""
+        self._layout.addWidget(widget)
+
 
 class SettingRow(QWidget):
     """A title and an explanation on the left, the control on the right."""
@@ -664,6 +668,11 @@ class Chip(QFrame):
         self.text_label = label(text)
         row.addWidget(self.text_label)
         self.setFixedHeight(28)
+
+    def set_words(self, text: str, tooltip: str) -> None:
+        self.text_label.setText(text)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(f"{text}. {tooltip}")
 
     def set_compact(self, compact: bool) -> None:
         self.text_label.setVisible(not compact)

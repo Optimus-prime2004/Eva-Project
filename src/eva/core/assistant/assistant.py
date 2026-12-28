@@ -65,6 +65,8 @@ FORGOTTEN = "Done. I've forgotten this conversation."
 NOT_AVAILABLE_LABEL = "Not available yet"
 AI_LABEL = "Written by a local AI model. It can be wrong."
 CUT_NOTE = "The answer was cut off at the length limit. Ask me to go on."
+WEAK_NOTE = "This model is weak in Tamil, so check what matters."
+_TAMIL = (Language.TAMIL, Language.TANGLISH)
 NO_ANSWER = "The AI model gave no answer. Try asking in another way."
 
 
@@ -344,6 +346,8 @@ class Assistant:
         notes = [AI_LABEL]
         if claims_action(answer):
             notes.insert(0, CLAIM_NOTE)
+        if job.model.startswith("qwen2.5") and (detect(answer) or detect(job.text)) in _TAMIL:
+            notes.append(WEAK_NOTE)
         if not complete:
             notes.insert(0, CUT_NOTE)
         return Turn(answer, " ".join(notes))

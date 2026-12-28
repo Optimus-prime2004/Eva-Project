@@ -336,6 +336,51 @@ def _eye_off() -> _Shape:
     return shape.circle(12, 12, 2.6).line(4.5, 4.5, 19.5, 19.5)
 
 
+def _microphone() -> _Shape:
+    shape = _Shape().rect(8.75, 3, 6.5, 11.5, 3.25)
+    shape.stroke.moveTo(5.5, 11)
+    shape.stroke.arcTo(QRectF(5.5, 4.75, 13, 13), 180, 180)
+    return shape.line(12, 17.75, 12, 21)
+
+
+def _speaker_body() -> _Shape:
+    return _Shape().closed(3.5, 9.5, 7, 9.5, 11.5, 5.5, 11.5, 18.5, 7, 14.5, 3.5, 14.5)
+
+
+def _speaker() -> _Shape:
+    return _speaker_body().arc(11.5, 12, 4, -45, 90).arc(11.5, 12, 7.8, -45, 90)
+
+
+def _speaker_off() -> _Shape:
+    return _speaker_body().line(15.5, 9.5, 20.5, 14.5).line(20.5, 9.5, 15.5, 14.5)
+
+
+def _stop() -> _Shape:
+    return _Shape().filled_rect(6.5, 6.5, 11, 11, 2)
+
+
+def _folder() -> _Shape:
+    return _Shape().closed(3.5, 6, 9.5, 6, 11.5, 8.5, 20.5, 8.5, 20.5, 18.5, 3.5, 18.5)
+
+
+def _file() -> _Shape:
+    shape = _Shape().closed(6, 3.5, 14, 3.5, 18.5, 8, 18.5, 20.5, 6, 20.5)
+    return shape.line(14, 3.5, 14, 8, 18.5, 8).line(9, 12.5, 15.5, 12.5).line(9, 16, 13.5, 16)
+
+
+def _bookmark() -> _Shape:
+    return _Shape().closed(6.5, 4, 17.5, 4, 17.5, 20, 12, 15.75, 6.5, 20)
+
+
+def _full_screen() -> _Shape:
+    shape = _Shape().line(4, 9, 4, 4, 9, 4).line(15, 4, 20, 4, 20, 9)
+    return shape.line(20, 15, 20, 20, 15, 20).line(9, 20, 4, 20, 4, 15)
+
+
+def _copy() -> _Shape:
+    return _Shape().rect(8.5, 8.5, 11.5, 11.5, 2).line(5.5, 15.5, 4, 15.5, 4, 4, 15.5, 4, 15.5, 5.5)
+
+
 _ICONS: dict[str, Callable[[], _Shape]] = {
     "home": _home,
     "compose": _compose,
@@ -376,6 +421,15 @@ _ICONS: dict[str, Callable[[], _Shape]] = {
     "contrast": _contrast,
     "history": _history,
     "eye_off": _eye_off,
+    "microphone": _microphone,
+    "speaker": _speaker,
+    "speaker_off": _speaker_off,
+    "stop": _stop,
+    "folder": _folder,
+    "file": _file,
+    "bookmark": _bookmark,
+    "full_screen": _full_screen,
+    "copy": _copy,
 }
 ICON_NAMES = tuple(_ICONS)
 

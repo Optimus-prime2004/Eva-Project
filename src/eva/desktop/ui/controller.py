@@ -29,21 +29,29 @@ from eva.core.application import (
     RESUME,
     ActivityEntry,
     ApproveOutcome,
+    Attachment,
     Capability,
     ChainResult,
     ClearReport,
     CodeCheck,
     Delivered,
     EvaCore,
+    FileEntry,
+    FolderError,
     HelloReply,
     HelloStatus,
     IdentityState,
+    Job,
     LockedError,
+    Memory,
+    MemoryRefusedError,
+    ModelProblem,
     NotVerifiedError,
     OwnerVerifier,
     Proof,
     Protected,
     ReminderView,
+    Reply,
     RequestView,
     RetentionPreview,
     RetentionResult,
@@ -51,12 +59,16 @@ from eva.core.application import (
     SettingError,
     SetupNeededError,
     Turn,
+    Workspace,
     approval_of,
+    open_folder,
     setting_change,
 )
-from eva.core.domain.models import JsonValue
+from eva.core.domain.models import JsonValue, Origin
 from eva.core.domain.states import RequestState
-from eva.desktop.ui.orb import OrbState
+from eva.desktop.ui.ai_desk import AiDesk, LocalModel
+from eva.desktop.ui.orb import Look, Orb, OrbState
+from eva.desktop.ui.voice_desk import VoiceDesk, VoiceKit, VoiceSettings
 
 FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
 IDLE_TICK_MS = 30_000  # otherwise; a precise wake-up covers the next reminder
@@ -143,6 +155,8 @@ COPIES_LEFT = (
     " Eva could not delete a copy of your data from before an upgrade, and the old code may still "
     "open it. Delete it in Privacy and security."
 )
+MEMORY_SAVED = "Saved. You can change or delete it under Memory."
+MEMORY_CLOSED = "Eva can't save that now. Unlock and resume it first."
 WAITING = "waiting"  # approve(): Windows Hello is asking; the answer comes through ``done``
 BUSY = "busy"  # approve(): another prompt is open; the request still waits
 NOT_VERIFIED = "not_verified"  # approve(): no yes from Windows Hello; the request is canceled
@@ -169,6 +183,7 @@ class ChatMessage:
     text: str
     label: str | None = None
     done: bool = False  # Eva carried out something you approved
+    memory: str | None = None  # a fact Eva saves only when the owner presses Save
 
 
 class DesktopController(QObject):
@@ -192,6 +207,12 @@ class DesktopController(QObject):
     asking_changed = Signal(bool)  # a Windows Hello prompt is open
     fresh_start_requested = Signal()  # the app closes, then sets its data folder aside
     resume_refused = Signal(str)  # why Eva is still paused
+    answer_changed = Signal(str)  # what a model has written so far; "" when there is nothing
+    note_changed = Signal(str)  # what a wait is for
+    check_words = Signal(str)  # Eva isn't sure what it heard: the owner checks it before sending
+    voice_problem = Signal(str)
+    memory_changed = Signal()
+    workspace_changed = Signal()
     owner_left = Signal()  # the owner left, or Eva can't know: drop whatever is open
 
     def __init__(
@@ -200,6 +221,8 @@ class DesktopController(QObject):
         *,
         reduce_motion: bool | Callable[[], bool],
         hello: OwnerVerifier | None = None,
+        model: LocalModel | None = None,
+        kit: VoiceKit | None = None,
     ) -> None:
         """``reduce_motion`` is what Windows asks for: a value, or a way to read it again. The
         owner's own choice in Settings comes first."""
@@ -211,6 +234,18 @@ class DesktopController(QObject):
         self._windows_reduces = reduce_motion if callable(reduce_motion) else lambda: reduce_motion
         self.reduce_motion = self._motion_wanted()
         self.messages: list[ChatMessage] = []
+        self.answer = ""  # what a model has written so far
+        self.note = ""
+        self._before_mute = (False, True)  # speech, sounds
+        self.ai = AiDesk(model, self)
+        self.ai.writing.connect(self._writing)
+        self.ai.note.connect(self._noted)
+        self.voice = VoiceDesk(kit or VoiceKit(), self)
+        self.voice.listening_changed.connect(self._listening)
+        self.voice.speaking_changed.connect(lambda _on: self._refresh_presence())
+        self.voice.understood.connect(self._understood)
+        self.voice.problem.connect(self.voice_problem)
+        self.settings_changed.connect(self._follow_settings)
         self._presence = OrbState.READY
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -230,6 +265,7 @@ class DesktopController(QObject):
         self.idle_timer.setTimerType(Qt.TimerType.VeryCoarseTimer)
         self.idle_timer.setInterval(IDLE_AFTER_MS)
         self.idle_timer.timeout.connect(self._go_idle)
+        self._follow_settings("*")
 
     # -- lifecycle ------------------------------------------------------------------------
 
@@ -251,12 +287,14 @@ class DesktopController(QObject):
             self._timer.setTimerType(Qt.TimerType.PreciseTimer)
             self._timer.start(0)
 
-    def shutdown(self) -> None:
-        """Stop every timer; call before the store closes."""
+    def shutdown(self, *, goodbye: bool = False) -> None:
+        """Stop every timer and every worker; call before the store closes."""
         self._running = False
         self._closed = True
         self._timer.stop()
         self._settle.stop()
+        self.voice.close(goodbye=goodbye)
+        self.ai.close()
 
     def next_interval_ms(self) -> int:
         return self._schedule()[0]
@@ -319,6 +357,8 @@ class DesktopController(QObject):
             self.reminders_changed.emit()
             self.activity_changed.emit()
             self.reminder_delivered.emit(list(report.delivered))
+            if not self._core.paused:
+                self.voice.chime("reminder")
         self._sync_hold()
         self.ticked.emit()
 
@@ -608,13 +648,20 @@ class DesktopController(QObject):
         """An unexpected error was logged: show the error state for a moment."""
         self._set_presence(OrbState.ERROR)
         self._settle.start(ERROR_SETTLE_MS)
+        self.voice.chime("error")
         self.error_reported.emit()
 
     def _refresh_presence(self) -> None:
         if self._core.locked:
-            self._set_presence(OrbState.LOCKED)
+            self._set_presence(OrbState.LOCKDOWN if self._core.lockdown else OrbState.LOCKED)
         elif self._core.paused:
             self._set_presence(OrbState.PAUSED)
+        elif self.voice.listening:
+            self._set_presence(OrbState.LISTENING)
+        elif self.ai.busy:
+            self._set_presence(OrbState.PROCESSING)
+        elif self.voice.speaking:
+            self._set_presence(OrbState.SPEAKING)
         elif self.pending():
             self._set_presence(OrbState.WAITING)
         else:
@@ -622,39 +669,318 @@ class DesktopController(QObject):
 
     # -- conversation ---------------------------------------------------------------------
 
-    def send(self, text: str) -> Turn | None:
+    def send(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn | None:
         text = text.strip()
         if not text:
             return None
+        self._drop_answer()  # a new message replaces the one still being answered
+        self.voice.hush()
         self.messages.append(ChatMessage("you", text))
         self._set_presence(OrbState.PROCESSING)
         try:
-            turn = self._core.submit_text(text)
+            turn = self._core.submit_text(text, origin)
         except Exception:  # "pause" may have worked without being saved: show how things are
             self.conversation_changed.emit()
             self._after_control()
             raise
-        self.messages.append(ChatMessage("eva", turn.reply_text, turn.label))
+        self._take(turn)
+        return turn
+
+    def _take(self, turn: Turn) -> None:
+        """Show what came of a message, or let a model go on with it."""
+        if turn.job is not None:
+            self.conversation_changed.emit()
+            self.ai.run(turn.job, self._model_done)
+            self._refresh_presence()
+            return
+        if turn.forget:
+            self.messages.clear()
+            self.conversation_changed.emit()
+        self.messages.append(ChatMessage("eva", turn.reply_text, turn.label, memory=turn.memory))
         self.conversation_changed.emit()
+        if turn.forget:
+            self.workspace_changed.emit()
         if turn.control is not None:
+            self._follow_controls()
             self.controls_changed.emit()
             self.approvals_changed.emit()
             self.activity_changed.emit()
         if turn.request is not None:
             self.approvals_changed.emit()
             self.activity_changed.emit()
+            self.voice.chime("confirm")
             self.approval_requested.emit(turn.request.id)
+        self._aloud(turn.reply_text)
         self._refresh_presence()
-        return turn
 
-    def new_conversation(self) -> None:
+    def _model_done(self, job: Job, reply: Reply | None, problem: ModelProblem | None) -> None:
+        self._clear_answer()
+        if reply is not None:
+            turn = self._core.finish_job(job, reply)
+        else:
+            turn = self._core.fail_job(job, problem or ModelProblem.FAILED)
+        if turn is not None:
+            self._take(turn)
+        self._refresh_presence()
+        if turn is None or turn.job is None:
+            self._tidy()
+
+    def _tidy(self) -> None:
+        """While nobody waits: a long conversation is shortened for the model."""
+        job = self._core.next_job()
+        if job is not None:
+            self.ai.run(job, lambda j, reply, _p: self._tidied(j, reply))
+
+    def _tidied(self, job: Job, reply: Reply | None) -> None:
+        self._clear_answer()
+        if reply is not None:
+            self._core.finish_job(job, reply)
+        self._refresh_presence()
+
+    def _writing(self, text: str) -> None:
+        self.answer = text
+        self.answer_changed.emit(text)
+
+    def _noted(self, text: str) -> None:
+        self.note = text
+        self.note_changed.emit(text)
+
+    def _clear_answer(self) -> None:
+        if self.answer:
+            self._writing("")
+        if self.note:
+            self._noted("")
+
+    def _drop_answer(self) -> None:
+        self.ai.cancel()
+        self._clear_answer()
+
+    def _aloud(self, text: str) -> None:
+        """Say a reply, if the owner wants that. In Private mode nothing is said."""
+        if not self._core.private and not self.paused and not self.locked:
+            self.voice.speak(text)
+
+    def new_conversation(self, *, temporary: bool = False) -> None:
         """Start again: the core forgets any unanswered question and starts a new session, and
         the screen clears. Requests already waiting for approval stay in their windows."""
-        self._core.new_conversation()
+        self._drop_answer()
+        self.voice.hush()
+        self._core.new_conversation(temporary=temporary)
         self.messages.clear()
         self.conversation_changed.emit()
         self.conversation_reset.emit()
+        self.workspace_changed.emit()
         self.touch()
+
+    @property
+    def temporary(self) -> bool:
+        return self._core.temporary
+
+    # -- voice ------------------------------------------------------------------------------------
+
+    def talk(self) -> bool:
+        """Talk is held down."""
+        return self.voice.listen()
+
+    def _listening(self, on: bool) -> None:
+        self.voice.chime("listen" if on else "listened")
+        self._refresh_presence()
+
+    def _understood(self, text: str, sure: bool) -> None:
+        """Spoken words are a request like typed ones. They can never approve anything."""
+        if not sure:
+            self.check_words.emit(text)
+            return
+        self.voice.chime("recognised")
+        self.send(text, Origin.LOCAL_VOICE)
+
+    def _follow_controls(self) -> None:
+        """Lock, Pause and Stop reach what can be heard, recorded or written before all else."""
+        is_open = not (self._core.locked or self._core.paused)
+        self.voice.set_open(is_open)
+        if not is_open:
+            self._drop_answer()
+
+    def _silence(self) -> None:
+        self.voice.silence()
+        self._drop_answer()
+
+    def _follow_settings(self, key: str) -> None:
+        if key == "*" or key.startswith("core."):
+            quality, glow = self.setting("core.quality"), self.setting("core.glow")
+            Orb.set_look(
+                Look(
+                    quality if isinstance(quality, str) else "auto",
+                    glow / 100 if isinstance(glow, int) else 1.0,
+                    self.setting("core.saver") is True,
+                )
+            )
+        if key == "*" or key.startswith(("voice.", "sound.")):
+            self.voice.configure(self._voice_settings())
+            self.voice.set_open(not (self._core.locked or self._core.paused))
+        if key == "ai.provider" and self.setting(key) == "off":
+            self.ai.release()
+
+    @property
+    def muted(self) -> bool:
+        return self.setting("voice.speak") is not True and self.setting("sound.on") is not True
+
+    def toggle_mute(self) -> None:
+        """Speech and sounds off, or back to how they were."""
+        if self.muted:
+            speak, sounds = self._before_mute
+        else:
+            self._before_mute = (
+                self.setting("voice.speak") is True,
+                self.setting("sound.on") is True,
+            )
+            speak = sounds = False
+            self.voice.silence()
+        self.set_setting("voice.speak", speak)
+        self.set_setting("sound.on", sounds)
+
+    def _voice_settings(self) -> VoiceSettings:
+        def text(key: str) -> str:
+            value = self.setting(key)
+            return value if isinstance(value, str) else ""
+
+        def number(key: str) -> int:
+            value = self.setting(key)
+            return value if isinstance(value, int) else 0
+
+        muted = self.setting("sound.muted")
+        return VoiceSettings(
+            microphone=self.setting("voice.microphone") is True,
+            input=text("voice.input"),
+            output=text("voice.output"),
+            speak=self.setting("voice.speak") is True,
+            voice=text("voice.name"),
+            speed=number("voice.speed"),
+            volume=number("voice.volume"),
+            sounds=self.setting("sound.on") is True,
+            sound_volume=number("sound.volume"),
+            sound_set=text("sound.set"),
+            start_set=text("sound.start_set"),
+            muted=tuple(str(m) for m in muted) if isinstance(muted, list) else (),
+        )
+
+    # -- memory and workspaces ------------------------------------------------------------------
+
+    def memories(self) -> list[Memory] | None:
+        """None while they are closed: locked, paused or not set up."""
+        try:
+            return self._core.memory.all()
+        except LockedError:
+            return None
+
+    def remember(self, text: str) -> tuple[bool, str]:
+        """The owner pressed Save. What happened, in words."""
+        return self._change_memory(lambda: self._core.save_memory(text))
+
+    def edit_memory(self, memory_id: str, text: str) -> tuple[bool, str]:
+        return self._change_memory(lambda: self._core.memory.edit(memory_id, text))
+
+    def _change_memory(self, change: Callable[[], object]) -> tuple[bool, str]:
+        try:
+            change()
+        except SetupNeededError:
+            return False, SETUP_PROBLEM
+        except LockedError:
+            return False, MEMORY_CLOSED
+        except MemoryRefusedError as refused:
+            return False, str(refused)
+        self.memory_changed.emit()
+        self.activity_changed.emit()
+        return True, MEMORY_SAVED
+
+    def delete_memory(self, memory_id: str | None) -> bool:
+        """One, or all of them for None."""
+        memory = self._core.memory
+        try:
+            if memory_id is None:
+                memory.delete_all()
+            else:
+                memory.delete(memory_id)
+        except LockedError:
+            return False
+        self.memory_changed.emit()
+        self.activity_changed.emit()
+        return True
+
+    def workspaces(self) -> list[Workspace]:
+        try:
+            return self._core.workspaces.all()
+        except LockedError:
+            return []
+
+    def add_workspace(self, path: str, done: Done[Workspace]) -> None:
+        """Let Eva read one folder. Windows Hello names that folder."""
+        try:
+            root = self._core.workspaces.check(path)
+        except FolderError as refused:
+            done(None, str(refused))
+            return
+        except SetupNeededError:
+            done(None, SETUP_PROBLEM)
+            return
+        except LockedError:
+            done(None, LOCKED_PROBLEM)
+            return
+        refusal: list[str] = []
+
+        def add(proof: Proof | None) -> Workspace | None:
+            try:
+                return self._core.workspaces.add(root, proof)
+            except FolderError as refused:
+                refusal.append(str(refused))
+                return None
+
+        def added(workspace: Workspace | None, problem: str) -> None:
+            self.workspace_changed.emit()
+            self.activity_changed.emit()
+            done(workspace, refusal[0] if refusal else problem)
+
+        self._with_owner(open_folder(root), add, added)
+
+    def remove_workspace(self, workspace_id: str) -> bool:
+        try:
+            removed = self._core.remove_workspace(workspace_id)
+        except LockedError:
+            return False
+        self.workspace_changed.emit()
+        self.memory_changed.emit()
+        self.activity_changed.emit()
+        return removed
+
+    def workspace_files(self, workspace_id: str) -> tuple[list[FileEntry], str]:
+        """The files Eva may read, or why there are none."""
+        try:
+            return self._core.workspaces.files(workspace_id), ""
+        except FolderError as refused:
+            return [], str(refused)
+        except LockedError:
+            return [], LOCKED_PROBLEM
+
+    def attach(self, workspace_id: str, path: str) -> str:
+        """The next messages are about this file. Returns why not, or ""."""
+        try:
+            self._core.attach_file(workspace_id, path)
+        except FolderError as refused:
+            return str(refused)
+        except LockedError:
+            return LOCKED_PROBLEM
+        self._clear_answer()
+        self.workspace_changed.emit()
+        self.activity_changed.emit()
+        return ""
+
+    def detach(self) -> None:
+        self._core.detach_file()
+        self.workspace_changed.emit()
+
+    @property
+    def attached(self) -> Attachment | None:
+        return None if self._core.locked or self._core.paused else self._core.attached
 
     def _say(self, text: str, *, done: bool = False) -> None:
         self.messages.append(ChatMessage("eva", text, done=done))
@@ -727,6 +1053,7 @@ class DesktopController(QObject):
             self._say(_approved_text(view), done=True)
             self._set_presence(OrbState.SUCCESS)
             self._settle.start(SUCCESS_SETTLE_MS)
+            self.voice.chime("success")
             self._approvals_moved()
         else:
             self._refused(failure_text(outcome.code))
@@ -736,6 +1063,7 @@ class DesktopController(QObject):
         self._say(text)
         self._set_presence(OrbState.ERROR)
         self._settle.start(ERROR_SETTLE_MS)
+        self.voice.chime("error")
         self._approvals_moved()
 
     def _approvals_moved(self) -> None:
@@ -900,6 +1228,8 @@ class DesktopController(QObject):
             self._after_data_change()
             self.data_deleted.emit()
             self.settings_changed.emit("*")
+            self.memory_changed.emit()
+            self.workspace_changed.emit()
             return report
 
         return self._with_owner(CLEAR_PERSONAL, clear, done)
@@ -928,6 +1258,7 @@ class DesktopController(QObject):
         if self._core.paused:
             self._with_owner(RESUME, self._core.resume, self._resumed)
             return
+        self._silence()
         try:
             canceled = self._core.pause()
         except Exception:
@@ -951,19 +1282,23 @@ class DesktopController(QObject):
         self._after_control()
 
     def stop(self) -> None:
+        busy = self.ai.busy or self.voice.speaking or self.voice.listening
+        self._silence()
         canceled = self._core.stop()
         self._say(
-            "Stopped. Nothing was waiting for approval."
+            ("Stopped." if busy else "Stopped. Nothing was waiting for approval.")
             if not canceled
             else f"Stopped. {canceled} request{'s' if canceled != 1 else ''} canceled."
         )
         self._after_control()
 
     def lock(self) -> None:
+        self._silence()
         try:
             self._core.lock()
         finally:  # locked even if that could not be saved, so the screen follows
             self._after_control()
+        self.voice.chime("lock")
 
     def lock_with_windows(self) -> None:
         """Windows locked, switched user or went to sleep. With an owner Eva locks. Before there is
@@ -972,6 +1307,7 @@ class DesktopController(QObject):
         show, also when the core has trouble."""
         if self._closed:
             return
+        self._silence()
         try:
             self._core.lock(by_windows=True)
         finally:
@@ -987,6 +1323,8 @@ class DesktopController(QObject):
         the core, also when the change could not be written to the history."""
         if self._closed:
             return
+        if not watched:
+            self._silence()
         try:
             self._core.set_watched(watched)
         finally:
@@ -1003,6 +1341,7 @@ class DesktopController(QObject):
         def unlock(proof: Proof | None) -> None:
             self._core.unlock(proof)
             self._after_unlock()
+            self.voice.chime("unlock")
 
         self._with_owner(self._core.unlock_action(), unlock, done, while_locked=True)
 
@@ -1033,6 +1372,7 @@ class DesktopController(QObject):
 
     def set_private(self, on: bool, done: Done[None] = _ignore) -> None:
         def change(proof: Proof | None) -> None:
+            self._silence()
             try:
                 self._core.set_private(on, proof)
             finally:
@@ -1049,12 +1389,16 @@ class DesktopController(QObject):
         self._with_owner(LEAVE_PRIVATE, change, done)
 
     def start_lockdown(self) -> None:
+        self._silence()
         try:
             self._core.start_lockdown()
         finally:
             self._after_control()
 
     def _after_control(self) -> None:
+        self._follow_controls()
+        if self._core.locked:
+            self.ai.release()
         self.controls_changed.emit()
         self.approvals_changed.emit()
         self.activity_changed.emit()

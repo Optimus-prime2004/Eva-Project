@@ -6,13 +6,14 @@ import os
 from collections.abc import Mapping
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QWidget
 
 from eva import BUILD_LABEL, __version__
 from eva.core.application import DISPLAY_NAME_MAX, HOTKEY_CHOICES, valid_hotkey
 from eva.desktop.ui.controller import SETUP_PROBLEM, DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
+from eva.desktop.ui.pages.settings_ai import AssistantSettings
 from eva.desktop.ui.widgets import (
     Panel,
     PathField,
@@ -26,8 +27,13 @@ from eva.desktop.ui.widgets import (
 )
 
 MOTION_CHOICES = (("Follow Windows", None), ("Reduce motion", True), ("Allow motion", False))
-THEME_OPTIONS = (("dark", "Dark"), ("light", "Light"), ("system", "Match Windows"))
-THEME_ICONS = {"dark": "moon", "light": "sun", "system": "monitor"}
+THEME_OPTIONS = (
+    ("dark", "Arc Blue"),
+    ("violet", "Royal Violet"),
+    ("light", "Arctic"),
+    ("system", "Match Windows"),
+)
+THEME_ICONS = {"dark": "moon", "violet": "moon", "light": "sun", "system": "monitor"}
 TEXT_SIZES = (("90", "Small"), ("100", "Default"), ("112", "Large"), ("125", "Larger"))
 NAME_HELP = (
     "Optional. Eva uses it only to greet you. It is stored encrypted on this PC and never "
@@ -134,6 +140,9 @@ class SettingsPage(QWidget):
         )
         page.add(appearance)
 
+        self._page = page
+        self.assistant = AssistantSettings(page, controller)
+
         page.section("Your name")
         personal = Panel()
         self.name_input = QLineEdit()
@@ -222,8 +231,20 @@ class SettingsPage(QWidget):
 
     # -- loading ----------------------------------------------------------------------------
 
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self.assistant.look()
+
+    def show_voice(self) -> None:
+        """Scroll to where the microphone is switched on."""
+        self._page.scroll.ensureWidgetVisible(self.assistant.voice_heading, 0, 0)
+        bar = self._page.scroll.verticalScrollBar()
+        bar.setValue(self.assistant.voice_heading.y())
+        self.assistant.microphone.setFocus()
+
     def load(self) -> None:
         c = self._controller
+        self.assistant.load()
         theme = c.setting("ui.theme")
         self.theme_control.set_value(theme if isinstance(theme, str) else "system")
         scale = c.setting("ui.text_scale")

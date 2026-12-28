@@ -1,15 +1,16 @@
-"""E0.2 polish: the kolam mark, the welcome screen, formatted replies, the approval window's
+"""Polish: the Vector mark, the welcome screen, formatted replies, the approval window's
 order of importance and empty states. Plain text only; nothing here may look like approval."""
 
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from eva.desktop.ui.controller import ChatMessage
-from eva.desktop.ui.orb import kolam_crossings, kolam_dots, kolam_path
+from eva.desktop.ui.mark import paint_mark
 from eva.desktop.ui.replies import ReplyView
 from tests.gui.conftest import Ui
 from tests.gui.test_desktop import open_approval
@@ -31,30 +32,21 @@ def _top(widget: QWidget, window: QWidget) -> int:
 # -- identity -----------------------------------------------------------------------------------
 
 
-def test_kolam_is_one_thread_looped_around_five_dots() -> None:
-    path, dots = kolam_path(100.0), kolam_dots(100.0)
-    path.setFillRule(Qt.FillRule.WindingFill)
-    assert len(dots) == 5
-    assert all(path.contains(dot) for dot in dots)
-    # One closed line: a single move, then only lines back to the start.
-    moves = [i for i in range(path.elementCount()) if path.elementAt(i).isMoveTo()]
-    assert moves == [0]
-    # The line stays inside its box and looks the same after a quarter turn.
-    box = path.boundingRect().adjusted(1e-6, 1e-6, -1e-6, -1e-6)
-    assert box.left() >= 0 and box.top() >= 0 and box.right() <= 100 and box.bottom() <= 100
-    assert box.width() == pytest.approx(box.height(), abs=0.5)
-    # It crosses itself once per outer dot, between that dot and the centre.
-    centre = dots[2]
-    crossings = kolam_crossings(100.0)
-    assert len(crossings) == 4
-    for point in crossings:
-        outer = min((d for d in dots if d != centre), key=lambda d: _distance(point, d))
-        reach = _distance(centre, outer)
-        assert 0 < _distance(point, centre) < reach and _distance(point, outer) < reach
+def test_the_mark_is_an_e_of_three_bars_with_a_v_cut_into_them() -> None:
+    image = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    paint_mark(painter, QRectF(0, 0, 64, 64), QColor("white"), QColor("red"))
+    painter.end()
 
+    def ends(y: int) -> int:
+        """Where a bar stops, from the left."""
+        return max((x for x in range(64) if image.pixelColor(x, y).alpha() > 128), default=0)
 
-def _distance(a: QPointF, b: QPointF) -> float:
-    return ((a.x() - b.x()) ** 2 + (a.y() - b.y()) ** 2) ** 0.5
+    bars = [y for y in (12, 22, 32, 41, 52) if image.pixelColor(20, y).alpha() > 128]
+    assert bars == [12, 32, 52]  # an E without its spine, and gaps between the bars
+    assert ends(6) > ends(18) > ends(31) < ends(46) < ends(57)  # the V, open to the right
+    assert image.pixelColor(20, 32).green() < 60 < image.pixelColor(20, 12).green()
 
 
 # -- welcome ------------------------------------------------------------------------------------

@@ -80,17 +80,19 @@ STATE_TONE = {
     CapabilityState.UNAVAILABLE: None,
 }
 INTRO = (
-    "Everything Eva keeps stays on this PC. Nothing is sent anywhere: this version has no "
-    "network code at all."
+    "Everything Eva keeps stays on this PC. Nothing is sent to the internet. If you switch on an "
+    "AI model, Eva talks to it on this PC only."
 )
 PROTECTIONS = (
     ("shield_check", "Approval before action",
      "Eva asks in its own window before it does anything. Each approval works once, for exactly "
      "what it showed, and expires after two minutes.", "Required", "success"),
     ("key", "Encryption on this PC",
-     "Reminders, request details and your name are encrypted with a key that your Windows "
-     "account protects.", "On", "success"),
-    ("no_network", "Network", "Eva has no network code in this version.", "None", "success"),
+     "Reminders, request details, your name, what Eva remembers and your workspaces are encrypted "
+     "with a key that your Windows account protects.", "On", "success"),
+    ("no_network", "Internet",
+     "Eva never connects to it. The only connection Eva can make is to an AI model on this PC.",
+     "None", "success"),
     ("history", "Conversation",
      "Kept only until you close Eva or start a new conversation. It is never saved.",
      "This session", None),
@@ -117,7 +119,8 @@ DELETE_REMINDERS = Confirmation(
 )
 CLEAR_PERSONAL = Confirmation(
     "Clear personal data?",
-    "Eva removes every reminder and request, your name, the activity history and the copies "
+    "Eva removes every reminder and request, your name, what it remembers, its workspaces (not the "
+    "folders themselves), the activity history and the copies "
     "kept from before upgrades. Your settings, such as the theme and shortcut, stay, and so "
     "does the encryption key, so Eva keeps working. This cannot be undone.",
     "Clear personal data",

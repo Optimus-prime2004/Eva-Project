@@ -1,4 +1,4 @@
-"""The left sidebar: Eva's mark, a new conversation, the five places, and quick ask.
+"""The left sidebar: Eva's mark, a new conversation, the places, and quick ask.
 
 Collapsed, it keeps only icons; every icon still has its name as tooltip and accessible name.
 """
@@ -7,15 +7,26 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QPainter, QPaintEvent
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from eva.desktop.ui import theme
-from eva.desktop.ui.brand import mark_pixmap
+from eva.desktop.ui.brand import mark_pixmap, word_pixmap
 from eva.desktop.ui.widgets import IconButton, ink, label
 
 NAV = (
     ("home", "Home"),
     ("bell", "Reminders"),
+    ("bookmark", "Memory"),
+    ("folder", "Workspaces"),
     ("activity", "Activity"),
     ("shield", "Privacy and security"),
     ("settings", "Settings"),
@@ -71,7 +82,7 @@ class Sidebar(QWidget):
         self.mark = QLabel()
         self.mark.setTextFormat(Qt.TextFormat.PlainText)
         self.mark.setFixedSize(28, 28)
-        self.wordmark = label("Eva", role="wordmark")
+        self.wordmark = QLabel()
         self.wordmark.setAccessibleName("Eva")
         self.toggle_button = IconButton("sidebar", "Collapse the sidebar")
         self.toggle_button.clicked.connect(self._toggle)
@@ -93,15 +104,27 @@ class Sidebar(QWidget):
         self._group.setExclusive(True)
         self._nav: list[QPushButton] = []
         self._names: list[str] = []
+        places = QWidget()
+        rows = QVBoxLayout(places)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(4)
         for index, (icon_name, name) in enumerate(NAV):
             item = NavButton(icon_name, name)
             item.clicked.connect(lambda _=False, i=index: self.navigate.emit(i))
             self._group.addButton(item, index)
             self._nav.append(item)
             self._names.append(name)
-            layout.addWidget(item)
+            rows.addWidget(item)
+        rows.addStretch(1)
         self._nav[0].setChecked(True)
-        layout.addStretch(1)
+        self._places = QScrollArea()  # a short window scrolls them instead of squeezing them
+        self._places.setWidgetResizable(True)
+        self._places.setFrameShape(QFrame.Shape.NoFrame)
+        self._places.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._places.setMinimumHeight(1)
+        self._places.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._places.setWidget(places)
+        layout.addWidget(self._places, 1)
 
         self.quick_ask_button = IconButton(
             "keyboard", f"Open quick ask ({shortcut})", text="Quick ask", kind="nav"
@@ -124,6 +147,7 @@ class Sidebar(QWidget):
 
     def set_current(self, index: int) -> None:
         self._nav[index].setChecked(True)
+        self._places.ensureWidgetVisible(self._nav[index], 0, 4)
 
     def is_collapsed(self) -> bool:
         return self._collapsed
@@ -159,3 +183,4 @@ class Sidebar(QWidget):
     def _paint_mark(self) -> None:
         ratio = self.devicePixelRatioF() or 1.0
         self.mark.setPixmap(mark_pixmap(28, dpr=ratio))
+        self.wordmark.setPixmap(word_pixmap(15, dpr=ratio))

@@ -72,7 +72,8 @@ class EvaTray(QSystemTrayIcon):
         demo = " (demo)" if self._controller.demo else ""
         self.setToolTip(f"Eva{demo}: {state.label}")
         # Locked shows the resting icon: the tray is visible to anyone at the PC.
-        self.setIcon(app_icon(OrbState.READY if state is OrbState.LOCKED else state))
+        closed = state in (OrbState.LOCKED, OrbState.LOCKDOWN)
+        self.setIcon(app_icon(OrbState.READY if closed else state))
 
     def _sync(self) -> None:
         paused, locked = self._controller.paused, self._controller.locked

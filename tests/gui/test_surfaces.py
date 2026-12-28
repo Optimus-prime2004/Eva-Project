@@ -348,7 +348,7 @@ def test_a_hold_found_at_start_shows_at_once(ui: Ui, qtbot: QtBot) -> None:
 
 
 def _orbs_still(window: MainWindow) -> list[bool]:
-    orbs = (window.topbar.orb, window.home.hero_orb, window.overlay.mark)
+    orbs = (window.topbar.orb, *window.home.cores(), window.overlay.mark, window.floating.core)
     return [orb._reduce_motion for orb in orbs]
 
 
@@ -358,14 +358,14 @@ def test_motion_follows_windows_again_without_a_restart(ui: Ui, qtbot: QtBot) ->
     window = MainWindow(controller)
     qtbot.addWidget(window)
     combo = window.settings_page.motion
-    assert _orbs_still(window) == [False] * 3
+    assert _orbs_still(window) == [False] * 5
     combo.setCurrentIndex([v for _t, v in MOTION_CHOICES].index(True))
-    assert _orbs_still(window) == [True] * 3 and controller.reduce_motion
+    assert _orbs_still(window) == [True] * 5 and controller.reduce_motion
     combo.setCurrentIndex([v for _t, v in MOTION_CHOICES].index(None))
-    assert _orbs_still(window) == [False] * 3 and not controller.reduce_motion
+    assert _orbs_still(window) == [False] * 5 and not controller.reduce_motion
     windows["still"] = True  # changed in Windows while Eva runs
     controller.refresh_motion()
-    assert _orbs_still(window) == [True] * 3
+    assert _orbs_still(window) == [True] * 5
     controller.set_setting("ui.reduce_motion", False)
     controller.refresh_motion()  # the owner's own choice wins over Windows
-    assert _orbs_still(window) == [False] * 3
+    assert _orbs_still(window) == [False] * 5

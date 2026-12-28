@@ -49,6 +49,8 @@ def test_sidebar_has_the_briefed_destinations(ui: Ui) -> None:
     assert [b.accessibleName() for b in sidebar.nav_buttons()] == [
         "Home",
         "Reminders",
+        "Memory",
+        "Workspaces",
         "Activity",
         "Privacy and security",
         "Settings",
@@ -92,7 +94,7 @@ def test_icon_only_buttons_have_tooltips(ui: Ui) -> None:
 
 def test_status_chips_explain_local_processing(ui: Ui) -> None:
     chips = ui.window.topbar.chips()
-    assert {c.text_label.text() for c in chips} == {"On this PC", "No network"}
+    assert {c.text_label.text() for c in chips} == {"On this PC", "No internet", "Mic off"}
     assert all(c.toolTip() for c in chips)
 
 

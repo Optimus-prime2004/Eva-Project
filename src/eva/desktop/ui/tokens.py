@@ -1,9 +1,9 @@
 """Eva's design tokens: one place for every colour, size, space and radius.
 
-Two palettes share one type scale, spacing scale and radius scale. The dark palette is the
-owner's brief (E0.1 §2); where a briefed colour was too faint for small text, a text-safe
-variant sits beside it (``accent_text`` next to ``accent``) and the brief's value is kept for
-graphics. ``tests/gui/test_design_system.py`` checks every text role against WCAG AA.
+Three palettes share one type scale, spacing scale and radius scale: Arc Blue ("dark"), Royal
+Violet ("violet") and Arctic ("light"). Where a colour is too faint for small text, a text-safe
+variant sits beside it (``accent_text`` next to ``accent``).
+``tests/gui/test_design_system.py`` checks every text role against WCAG AA.
 
 Colours are ``#RRGGBB``, or ``#AARRGGBB`` for translucent washes (QColor's order).
 """
@@ -43,6 +43,25 @@ class Radii:
     medium: int = 12  # bubbles, panels
     large: int = 18  # floating windows, the composer
     pill: int = 999
+
+
+@dataclass(frozen=True)
+class CoreColours:
+    """The light in Eva's core. ``glow`` scales the bloom."""
+
+    a: str
+    b: str
+    think: str
+    think2: str
+    success: str
+    warning: str
+    error: str
+    rest: str
+    metal: str
+    key: str  # the lamp
+    safe: str  # the outer ring while nothing is wrong
+    glow: float = 1.0
+    light: bool = False
 
 
 TARGET = 40  # smallest interactive height in px (Fluent's comfortable size)
@@ -85,6 +104,7 @@ class Tokens:
     shadow: str
     trust: str  # the approval window's band: never used by chat surfaces
     trust_bg: str
+    core: CoreColours
     type: TypeScale = field(default_factory=TypeScale)
     space: Spacing = field(default_factory=Spacing)
     radius: Radii = field(default_factory=Radii)
@@ -93,70 +113,145 @@ class Tokens:
 DARK = Tokens(
     name="dark",
     is_dark=True,
-    bg="#090D18",
-    bg_alt="#101625",
-    surface="#171F32",
-    surface_hi="#1F2942",
-    wash="#2E8B5CF6",
-    border="#222B41",
-    control_border="#5B6B91",
-    text="#F8FAFC",
-    text_muted="#A1AEC3",
-    text_faint="#5E6A82",
-    accent="#8B5CF6",
-    accent_text="#A78BFA",
-    accent_strong="#7C3AED",
-    accent_hover="#6D28D9",
-    on_accent="#FFFFFF",
-    accent_soft="#338B5CF6",
-    cyan="#22D3EE",
-    cyan_text="#22D3EE",
-    success="#34D399",
-    warning="#FBBF24",
-    error="#F87171",
-    success_soft="#2434D399",
-    warning_soft="#24FBBF24",
-    error_soft="#26F87171",
-    focus="#22D3EE",
+    bg="#030609",
+    bg_alt="#080F18",
+    surface="#0D1722",
+    surface_hi="#15242F",
+    wash="#2600D9FF",
+    border="#1E3142",
+    control_border="#56738A",
+    text="#EAF7FF",
+    text_muted="#9DB3C2",
+    text_faint="#5C7180",
+    accent="#00D9FF",
+    accent_text="#4FE3FF",
+    accent_strong="#00C2E6",
+    accent_hover="#33D6F5",
+    on_accent="#00212B",
+    accent_soft="#2400D9FF",
+    cyan="#2979FF",
+    cyan_text="#8DB8FF",
+    success="#20E6A1",
+    warning="#FFB547",
+    error="#FF6B7A",
+    success_soft="#2420E6A1",
+    warning_soft="#24FFB547",
+    error_soft="#26FF6B7A",
+    focus="#EAF7FF",
     shadow="#99000000",
-    trust="#22D3EE",
-    trust_bg="#0C1322",
+    trust="#FFB547",
+    trust_bg="#0F1418",
+    core=CoreColours(
+        "#00D9FF",
+        "#2979FF",
+        "#4A86FF",
+        "#8866FF",
+        "#20E6A1",
+        "#FFB547",
+        "#FF6B7A",
+        "#9DB3C2",
+        "#C9D8E2",
+        "#EAF4FF",
+        "#00D9FF",
+    ),
+)
+
+VIOLET = Tokens(
+    name="violet",
+    is_dark=True,
+    bg="#070713",
+    bg_alt="#0E0E20",
+    surface="#17172E",
+    surface_hi="#21213F",
+    wash="#2E9A7BFF",
+    border="#2E2D52",
+    control_border="#6D6A9A",
+    text="#F1EFFF",
+    text_muted="#AEABCB",
+    text_faint="#69668A",
+    accent="#9A7BFF",
+    accent_text="#B7A0FF",
+    accent_strong="#9A7BFF",
+    accent_hover="#B29AFF",
+    on_accent="#120A33",
+    accent_soft="#339A7BFF",
+    cyan="#5E8BFF",
+    cyan_text="#A3BEFF",
+    success="#2FE0A6",
+    warning="#FFB547",
+    error="#FF7085",
+    success_soft="#242FE0A6",
+    warning_soft="#24FFB547",
+    error_soft="#26FF7085",
+    focus="#F1EFFF",
+    shadow="#99000000",
+    trust="#FFB547",
+    trust_bg="#14131C",
+    core=CoreColours(
+        "#9A7BFF",
+        "#5B4BFF",
+        "#5E8BFF",
+        "#C06BFF",
+        "#2FE0A6",
+        "#FFB547",
+        "#FF7085",
+        "#AEABCB",
+        "#D2D0E4",
+        "#F0EDFF",
+        "#9A7BFF",
+        1.05,
+    ),
 )
 
 LIGHT = Tokens(
     name="light",
     is_dark=False,
-    bg="#F4F5F9",
-    bg_alt="#ECEEF4",
+    bg="#E9F0F4",
+    bg_alt="#F6FAFC",
     surface="#FFFFFF",
-    surface_hi="#E8EAF1",
-    wash="#1F7C3AED",
-    border="#DCDFE8",
-    control_border="#7A8399",
-    text="#0B1020",
-    text_muted="#4B5568",
-    text_faint="#A3AABA",
-    accent="#7C3AED",
-    accent_text="#6D28D9",
-    accent_strong="#6D28D9",
-    accent_hover="#5B21B6",
+    surface_hi="#DFE9EF",
+    wash="#1F006F92",
+    border="#C3D2DB",
+    control_border="#6F8592",
+    text="#16212A",
+    text_muted="#4A5C69",
+    text_faint="#93A4AF",
+    accent="#006F92",
+    accent_text="#00607F",
+    accent_strong="#006F92",
+    accent_hover="#00576F",
     on_accent="#FFFFFF",
-    accent_soft="#247C3AED",
-    cyan="#0891B2",
-    cyan_text="#0E7490",
-    success="#047857",
-    warning="#92400E",
-    error="#B91C1C",
-    success_soft="#1A047857",
-    warning_soft="#1FD97706",
-    error_soft="#1AB91C1C",
-    focus="#6D28D9",
-    shadow="#330B1020",
-    trust="#0E7490",
-    trust_bg="#E6F4F8",
+    accent_soft="#24006F92",
+    cyan="#2F6FD0",
+    cyan_text="#235BB0",
+    success="#0B6B49",
+    warning="#855000",
+    error="#B3263A",
+    success_soft="#1A0B7A53",
+    warning_soft="#24C27A00",
+    error_soft="#1AC22F43",
+    focus="#16212A",
+    shadow="#33081820",
+    trust="#855000",
+    trust_bg="#FFF6E6",
+    core=CoreColours(
+        "#006F92",
+        "#2F6FD0",
+        "#2F62C9",
+        "#6A4FD0",
+        "#0B7A53",
+        "#9A5B00",
+        "#C22F43",
+        "#4D606D",
+        "#8FA3B0",
+        "#FFFFFF",
+        "#006F92",
+        0.9,
+        light=True,
+    ),
 )
 
-THEMES = {DARK.name: DARK, LIGHT.name: LIGHT}
+THEMES = {t.name: t for t in (DARK, VIOLET, LIGHT)}
 
 
 def _channels(colour: str) -> tuple[int, int, int, int]:

@@ -33,7 +33,7 @@ __all__ = [
 ]
 
 FIGURES = QFont.Tag("tnum")
-MODES = ("dark", "light", "system")
+MODES = ("dark", "violet", "light", "system")
 SchemeSource = Callable[[], Qt.ColorScheme]
 
 
@@ -232,6 +232,22 @@ QFrame[chip="true"] QLabel {{ font-size: {px(ty.caption)}; color: {c["text_muted
 QFrame[commands="true"] {{
     background: {c["bg_alt"]}; border: 1px solid {c["border"]}; border-radius: {rad.medium}px;
 }}
+QPlainTextEdit[role="codeView"] {{
+    font-family: "{mono}"; font-size: {px(ty.small)}; background: transparent; border: none;
+    padding: 2px 8px 8px 8px; min-height: 0;
+}}
+QPlainTextEdit[role="codeView"]:focus {{ border: 2px solid {c["focus"]}; padding: 0 6px 6px 6px; }}
+QSlider {{ min-height: {TARGET - 8}px; background: transparent; }}
+QSlider::groove:horizontal {{ height: 4px; border-radius: 2px; background: {c["control_border"]}; }}
+QSlider::sub-page:horizontal {{ border-radius: 2px; background: {c["accent"]}; }}
+QSlider::handle:horizontal {{
+    width: 18px; height: 18px; margin: -8px 0; border-radius: 9px; background: {c["accent"]};
+    border: 1px solid {c["surface"]};
+}}
+QSlider::handle:horizontal:hover {{ background: {c["accent_text"]}; }}
+QSlider::handle:horizontal:focus {{ border: 2px solid {c["focus"]}; }}
+QSlider::handle:horizontal:disabled {{ background: {c["text_faint"]}; }}
+QFrame#SidePanel {{ background: {c["bg_alt"]}; border-left: 1px solid {c["border"]}; }}
 QFrame[halo="true"] {{ background: {c["accent_soft"]}; border: none; border-radius: 36px; }}
 QFrame[banner="info"] {{ background: {c["accent_soft"]}; border-radius: {rad.control}px; }}
 QFrame[banner="warning"] {{ background: {c["warning_soft"]}; border-radius: {rad.control}px; }}

@@ -1,0 +1,2 @@
+in vec2 vC; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uK;
+void main() { vec3 c = texture(uTex, vC).rgb * 4.0; for (int i = 0; i < 4; i++) { vec2 d = vec2(i < 2 ? -1.0 : 1.0, (i & 1) == 0 ? -1.0 : 1.0); c += texture(uTex, vC + d * uPx).rgb + 2.0 * texture(uTex, vC + (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1)) * uPx).rgb; } o = vec4(c / 16.0 * uK, 1.0); }

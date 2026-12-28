@@ -13,15 +13,18 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLineEdit,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from eva.core.application import MAX_INPUT, message_length
+from eva.core.application import message_length
+from eva.desktop.ui.captions import Captions, Levels, TalkButton
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.replies import ReplyView, editable_part
+from eva.desktop.ui.voice_desk import Caption
 from eva.desktop.ui.widgets import (
     IconButton,
     IconLabel,
@@ -32,7 +35,8 @@ from eva.desktop.ui.widgets import (
     wrapped,
 )
 
-WIDTH = 640
+WIDTH = 660
+ANSWER = 300  # px: a longer answer scrolls
 MARGIN = 22  # room for the shadow around the floating card
 FADE_MS = 140
 HELD_PLACEHOLDER = "Paused. Your unsent text comes back when you resume."
@@ -83,13 +87,15 @@ class Overlay(QWidget):
         self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._fade.finished.connect(self._fade_done)
         self._closing = False
+        self._asked = False  # the next answer belongs here
+        self._levels = Levels()
 
         self.frame = QFrame()
         self.frame.setObjectName("Floating")
         shadow(self.frame, blur=44, offset=12)
 
         self.drag_handle = DragHandle(self._dropped)
-        self.mark = Orb(44, reduce_motion=controller.reduce_motion)
+        self.mark = Orb(64, reduce_motion=controller.reduce_motion)
         self.mark.set_state(controller.presence)
         self.input = QLineEdit()
         self.input.setMaxLength(2**31 - 1)  # never cut a paste; the limit shows as a message
@@ -102,6 +108,7 @@ class Overlay(QWidget):
             "QLineEdit { border: none; background: transparent; padding: 0 4px; }"
         )
         self.input.returnPressed.connect(self._send)
+        self.talk_button = TalkButton(controller)
         self.send_button = IconButton("send", "Send", kind="primary", role="on_accent")
         self.send_button.setAccessibleName("Send quick message")
         self.send_button.clicked.connect(self._send)
@@ -110,6 +117,7 @@ class Overlay(QWidget):
         entry.addWidget(self.drag_handle)
         entry.addWidget(self.mark)
         entry.addWidget(self.input, 1)
+        entry.addWidget(self.talk_button)
         entry.addWidget(self.send_button)
 
         self.limit_label = wrapped("", tone="error")
@@ -120,6 +128,13 @@ class Overlay(QWidget):
         self.reply_label = ReplyView(name="Eva's reply")
         self.reply_label.command_chosen.connect(self._choose)
         self.reply_label.setVisible(False)
+        self.answer = QScrollArea()
+        self.answer.setWidgetResizable(True)
+        self.answer.setFrameShape(QFrame.Shape.NoFrame)
+        self.answer.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.answer.setWidget(self.reply_label)
+        self.answer.hide()
+        self.captions = Captions()
 
         self._demo = "Demo. " if controller.demo else ""
         self.state_label = label(self._demo + controller.presence.label, role="caption")
@@ -148,13 +163,15 @@ class Overlay(QWidget):
         inner.addLayout(entry)
         inner.addWidget(self.limit_label)
         inner.addWidget(self.saved_bar)
-        inner.addWidget(self.reply_label)
+        inner.addWidget(self.answer)
+        inner.addWidget(self.captions)
         inner.addLayout(footer)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         outer.addWidget(self.frame)
 
-        self.setTabOrder(self.input, self.send_button)
+        self.setTabOrder(self.input, self.talk_button)
+        self.setTabOrder(self.talk_button, self.send_button)
         self.setTabOrder(self.send_button, self.saved_bar.use_button)
         self.setTabOrder(self.saved_bar.use_button, self.saved_bar.discard_button)
         self.setTabOrder(self.saved_bar.discard_button, self.stop_button)
@@ -164,6 +181,13 @@ class Overlay(QWidget):
         controller.presence_changed.connect(self._presence)
         controller.controls_changed.connect(self._sync_pause)
         controller.conversation_reset.connect(self.forget)
+        controller.conversation_changed.connect(self._answered)
+        controller.answer_changed.connect(self._writing)
+        controller.note_changed.connect(self._writing)
+        controller.voice_problem.connect(self._remark)
+        controller.voice.caption.connect(self._caption)
+        controller.voice.loudness.connect(lambda v: self.mark.set_sound(self._levels.add(v)))
+        controller.voice.listening_changed.connect(self._heard)
         self._sync_pause()
 
     def forget(self) -> None:
@@ -171,8 +195,19 @@ class Overlay(QWidget):
         self.draft.drop()
         self.input.setText("")  # not clear(): that can be undone with Ctrl+Z
         self.input.setPlaceholderText("Ask Eva")
-        self.reply_label.clear()
-        self.reply_label.setVisible(False)
+        self._asked = False
+        self._show_answer("")
+
+    def _show_answer(self, text: str) -> None:
+        """What Eva answered; "" for nothing. A long answer scrolls inside the card."""
+        self.reply_label.setText(text)
+        self.reply_label.setVisible(bool(text))
+        self.answer.setVisible(bool(text))
+        if text:
+            inside = self.reply_label.layout()
+            width = WIDTH - 34
+            tall = inside.heightForWidth(width) if inside is not None else 0
+            self.answer.setFixedHeight(min(ANSWER, max(tall, 24) + 4))
         if self.isVisible():
             self.adjustSize()
 
@@ -211,6 +246,8 @@ class Overlay(QWidget):
         self.raise_()
         self.activateWindow()
         self.input.setFocus()
+        self.mark.wake()
+        self._controller.voice.chime("activate")
 
     def dismiss(self) -> None:
         if not self.isVisible():
@@ -279,8 +316,8 @@ class Overlay(QWidget):
         )
         restyle(self.pause_button)
         if paused:  # an earlier reply can mention a reminder
-            self.reply_label.clear()
-            self.reply_label.setVisible(False)
+            self._asked = False
+            self._show_answer("")
         self.draft.follow(paused=paused, locked=self._controller.locked)
         self.input.setPlaceholderText(HELD_PLACEHOLDER if self.draft.held else "Ask Eva")
         if self._controller.locked:
@@ -293,24 +330,51 @@ class Overlay(QWidget):
 
     def _text_changed(self, text: str) -> None:
         length = message_length(text)
-        too_long = length > MAX_INPUT
+        most = self._controller.core.max_input
+        too_long = length > most
         self.send_button.setEnabled(not too_long)
-        self.limit_label.setText(limit_text(length) if too_long else "")
-        if self.limit_label.isHidden() is too_long:
-            self.limit_label.setVisible(too_long)
+        self._remark(limit_text(length, most) if too_long else "")
+
+    def _remark(self, text: str) -> None:
+        """Why the text can't be sent, or what went wrong with the microphone."""
+        self.limit_label.setText(text)
+        if self.limit_label.isHidden() is bool(text):
+            self.limit_label.setVisible(bool(text))
             if self.isVisible():
                 self.adjustSize()
 
     def _send(self) -> None:
         text = self.input.text()
-        if not text.strip() or message_length(text) > MAX_INPUT:
+        if not text.strip() or message_length(text) > self._controller.core.max_input:
             return
         self.input.setText("")
-        turn = self._controller.send(text)
-        if turn is not None:
-            self.reply_label.setText(turn.reply_text)
-            self.reply_label.setVisible(True)
+        self._asked = True
+        self._controller.send(text)
+
+    def _heard(self, on: bool) -> None:
+        if on and self.isVisible():
+            self._asked = True
+
+    def _writing(self, _text: str) -> None:
+        if self._asked and self.isVisible():
+            self._show_answer(self._controller.answer or self._controller.note)
+
+    def _answered(self) -> None:
+        messages = self._controller.messages
+        if self._asked and messages and messages[-1].author == "eva":
+            self._show_answer(messages[-1].text)
+
+    def _caption(self, now: Caption | None) -> None:
+        showed = self.captions.isVisible()
+        self.captions.show_caption(now)
+        if self.isVisible() and showed != self.captions.isVisible():
             self.adjustSize()
+
+    def check_words(self, text: str) -> None:
+        """Eva isn't sure what it heard: the owner checks the words before they are sent."""
+        self.input.setText(text)
+        self._remark("Check what Eva heard, then send it.")
+        self.input.setFocus()
 
     def _choose(self, command: str) -> None:
         """Put a listed command in the field to change or send; never send it for them."""

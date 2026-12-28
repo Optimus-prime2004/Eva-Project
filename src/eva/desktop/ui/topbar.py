@@ -20,23 +20,32 @@ from eva.desktop.ui.widgets import (
 )
 
 THEME_CHOICES = (
-    ("dark", "Dark", "moon"),
-    ("light", "Light", "sun"),
+    ("dark", "Arc Blue", "moon"),
+    ("violet", "Royal Violet", "moon"),
+    ("light", "Arctic", "sun"),
     ("system", "Match Windows", "monitor"),
 )
 LOCAL_TIP = (
     "Eva understands requests with rules that run on this PC. "
     "Nothing you type is sent to an AI service."
 )
-NETWORK_TIP = (
-    "This version of Eva has no network code. It cannot send or receive anything over the internet."
+MODEL_TIP = (
+    "Answers come from {model}, an AI model on this PC. Nothing you type is sent to the internet."
 )
+NETWORK_TIP = (
+    "Eva never connects to the internet. The only connection it can make is to an AI model on this "
+    "PC, if you switch that on in Settings."
+)
+MIC_OFF = ("Mic off", "The microphone is off. You can switch on push to talk in Settings.")
+MIC_READY = ("Push to talk", "The microphone is open only while you hold Talk.")
+MIC_OPEN = ("Listening", "The microphone is open now, until you let go of Talk.")
 HEIGHT = 60
 SHORT = 42  # in a short window the page needs the room more
 
 
 class TopBar(QWidget):
     theme_requested = Signal(str)
+    full_screen_requested = Signal()
 
     def __init__(self, *, reduce_motion: bool) -> None:
         super().__init__()
@@ -62,9 +71,11 @@ class TopBar(QWidget):
         row.addStretch(1)
 
         self.local_chip = Chip("chip", "On this PC", LOCAL_TIP)
-        self.network_chip = Chip("no_network", "No network", NETWORK_TIP)
+        self.network_chip = Chip("no_network", "No internet", NETWORK_TIP)
+        self.microphone_chip = Chip("microphone", *MIC_OFF)
         row.addWidget(self.local_chip)
         row.addWidget(self.network_chip)
+        row.addWidget(self.microphone_chip)
         row.addSpacing(4)
 
         self.theme_button = IconButton("monitor", "Theme")
@@ -85,6 +96,9 @@ class TopBar(QWidget):
         )
         self.lock_button = IconButton("lock", "Lock Eva", text="Lock", kind="ghost")
         self.lock_button.setAccessibleName("Lock Eva")
+        self.full_screen_button = IconButton("full_screen", "Full screen (F11)")
+        self.full_screen_button.clicked.connect(self.full_screen_requested)
+        row.addWidget(self.full_screen_button)
         row.addWidget(self.theme_button)
         row.addWidget(self.pause_button)
         row.addWidget(self.lock_button)
@@ -100,7 +114,18 @@ class TopBar(QWidget):
         self.setFixedHeight(SHORT if short else HEIGHT)
 
     def chips(self) -> list[Chip]:
-        return [self.local_chip, self.network_chip]
+        return [self.local_chip, self.network_chip, self.microphone_chip]
+
+    def set_model(self, model: str | None) -> None:
+        """Who answers: Eva's own rules, or the model the owner chose."""
+        tip = LOCAL_TIP if model is None else MODEL_TIP.format(model=model)
+        self.local_chip.set_words("On this PC", tip)
+
+    def set_microphone(self, *, allowed: bool, listening: bool) -> None:
+        self.microphone_chip.set_words(
+            *(MIC_OPEN if listening else MIC_READY if allowed else MIC_OFF)
+        )
+        self.fit()
 
     def choose_theme(self, mode: str) -> None:
         self.theme_requested.emit(mode)
@@ -170,8 +195,9 @@ class TopBar(QWidget):
 
     def set_compact(self, level: int) -> None:
         """0 at full width; 1 hides chip words; 2 shortens Pause and makes Lock an icon; 3 hides
-        the page title (the sidebar still marks the page); 4 hides the privacy chips (the
-        Privacy page says the same); 5 hides the theme button (Settings has it). The status
+        the page title (the sidebar still marks the page) and full screen (F11 works); 4 hides the
+        privacy chips (the Privacy page says the same); 5 hides the theme button (Settings has
+        it). The status
         word, Pause and Lock stay at every width, so the state never shows by colour alone."""
         self._compact = level
         for chip in self.chips():
@@ -184,6 +210,7 @@ class TopBar(QWidget):
         if spacer is not None:
             spacer.changeSize(8 if level < 3 else 0, 0)
         self.theme_button.setVisible(level < 5 and not self._locked)
+        self.full_screen_button.setVisible(level < 3)
         self._row.setContentsMargins(24 if level < 3 else 12, 0, 16 if level < 3 else 12, 0)
         self._label_pause()
 

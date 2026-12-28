@@ -111,7 +111,7 @@ class LockPage(QWidget):
         inner.setContentsMargins(0, 0, 0, 0)
         inner.setSpacing(12)
         middle = Qt.AlignmentFlag.AlignHCenter
-        self.orb = Orb(104, reduce_motion=True)
+        self.orb = Orb(132, reduce_motion=controller.reduce_motion)
         self.orb.set_state(OrbState.LOCKED)
         inner.addWidget(self.orb, 0, middle)
         self.headline = wrapped("", role="title")
@@ -153,6 +153,7 @@ class LockPage(QWidget):
     def sync(self) -> None:
         way = self._way()
         lockdown = self._controller.lockdown
+        self.orb.set_state(OrbState.LOCKDOWN if lockdown else OrbState.LOCKED)
         self.headline.setText("Lockdown is on" if lockdown else way.headline)
         self.note.setText(f"{way.note} {LOCKDOWN}" if lockdown else way.note)
         self.detail.setText(way.detail)

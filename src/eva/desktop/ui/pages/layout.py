@@ -34,12 +34,13 @@ class PageColumn:
         self.box.addWidget(widget, stretch)
         return widget
 
-    def section(self, text: str) -> None:
+    def section(self, text: str) -> QWidget:
         from eva.desktop.ui.widgets import label
 
         heading = label(text, role="section")
         heading.setContentsMargins(4, 10, 0, 0)
         self.box.addWidget(heading)
+        return heading
 
     def finish(self) -> None:
         self.box.addStretch(1)

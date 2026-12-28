@@ -1,28 +1,27 @@
-"""Eva's orb: a sphere of layered light with a kolam thread woven inside (E0.1 §3, E0.2 §6).
+"""Eva's core on screen: the reactor in three dimensions where it is large, the same reactor
+drawn flat where it is small, under high contrast, or on a PC without 3D graphics.
 
-The kolam is the sikku kind drawn at doorways in Tamil Nadu: one unbroken thread that loops
-around every dot of a five-dot diamond and passes over and under itself. It is Eva's mark from
-the logo to the live status.
-
-Every state has a text label as well as a look, so colour and motion are never the only
-signal. The orb animates only in busy states, only while it is visible and its window is not
-minimised, and never with reduced motion. Still states cost no CPU at all.
+Every state has a text label as well as a look, so colour and motion are never the only signal.
+The core moves only while there is something to show: it settles after each change, and it stops
+when it is hidden, its window is minimised, or the owner wants less motion. A still core costs
+nothing.
 """
 
 from __future__ import annotations
 
 import math
+import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
-from functools import lru_cache
+from typing import ClassVar
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
-    QConicalGradient,
     QHideEvent,
+    QImage,
     QPainter,
-    QPainterPath,
     QPaintEvent,
     QPen,
     QRadialGradient,
@@ -31,22 +30,25 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QWidget
 
 from eva.desktop.ui import theme
-from eva.desktop.ui.tokens import Tokens
+from eva.desktop.ui.core3d.core import WAKE_SECONDS, CoreModel
+from eva.desktop.ui.core3d.renderer import QUALITIES, NoGraphicsError, Quality, Renderer
+from eva.desktop.ui.mark import paint_mark
+from eva.desktop.ui.tokens import CoreColours, Tokens
 
 
 class OrbState(Enum):
     IDLE = "Idle"
     READY = "Ready"
+    LISTENING = "Listening"
     PROCESSING = "Working on it"
+    SPEAKING = "Speaking"
     WAITING = "Waiting for your approval"
     SUCCESS = "Done"
     ERROR = "Something went wrong"
     PAUSED = "Paused"
     LOCKED = "Locked"
-    # Voice arrives in a later milestone. These looks exist so the visual language is ready;
-    # nothing in this version produces them, and no microphone code exists.
-    LISTENING = "Listening"
-    SPEAKING = "Speaking"
+    LOCKDOWN = "Locked down"
+    # Telling voices apart belongs to a later milestone, and it will never approve anything.
     VOICE_VERIFICATION = "Checking your voice"
 
     @property
@@ -54,122 +56,85 @@ class OrbState(Enum):
         return self.value
 
 
-FUTURE_STATES = frozenset({OrbState.LISTENING, OrbState.SPEAKING, OrbState.VOICE_VERIFICATION})
-
-
-@dataclass(frozen=True)
-class _Look:
-    core: str  # deep body colour
-    light: str  # inner light colour
-    glow: float  # halo strength, 0-1
-    shine: float = 1.0  # specular highlight strength
-    frame_ms: int = 0  # animation interval; 0 = still
-
-
-_LOOKS: dict[OrbState, _Look] = {
-    OrbState.IDLE: _Look("#4C3F8F", "#2F7F96", 0.16, 0.7),
-    OrbState.READY: _Look("#7C3AED", "#22D3EE", 0.36),
-    OrbState.PROCESSING: _Look("#8B5CF6", "#22D3EE", 0.5, frame_ms=33),
-    OrbState.WAITING: _Look("#8B5CF6", "#FBBF24", 0.42, frame_ms=50),
-    OrbState.SUCCESS: _Look("#059669", "#5EEAD4", 0.46, frame_ms=33),
-    OrbState.ERROR: _Look("#B91C1C", "#FB7185", 0.38),
-    OrbState.PAUSED: _Look("#3F4B60", "#94A3B8", 0.06, 0.55),
-    OrbState.LOCKED: _Look("#2A3447", "#64748B", 0.05, 0.45),
-    OrbState.LISTENING: _Look("#0E7490", "#67E8F9", 0.5, frame_ms=33),
-    OrbState.SPEAKING: _Look("#7C3AED", "#F0ABFC", 0.5, frame_ms=33),
-    OrbState.VOICE_VERIFICATION: _Look("#0E7490", "#34D399", 0.5, frame_ms=33),
+FUTURE_STATES = frozenset({OrbState.VOICE_VERIFICATION})
+_POSE = {
+    OrbState.IDLE: "idle",
+    OrbState.READY: "ready",
+    OrbState.LISTENING: "listening",
+    OrbState.PROCESSING: "thinking",
+    OrbState.SPEAKING: "speaking",
+    OrbState.WAITING: "approval",
+    OrbState.SUCCESS: "success",
+    OrbState.ERROR: "error",
+    OrbState.PAUSED: "paused",
+    OrbState.LOCKED: "locked",
+    OrbState.LOCKDOWN: "lockdown",
+    OrbState.VOICE_VERIFICATION: "listening",
 }
-SUCCESS_MS = 900  # the success glow fades once, then the orb is still
+SOLID_FROM = 56  # px: smaller than this, three dimensions would only blur
+DETAIL_FROM = 44  # px: from here the flat drawing shows the reactor's plates as well
 
-# With the outer dots one unit from the centre, each loop is three quarters of a circle around
-# its dot, and the straight runs between loops cross halfway to the centre at right angles.
-_LOOP = math.sqrt(2) / 4
-_REACH = 1 + _LOOP
-
-
-def _place(size: float, x: float, y: float) -> QPointF:
-    unit = size / 2 / _REACH
-    return QPointF(size / 2 + unit * x, size / 2 + unit * y)
+# The flat drawing moves in these states only.
+_FLAT_MOVES = frozenset(
+    {OrbState.PROCESSING, OrbState.WAITING, OrbState.SUCCESS, OrbState.LISTENING, OrbState.SPEAKING}
+)
+SUCCESS_SECONDS = 0.9
 
 
-def _turned(quarter: int, x: float, y: float) -> tuple[float, float]:
-    """(x, y) after ``quarter`` quarter turns to the left on screen."""
-    for _ in range(quarter % 4):
-        x, y = y, -x
-    return x, y
+@dataclass
+class Look:
+    """What the owner chose in Settings. Shared by every core on screen."""
+
+    quality: str = "auto"
+    glow: float = 1.0
+    saver: bool = False
 
 
-@lru_cache(maxsize=32)
-def kolam_path(size: float) -> QPainterPath:
-    """The thread: one closed line in a size x size box, looping once around each outer dot."""
-    radius = size / 2 / _REACH * _LOOP
-    path = QPainterPath(_place(size, 0.25, -0.75))  # leaving the top loop
-    for quarter in range(1, 5):  # left, bottom, right, and the top again
-        dot = _place(size, *_turned(quarter, 0.0, -1.0))
-        circle = QRectF(dot.x() - radius, dot.y() - radius, 2 * radius, 2 * radius)
-        path.arcTo(circle, 225 + 90 * quarter, -270)  # with the straight run that leads there
-    path.closeSubpath()
-    return path
-
-
-def kolam_crossings(size: float) -> list[QPointF]:
-    return [_place(size, *_turned(quarter, 0.0, -0.5)) for quarter in range(4)]
-
-
-@lru_cache(maxsize=32)
-def kolam_over(size: float) -> QPainterPath:
-    """The short stretches where the thread passes over itself: at each crossing, the run on
-    its way into the loop. Along the thread, over and under alternate: a real weave."""
-    path = QPainterPath()
-    for quarter in range(4):
-        path.moveTo(_place(size, *_turned(quarter, 0.12, -0.38)))
-        path.lineTo(_place(size, *_turned(quarter, -0.12, -0.62)))
-    return path
-
-
-def kolam_dots(size: float) -> list[QPointF]:
-    """Five dots in a diamond, row by row: one, three (the centre in the middle), one."""
-    return [_place(size, x, y) for x, y in ((0, -1), (-1, 0), (0, 0), (1, 0), (0, 1))]
-
-
-def _alpha(colour: QColor | str, alpha: float) -> QColor:
-    out = QColor(colour)
-    out.setAlphaF(max(0.0, min(1.0, alpha)))
-    return out
-
-
-def _mix(a: QColor | str, b: QColor | str, t: float) -> QColor:
-    ca, cb = QColor(a), QColor(b)
-    return QColor.fromRgbF(
-        ca.redF() + (cb.redF() - ca.redF()) * t,
-        ca.greenF() + (cb.greenF() - ca.greenF()) * t,
-        ca.blueF() + (cb.blueF() - ca.blueF()) * t,
-        1.0,
-    )
+class _Watcher(QObject):
+    changed = Signal()
 
 
 class Orb(QWidget):
+    look: ClassVar[Look] = Look()
+    _watcher: ClassVar[_Watcher | None] = None
+    _step_down: ClassVar[int] = 0  # what "auto" learned about this PC
+
     def __init__(
         self, size: int = 96, parent: QWidget | None = None, *, reduce_motion: bool
     ) -> None:
         super().__init__(parent)
         self._size = size
         self._state = OrbState.READY
-        self._phase = 0.0
-        self._progress = 1.0
         self._reduce_motion = reduce_motion
+        self._model = CoreModel()
+        self._picture: QImage | None = None
+        self._stale = True
+        self._phase = 0.0
+        self._last = 0.0
+        self._costs: list[float] = []
         self._watched: QWidget | None = None
-        self._clock = QElapsedTimer()
         self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.TimerType.CoarseTimer)
         self._timer.timeout.connect(self._advance)
         self.setFixedSize(QSize(size, size))
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAccessibleName("Eva status")
         self.setAccessibleDescription(self._state.label)
+        if Orb._watcher is None:
+            Orb._watcher = _Watcher()
+        Orb._watcher.changed.connect(self._refresh)
         manager = theme.ThemeManager.instance()
         if manager is not None:
-            manager.changed.connect(self.update)
+            manager.changed.connect(self._refresh)
+
+    @classmethod
+    def set_look(cls, look: Look) -> None:
+        if look != Orb.look:
+            Orb.look = look
+            Orb._step_down = 0
+            if Orb._watcher is not None:
+                Orb._watcher.changed.emit()
+
+    # -- state ----------------------------------------------------------------------------------
 
     @property
     def state(self) -> OrbState:
@@ -180,50 +145,101 @@ class Orb(QWidget):
             return
         self._state = state
         self._phase = 0.0
-        self._progress = 0.0 if state is OrbState.SUCCESS else 1.0
-        self._clock.start()
+        self._model.set(_POSE[state])
         self.setAccessibleDescription(state.label)
-        self._sync()
-        self.update()
+        self._refresh()
+
+    def set_sound(self, levels: Sequence[float]) -> None:
+        """The voice being heard or spoken now, 0 to 1. Drawn in the listening and speaking
+        states only."""
+        self._model.sound = tuple(levels)
+
+    def wake(self, seconds: float = WAKE_SECONDS) -> None:
+        """Assemble the core. Nothing waits for it: every control works meanwhile."""
+        if not self._quiet():
+            self._model.wake(seconds)
+            self._refresh()
+
+    def skip(self) -> None:
+        self._model.skip()
+
+    @property
+    def waking(self) -> bool:
+        return self._model.waking
+
+    def set_size(self, size: int) -> None:
+        if size != self._size:
+            self._size = size
+            self.setFixedSize(QSize(size, size))
+            self._refresh()
 
     def set_reduce_motion(self, reduce: bool) -> None:
         self._reduce_motion = reduce
-        self._sync()
-        self.update()
+        self._refresh()
 
     def is_animating(self) -> bool:
         return self._timer.isActive()
 
-    # --- when to move -------------------------------------------------------------------
+    def is_solid(self) -> bool:
+        """Whether this one is drawn in three dimensions."""
+        return self._renderer() is not None
 
-    def _visible_on_screen(self) -> bool:
-        window = self.window()
-        return self.isVisible() and not window.isMinimized()
+    # -- when to move ---------------------------------------------------------------------------
+
+    def _quiet(self) -> bool:
+        return self._reduce_motion or Orb.look.quality == "still"
+
+    def _renderer(self) -> Renderer | None:
+        if self._size < SOLID_FROM or theme.high_contrast_active():
+            return None
+        return Renderer.shared()
+
+    def _refresh(self) -> None:
+        self._stale = True
+        self._sync()
+        self.update()
+
+    def _on_screen(self) -> bool:
+        return self.isVisible() and not self.window().isMinimized()
 
     def _sync(self) -> None:
-        look = _LOOKS[self._state]
-        if self._state is OrbState.SUCCESS:
-            self._progress = min(1.0, self._clock.elapsed() / SUCCESS_MS)
-        wanted = (
-            look.frame_ms > 0
-            and not self._reduce_motion
-            and self._visible_on_screen()
-            and not (self._state is OrbState.SUCCESS and self._progress >= 1.0)
-        )
-        if self._reduce_motion and self._state is OrbState.SUCCESS:
-            self._progress = 1.0
-        if wanted and not self._timer.isActive():
-            self._timer.start(look.frame_ms)
-        elif not wanted:
+        wanted = self._on_screen() and not self._quiet() and self._moves()
+        if not wanted:
             self._timer.stop()
+        elif not self._timer.isActive():
+            self._last = time.perf_counter()
+            self._pace()
+
+    def _moves(self) -> bool:
+        if self._renderer() is not None:
+            return True  # until it has settled; the model says when
+        return self._state in _FLAT_MOVES and not (
+            self._state is OrbState.SUCCESS and self._phase >= SUCCESS_SECONDS
+        )
+
+    def _pace(self) -> None:
+        """60 pictures a second for short changes, 30 while something goes on, 15 to save power."""
+        if Orb.look.saver:
+            wait = 66
+        else:
+            wait = 16 if self._renderer() is not None and self._model.lively else 33
+        if self._timer.interval() != wait or not self._timer.isActive():
+            fine = Qt.TimerType.PreciseTimer if wait < 30 else Qt.TimerType.CoarseTimer
+            self._timer.setTimerType(fine)
+            self._timer.start(wait)
 
     def _advance(self) -> None:
-        if self._state is OrbState.SUCCESS:
-            self._progress = min(1.0, self._clock.elapsed() / SUCCESS_MS)
-            if self._progress >= 1.0:
+        now = time.perf_counter()
+        passed, self._last = min(0.1, now - self._last), now
+        self._phase += passed
+        if self._renderer() is None:
+            if not self._moves():
                 self._timer.stop()
+        elif self._model.step(passed, theme.active_tokens().core):
+            self._pace()
         else:
-            self._phase = (self._phase + self._timer.interval() / 3000) % 1.0
+            self._timer.stop()
+        self._stale = True
         self.update()
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
@@ -245,190 +261,156 @@ class Orb(QWidget):
             QTimer.singleShot(0, self, self._sync)  # dropped if the orb is deleted first
         return False
 
-    # --- drawing ------------------------------------------------------------------------
+    # -- drawing --------------------------------------------------------------------------------
+
+    def _quality(self) -> Quality:
+        order = ("high", "medium", "low")
+        chosen = Orb.look.quality
+        return QUALITIES[chosen if chosen in order else order[Orb._step_down]]
+
+    def _learn(self, seconds: float) -> None:
+        """Automatic quality: go down a step when this PC takes too long for a picture."""
+        if Orb.look.quality != "auto" or not self._timer.isActive():
+            return
+        self._costs.append(seconds)
+        if len(self._costs) >= 24:
+            usual = sorted(self._costs)[12]
+            self._costs.clear()
+            if usual > 0.013 and Orb._step_down < 2:
+                Orb._step_down += 1
+
+    def _draw_solid(self, renderer: Renderer) -> QImage | None:
+        colours = theme.active_tokens().core
+        if self._quiet() or not self._timer.isActive():
+            # What a still core shows is where the movement would have ended.
+            self._model.step(0.0, colours, still=self._quiet() or self._picture is None)
+        quality = self._quality()
+        side = max(32, round(self._size * self.devicePixelRatioF() * quality.scale))
+        began = time.perf_counter()
+        try:
+            picture = self._model.draw(renderer, side, quality, colours, Orb.look.glow)
+        except NoGraphicsError:
+            return None
+        self._learn(time.perf_counter() - began)
+        return picture
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
         painter = QPainter(self)
-        tokens = None if theme.high_contrast_active() else theme.active_tokens()
-        self.paint_state(
-            painter, self._size, self._state, self._phase, tokens, progress=self._progress
-        )
+        renderer = self._renderer()
+        if renderer is not None and (self._stale or self._picture is None):
+            self._picture = self._draw_solid(renderer)
+            self._stale = False
+        if renderer is not None and self._picture is not None:
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawImage(QRectF(0, 0, self._size, self._size), self._picture)
+        else:
+            tokens = None if theme.high_contrast_active() else theme.active_tokens()
+            self.paint_state(painter, self._size, self._state, self._phase, tokens)
         painter.end()
 
     @staticmethod
     def paint_state(
-        painter: QPainter,
-        size: float,
-        state: OrbState,
-        phase: float,
-        tokens: Tokens | None,
-        *,
-        progress: float = 1.0,
+        painter: QPainter, size: float, state: OrbState, seconds: float, tokens: Tokens | None
     ) -> None:
-        """Draw the orb in a size x size square at the painter's origin. ``tokens`` None means
-        Windows high contrast: a flat disc in system colours."""
+        """The flat drawing in a size x size square at the painter's origin. ``tokens`` None means
+        Windows high contrast: system colours only."""
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if tokens is None:
-            _paint_flat(painter, size, state)
+            _paint_plain(painter, size, state)
         else:
-            _paint_layers(painter, size, state, phase, progress, tokens)
+            _paint_flat(painter, size, state, seconds, tokens.core)
         painter.restore()
 
 
-def _paint_flat(painter: QPainter, size: float, state: OrbState) -> None:
+_REST = (OrbState.PAUSED, OrbState.LOCKED, OrbState.LOCKDOWN)
+
+
+def state_colour(state: OrbState, core: CoreColours) -> str:
+    return {
+        OrbState.PROCESSING: core.think,
+        OrbState.SUCCESS: core.success,
+        OrbState.ERROR: core.error,
+        OrbState.WAITING: core.warning,
+        OrbState.PAUSED: core.rest,
+        OrbState.LOCKED: core.rest,
+        OrbState.LOCKDOWN: core.error,
+    }.get(state, core.a)
+
+
+def _paint_plain(painter: QPainter, size: float, state: OrbState) -> None:
     palette = QApplication.palette()
-    centre, radius = QPointF(size / 2, size / 2), size * 0.36
-    muted = state in (OrbState.PAUSED, OrbState.LOCKED, OrbState.IDLE)
-    fill = palette.color(palette.ColorRole.Mid if muted else palette.ColorRole.Highlight)
-    painter.setPen(QPen(palette.color(palette.ColorRole.WindowText), max(1.0, size / 40)))
-    painter.setBrush(fill)
-    painter.drawEllipse(centre, radius, radius)
-
-
-THREAD_FROM = 40  # px: below this the thread would blur, and the lit sphere is enough
-
-
-def _paint_thread(
-    painter: QPainter,
-    centre: QPointF,
-    r: float,
-    s: float,
-    state: OrbState,
-    phase: float,
-    look: _Look,
-) -> None:
-    box = r * 1.56
-    quiet = state in (OrbState.IDLE, OrbState.PAUSED, OrbState.LOCKED)
-    strength = 0.5 if quiet else 0.92
-    line = max(1.1, s / 76)
-    painter.save()
-    painter.translate(centre)
-    if state is OrbState.PROCESSING:
-        painter.rotate(phase * 90)  # a quarter turn looks the same, so the loop has no seam
-    painter.translate(-box / 2, -box / 2)
-
-    def stroke(path: QPainterPath, colour: QColor, width: float) -> None:
-        pen = QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.strokePath(path, pen)
-
-    thread = _alpha(_mix(look.light, "#FFFFFF", 0.78), strength)
-    whole = kolam_path(box)
-    stroke(whole, _alpha(look.light, 0.16 * strength), line * 3.4)  # its own light
-    stroke(whole, thread, line)
-    if s >= 72:  # over and under: a gap in the lower strand, then the upper one across it
-        over = kolam_over(box)
-        stroke(over, _mix(look.core, "#0B0720", 0.3), line * 2.6)
-        stroke(over, thread, line)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(thread)
-    dot = max(1.0, s / 62)
-    for point in kolam_dots(box):
-        painter.drawEllipse(point, dot, dot)
-    painter.restore()
-
-
-def _paint_layers(
-    painter: QPainter, size: float, state: OrbState, phase: float, progress: float, tokens: Tokens
-) -> None:
-    look = _LOOKS[state]
-    s = float(size)
-    centre = QPointF(s / 2, s / 2)
-    r = s * 0.33
-    core, light = QColor(look.core), QColor(look.light)
-    turn = phase * 2 * math.pi
-    pulse = 0.5 + 0.5 * math.sin(turn * 2.5) if state is OrbState.WAITING else 1.0
-
-    # 1. Halo: soft light around the body, weaker on light backgrounds.
-    glow = look.glow * (1.0 if tokens.is_dark else 0.65)
-    if state is OrbState.WAITING:
-        glow *= 0.6 + 0.4 * pulse
-    if state is OrbState.SUCCESS:
-        glow *= 1.0 + 0.9 * (1.0 - progress)
-    if glow > 0.01:
-        halo = QRadialGradient(centre, s / 2)
-        halo.setColorAt(0.0, _alpha(core, glow))
-        halo.setColorAt(0.62, _alpha(_mix(core, light, 0.4), glow * 0.45))
-        halo.setColorAt(1.0, _alpha(core, 0.0))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(halo)
-        painter.drawEllipse(QRectF(0, 0, s, s))
-
-    # 2. Body: a deep glass sphere lit from the upper left. It stays dark enough below the
-    # light for the thread to be the brightest thing in it.
-    body = QRadialGradient(centre, r, centre + QPointF(-0.42 * r, -0.5 * r))
-    body.setColorAt(0.0, _mix(light, core, 0.12))
-    body.setColorAt(0.3, _mix(light, core, 0.5))
-    body.setColorAt(0.64, _mix(core, "#0B0720", 0.22))
-    body.setColorAt(1.0, _mix(core, "#0B0720", 0.74))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(body)
-    painter.drawEllipse(centre, r, r)
-
-    # 3. Inner light: two soft lobes that drift around inside the sphere.
-    clip = QPainterPath()
-    clip.addEllipse(centre, r, r)
-    painter.save()
-    painter.setClipPath(clip)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
-    for colour, orbit, spread, strength, direction, offset in (
-        (light, 0.62, 0.8, 0.26, 1.0, 0.9),
-        (_mix(core, "#FFFFFF", 0.25), 0.4, 0.8, 0.34, -1.0, 0.6 + math.pi),
-    ):
-        angle = direction * turn + offset
-        spot = centre + QPointF(math.cos(angle) * orbit * r, math.sin(angle) * orbit * r * 0.8)
-        lobe = QRadialGradient(spot, spread * r)
-        lobe.setColorAt(0.0, _alpha(colour, strength))
-        lobe.setColorAt(1.0, _alpha(colour, 0.0))
-        painter.setBrush(lobe)
-        painter.drawEllipse(spot, spread * r, spread * r)
-    # Light caught along the inside edge, brightest away from the lamp, gives the glass its
-    # thickness.
-    edge = QRadialGradient(centre, r, centre + QPointF(-0.16 * r, -0.2 * r))
-    edge.setColorAt(0.0, _alpha(light, 0.0))
-    edge.setColorAt(0.86, _alpha(light, 0.0))
-    edge.setColorAt(1.0, _alpha(light, 0.34 * look.shine))
-    painter.setBrush(edge)
-    painter.drawEllipse(centre, r, r)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-
-    # 4. The kolam thread, only where it can be seen clearly.
-    if s >= THREAD_FROM:
-        _paint_thread(painter, centre, r, s, state, phase, look)
-    painter.restore()
-
-    # 5. Specular highlight: a soft window of light near the lamp.
-    spot = centre + QPointF(-0.36 * r, -0.56 * r)
-    painter.save()
-    painter.translate(spot)
-    painter.rotate(-32)
-    painter.scale(1.0, 0.52)
-    shine = QRadialGradient(QPointF(0, 0), 0.42 * r)
-    shine.setColorAt(0.0, _alpha("#FFFFFF", 0.62 * look.shine))
-    shine.setColorAt(0.45, _alpha("#FFFFFF", 0.22 * look.shine))
-    shine.setColorAt(1.0, _alpha("#FFFFFF", 0.0))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(shine)
-    painter.drawEllipse(QPointF(0, 0), 0.42 * r, 0.42 * r)
-    painter.restore()
-
-    # 6. Rim: a thin ring of light, turning while Eva works.
-    rim = QConicalGradient(centre, -math.degrees(turn) + 120)
-    rim.setColorAt(0.0, _alpha(light, 0.95))
-    rim.setColorAt(0.28, _alpha(light, 0.0))
-    rim.setColorAt(0.5, _alpha(core, 0.55))
-    rim.setColorAt(0.75, _alpha(core, 0.0))
-    rim.setColorAt(1.0, _alpha(light, 0.95))
+    text = palette.color(palette.ColorRole.WindowText)
+    muted = state in (*_REST, OrbState.IDLE)
+    accent = palette.color(palette.ColorRole.WindowText if muted else palette.ColorRole.Highlight)
+    painter.setPen(QPen(accent, max(1.5, size / 14)))
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.setPen(QPen(rim, max(1.0, s / 72)))
-    painter.drawEllipse(centre, r, r)
+    painter.drawEllipse(QPointF(size / 2, size / 2), size * 0.42, size * 0.42)
+    side = size * 0.42
+    paint_mark(painter, QRectF((size - side) / 2, (size - side) / 2, side, side), text, text)
 
-    # 7. State marks outside the body.
-    if state is OrbState.WAITING:
-        painter.setPen(QPen(_alpha(look.light, 0.3 + 0.5 * pulse), max(1.2, s / 60)))
-        painter.drawEllipse(centre, r * 1.2, r * 1.2)
-    elif state is OrbState.SUCCESS and progress < 1.0:
-        ring = r * (1.05 + 0.38 * progress)
-        painter.setPen(QPen(_alpha(look.light, 0.8 * (1.0 - progress)), max(1.2, s / 60)))
-        painter.drawEllipse(centre, ring, ring)
+
+def _ring(
+    painter: QPainter,
+    size: float,
+    radius: float,
+    width: float,
+    pieces: int,
+    gap: float,
+    turn: float,
+) -> None:
+    """A ring in equal pieces. ``gap`` and ``turn`` in degrees."""
+    pen = QPen(painter.pen())
+    pen.setWidthF(width)
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    painter.setPen(pen)
+    box = QRectF((size / 2) - radius, (size / 2) - radius, 2 * radius, 2 * radius)
+    span = 360 / pieces
+    for i in range(pieces):
+        start = turn + 90 + i * span + gap / 2
+        painter.drawArc(box, round(start * 16), round((span - gap) * 16))
+
+
+def _paint_flat(
+    painter: QPainter, s: float, state: OrbState, seconds: float, core: CoreColours
+) -> None:
+    colour = QColor(state_colour(state, core))
+    closed = state in _REST
+    beat = 0.5 + 0.5 * math.sin(seconds * 4)
+    centre = QPointF(s / 2, s / 2)
+    glow = 0.0 if closed else 0.16 if state is OrbState.IDLE else 0.34
+    if state is OrbState.SUCCESS:
+        glow += 0.35 * max(0.0, 1 - seconds / SUCCESS_SECONDS)
+    elif state in (OrbState.LISTENING, OrbState.SPEAKING, OrbState.WAITING):
+        glow += 0.2 * beat
+    turn = seconds * 80 if state is OrbState.PROCESSING else 0.0
+
+    halo = QRadialGradient(centre, s / 2)
+    for at, strength in ((0.0, glow), (0.6, glow * 0.5), (1.0, 0.0)):
+        shade = QColor(colour)
+        shade.setAlphaF(strength * (0.6 if core.light else 1.0))
+        halo.setColorAt(at, shade)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(halo)
+    painter.drawEllipse(centre, s / 2, s / 2)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+
+    metal = QColor(core.metal)
+    detailed = s >= DETAIL_FROM
+    outer = s * (0.36 if closed else 0.43)
+    painter.setPen(QPen(colour))
+    _ring(painter, s, outer, max(1.4, s * (0.022 if detailed else 0.065)), 3, 14, -turn / 3)
+    if detailed:
+        metal.setAlphaF(0.85)
+        painter.setPen(QPen(metal))
+        _ring(painter, s, outer - s * 0.07, s * 0.055, 8, 8, turn)
+        painter.setPen(QPen(colour))
+        _ring(painter, s, outer - s * 0.07, max(1.0, s * 0.009), 8, 10, turn)
+    if state is OrbState.LOCKDOWN:
+        painter.setPen(QPen(metal))
+        _ring(painter, s, s * 0.47, max(1.2, s * 0.02), 1, 0, 0)
+    side = s * (0.46 if closed else 0.30 if detailed else 0.40)
+    face = QColor(core.metal if core.light or closed else "#FFFFFF")
+    if core.light:
+        face = QColor(core.rest)
+    paint_mark(painter, QRectF((s - side) / 2, (s - side) / 2, side, side), face, colour)

@@ -8,13 +8,12 @@ from typing import Protocol
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout
 
-from eva.core.application import MAX_INPUT
 from eva.desktop.ui.widgets import ElidedLabel, IconButton, button
 
 
-def limit_text(length: int) -> str:
+def limit_text(length: int, most: int) -> str:
     """Shown while a message is too long to send. The text itself is never cut."""
-    return f"{length:,} of {MAX_INPUT:,} characters. Shorten it to send."
+    return f"{length:,} of {most:,} characters. Shorten it to send."
 
 
 class TextField(Protocol):

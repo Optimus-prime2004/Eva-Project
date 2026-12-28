@@ -5,7 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
+from PySide6.QtGui import (
+    QCloseEvent,
+    QKeyEvent,
+    QKeySequence,
+    QResizeEvent,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -19,16 +26,20 @@ from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, IdentityState
 from eva.desktop.ui.approval_window import NOT_VERIFIED_TEXT, ApprovalWindow
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import NOT_VERIFIED, DesktopController, failure_text
+from eva.desktop.ui.core3d.core import START_SECONDS
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation, take_back_questions
+from eva.desktop.ui.floating import FloatingAssistant
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog, SetupDialog, Step
 from eva.desktop.ui.onboarding import OnboardingDialog
 from eva.desktop.ui.overlay import Overlay
 from eva.desktop.ui.pages.activity import ActivityPage
 from eva.desktop.ui.pages.home import ConversationPage
 from eva.desktop.ui.pages.lock import LockPage
+from eva.desktop.ui.pages.memory import MemoryPage
 from eva.desktop.ui.pages.privacy import PrivacyPage
 from eva.desktop.ui.pages.reminders import RemindersPage
 from eva.desktop.ui.pages.settings import SettingsPage
+from eva.desktop.ui.pages.workspaces import SidePanel, WorkspacesPage
 from eva.desktop.ui.reminder_popup import ReminderPopup
 from eva.desktop.ui.sidebar import NAV, Sidebar
 from eva.desktop.ui.theme import ThemeManager
@@ -36,6 +47,7 @@ from eva.desktop.ui.topbar import TopBar
 from eva.desktop.ui.widgets import Banner, button, wrapped
 
 AUTO_COLLAPSE_WIDTH = 900  # below this the sidebar shows icons only
+PANEL_WIDTH = 1080  # from this width the workspace layout has room for its panel
 MIN_WIDTH, MIN_HEIGHT = 480, 296
 SHORT_HEIGHT = 420  # below this there is room for one brief notice, not for several long ones
 TITLES = tuple(name for _icon, name in NAV)
@@ -84,6 +96,7 @@ class MainWindow(QMainWindow):
         self._hide_on_close = False
         self._onboarding: OnboardingDialog | None = None
         self._tour_waits = False
+        self._was_maximized = False
         self._identity_dialog: SetupDialog | RecoveryDialog | None = None
         controller.prompt_window = self._prompt_window
         self.ask: Callable[[Confirmation], bool] = lambda c: ask_confirmation(self, c)
@@ -121,26 +134,36 @@ class MainWindow(QMainWindow):
 
         self.home = ConversationPage(controller)
         self.reminders_page = RemindersPage(controller)
+        self.memory_page = MemoryPage(controller)
+        self.workspaces_page = WorkspacesPage(controller)
         self.activity_page = ActivityPage(controller)
         self.privacy_page = PrivacyPage(controller)
         self.settings_page = SettingsPage(controller, data_folder)
         self._lock_page = self.lock_page = LockPage(controller)
         self._stack = QStackedWidget()
         self._pages: list[QWidget] = [
-            self.home, self.reminders_page, self.activity_page, self.privacy_page,
-            self.settings_page,
+            self.home, self.reminders_page, self.memory_page, self.workspaces_page,
+            self.activity_page, self.privacy_page, self.settings_page,
         ]  # fmt: skip
         for page in (*self._pages, self._lock_page):
             self._stack.addWidget(page)
-        main.addWidget(self._stack, 1)
+        self.side_panel = SidePanel(controller)
+        self.side_panel.hide()
+        middle = QHBoxLayout()
+        middle.setSpacing(0)
+        middle.addWidget(self._stack, 1)
+        middle.addWidget(self.side_panel)
+        main.addLayout(middle, 1)
         outer.addWidget(column, 1)
 
         # Separate top-level windows (an owned window would hide whenever this one is
         # minimized), so they are deleted with this window explicitly.
         self.overlay = Overlay(controller, self.bring_to_front)
         self.reminder_popup = ReminderPopup(controller, self.bring_to_front)
+        self.floating = FloatingAssistant(controller, self.bring_to_front, self.show_voice_settings)
         self.destroyed.connect(self.overlay.deleteLater)
         self.destroyed.connect(self.reminder_popup.deleteLater)
+        self.destroyed.connect(self.floating.deleteLater)
 
         # Names the E0 tests and the tray use.
         self.presence_label = self.topbar.status_label
@@ -155,6 +178,7 @@ class MainWindow(QMainWindow):
         theme = controller.setting("ui.theme")
         self.topbar.set_theme_mode(theme if isinstance(theme, str) else "system")
         self.topbar.set_state(controller.presence)
+        self._show_senses()
         self._sync_controls()
         self._refresh_retention()
         self.home.input.setFocus()  # takes effect when the window is shown
@@ -180,6 +204,18 @@ class MainWindow(QMainWindow):
         self.privacy_page.setup_requested.connect(self.show_setup)
         self.privacy_page.code_requested.connect(self.show_recovery_code)
         self.home.review_requested.connect(self.review)
+        self.side_panel.review_requested.connect(self.review)
+        self.home.voice_setup_requested.connect(self.show_voice_settings)
+        self.overlay.talk_button.set_up.connect(self.show_voice_settings)
+        self.memory_page.setup_requested.connect(self.show_setup)
+        self.workspaces_page.view.setup_requested.connect(self.show_setup)
+        for view in (self.workspaces_page.view, self.side_panel.view):
+            view.ask_requested.connect(self._ask_about_file)
+        topbar.full_screen_requested.connect(self.toggle_full_screen)
+        QShortcut(QKeySequence("F11"), self, self.toggle_full_screen)
+        c.check_words.connect(self._check_words)
+        c.voice.listening_changed.connect(lambda _on: self._show_senses())
+        self._stack.currentChanged.connect(lambda _i: self._show_panel())
         self.reminders_page.write_requested.connect(self._write)
         settings.theme_changed.connect(self._apply_theme)
         settings.text_scale_changed.connect(self._apply_text_scale)
@@ -293,8 +329,61 @@ class MainWindow(QMainWindow):
         window.refresh(view)
         window.present()
 
+    def open_up(self) -> None:
+        """Eva has just started: its core assembles, once. Everything already works meanwhile."""
+        self.home.hero_orb.wake(START_SECONDS)
+        self._controller.voice.chime("startup")
+
+    def toggle_full_screen(self) -> None:
+        if self.isFullScreen():
+            self._leave_full_screen()
+        else:
+            self._was_maximized = self.isMaximized()
+            self.showFullScreen()
+
+    def _leave_full_screen(self) -> None:
+        if self.isFullScreen():
+            if self._was_maximized:
+                self.showMaximized()
+            else:
+                self.showNormal()
+
+    def show_voice_settings(self) -> None:
+        self.bring_to_front()
+        self.show_page(self.settings_page)
+        QTimer.singleShot(0, self, self.settings_page.show_voice)
+
+    def _ask_about_file(self) -> None:
+        self.show_page(self.home)
+        self.home.input.setFocus()
+
+    def _check_words(self, text: str) -> None:
+        """What Eva heard, and isn't sure of, goes where the owner is typing."""
+        if not self.overlay.isVisible() and not (self.isVisible() and self.isActiveWindow()):
+            self.overlay.toggle()
+        if self.overlay.isVisible():
+            self.overlay.check_words(text)
+            return
+        self.show_page(self.home)
+        self.home.check_words(text)
+
+    def _show_senses(self) -> None:
+        """What answers, and whether the microphone can be opened or is open."""
+        c = self._controller
+        model = c.setting("ai.model") if c.setting("ai.provider") != "off" else None
+        self.topbar.set_model(model if isinstance(model, str) and model else None)
+        self.topbar.set_microphone(allowed=c.voice.settings.microphone, listening=c.voice.listening)
+
+    def _show_panel(self) -> None:
+        self.side_panel.setVisible(
+            self._controller.setting("ui.layout") == "workspace"
+            and self._stack.currentWidget() is self.home
+            and self.width() >= PANEL_WIDTH
+        )
+
     def bring_to_front(self) -> None:
-        self.showNormal()
+        if self.isMinimized() or not self.isVisible():
+            self.showNormal()
         self.raise_()
         self.activateWindow()
 
@@ -406,6 +495,7 @@ class MainWindow(QMainWindow):
             self._identity_dialog.done(0)
         self.overlay.hide()
         self.reminder_popup.hide()
+        self.floating.hide()
         if self._onboarding is not None:
             self._onboarding.done(0)
             self._onboarding = None
@@ -515,7 +605,8 @@ class MainWindow(QMainWindow):
             manager.apply(text_scale=scale)
 
     def _motion_changed(self) -> None:
-        for orb in (self.topbar.orb, self.home.hero_orb, self.overlay.mark):
+        cores = (*self.home.cores(), self.overlay.mark, self.floating.core, self.lock_page.orb)
+        for orb in (self.topbar.orb, *cores):
             orb.set_reduce_motion(self._controller.reduce_motion)
 
     def _collapse_toggled(self, collapsed: bool) -> None:
@@ -523,6 +614,8 @@ class MainWindow(QMainWindow):
         self._controller.set_setting("ui.sidebar_collapsed", collapsed)
 
     def _setting_changed(self, key: str) -> None:
+        self._show_senses()
+        self._show_panel()
         if key != "*":
             return
         # Everything was reset (delete all data): follow the defaults again.
@@ -589,6 +682,7 @@ class MainWindow(QMainWindow):
             return
         self.overlay.hide()
         self.settings_page.forget()
+        self.memory_page.forget()
         if not self._controller.locked:
             self.show_page(self.home)
 
@@ -617,6 +711,7 @@ class MainWindow(QMainWindow):
 
     def _apply_responsive(self, width: int) -> None:
         self.sidebar.set_collapsed(self._user_collapsed or width < AUTO_COLLAPSE_WIDTH)
+        self._show_panel()
 
     def _notify(self, banner: Banner, wanted: bool) -> None:
         self._noticed[banner] = wanted
@@ -652,6 +747,13 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if self._tour_waits:
             QTimer.singleShot(0, self, self._missed_tour)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
+        # Not a shortcut: that would take Escape away from Eva's other windows.
+        if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
+            self._leave_full_screen()
+            return
+        super().keyPressEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
         if self._hide_on_close:

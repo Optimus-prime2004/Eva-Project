@@ -1,5 +1,6 @@
-"""Home: the conversation. A greeting and suggestions until the first message, then a plain-text
-transcript; the composer floats at the bottom. Nothing here renders markup."""
+"""Home: the conversation, around Eva's core. A greeting and suggestions until the first message,
+then a plain-text transcript under a smaller core that shows what Eva is doing and says. The
+composer floats at the bottom. Nothing here renders markup."""
 
 from __future__ import annotations
 
@@ -13,18 +14,20 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
-from eva.core.application import MAX_INPUT, RequestView, message_length
+from eva.core.application import RequestView, message_length
 from eva.core.domain.models import ReminderState
 from eva.desktop.ui.brand import mark_pixmap
+from eva.desktop.ui.captions import Captions, Levels, TalkButton
 from eva.desktop.ui.controller import ChatMessage, DesktopController
 from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
-from eva.desktop.ui.orb import Orb
+from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.replies import ReplyView, editable_part
 from eva.desktop.ui.widgets import (
     ElidedLabel,
@@ -51,6 +54,9 @@ SHORT_PAGE = 340  # px: below this the page keeps to what is needed to talk to E
 # px above, between and below the parts at the bottom; a short page needs the room for text.
 DOCK, DOCK_SHORT = (4, 8, 16), (0, 4, 4)
 NARROW_PAGE = 480
+CORE = (112, 340)  # px: the smallest and the largest welcome core
+STAGE_CORE = 128  # above the conversation
+STAGE_PAGE = 600  # px: a shorter page gives the conversation that room instead
 TRANSCRIPT_ROOM = 48  # px the composer leaves for the conversation when it grows
 # Only what this build can really do. Translation is demo data, so it is not suggested.
 SUGGESTIONS = (
@@ -60,6 +66,7 @@ SUGGESTIONS = (
     ("sparkle", "What can you do?"),
 )
 SUBLINE = "I set reminders on this PC and ask before I act. Nothing you type leaves this computer."
+CHECK_WORDS = "Check what Eva heard, then send it."
 SHORTCUT_HINT = "Enter to send. Shift+Enter for a new line."
 PAUSED_PLACEHOLDER = "Eva is paused. Resume to make new requests."
 HELD_PLACEHOLDER = "Eva is paused. Your unsent text comes back when you resume."
@@ -218,6 +225,7 @@ class PendingStrip(QFrame):
 
 class ConversationPage(QWidget):
     review_requested = Signal(str)
+    voice_setup_requested = Signal()
 
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
@@ -225,6 +233,8 @@ class ConversationPage(QWidget):
         self._shown = 0
         self._greeted: tuple[date, int] | None = None
         self._hidden_upto: int | None = None  # rows before this index are hidden (paused)
+        self._remark = ""  # about the microphone or a voice, until the next change
+        self._levels = Levels()
 
         # Transcript: a centred reading column inside a scroll area.
         self.transcript = QWidget()
@@ -245,6 +255,8 @@ class ConversationPage(QWidget):
         self._lines = QVBoxLayout()
         self._lines.setSpacing(10)
         column.addLayout(self._lines)
+        self.live = _LiveRow()
+        column.addWidget(self.live)
         column.addStretch(3)
 
         holder = QWidget()
@@ -276,6 +288,8 @@ class ConversationPage(QWidget):
         self.input.installEventFilter(self)
         self.clear_button = IconButton("close", "Clear the message")
         self.clear_button.clicked.connect(self._clear)
+        self.talk_button = TalkButton(controller)
+        self.talk_button.set_up.connect(self.voice_setup_requested)
         self.send_button = IconButton("send", "Send", kind="primary", role="on_accent")
         self.send_button.setAccessibleName("Send message")
         self.send_button.clicked.connect(self._send)
@@ -287,6 +301,7 @@ class ConversationPage(QWidget):
         entry.setSpacing(6)
         entry.addWidget(self.input, 1, Qt.AlignmentFlag.AlignVCenter)
         entry.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignBottom)
+        entry.addWidget(self.talk_button, 0, Qt.AlignmentFlag.AlignBottom)
         entry.addWidget(self.send_button, 0, Qt.AlignmentFlag.AlignBottom)
         shadow(self.composer, blur=32, offset=8)
 
@@ -319,6 +334,7 @@ class ConversationPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        layout.addWidget(self._build_stage())
         layout.addWidget(self.transcript_scroll, 1)
         layout.addLayout(bottom)
 
@@ -327,7 +343,12 @@ class ConversationPage(QWidget):
         controller.approvals_changed.connect(self._refresh_pending)
         controller.ticked.connect(self._refresh_pending)
         controller.ticked.connect(self._hour_changed)
-        controller.presence_changed.connect(self.hero_orb.set_state)
+        controller.presence_changed.connect(self._presence)
+        controller.answer_changed.connect(self._answer)
+        controller.note_changed.connect(self._answer_note)
+        controller.voice.caption.connect(self.captions.show_caption)
+        controller.voice.loudness.connect(self._loud)
+        controller.voice_problem.connect(self._say_remark)
         controller.controls_changed.connect(self._sync_controls)
         controller.reminders_changed.connect(self._refresh_coming_up)
         controller.settings_changed.connect(self._setting_changed)
@@ -339,12 +360,31 @@ class ConversationPage(QWidget):
 
     # -- construction ---------------------------------------------------------------------
 
+    def _build_stage(self) -> QWidget:
+        """The core above a conversation: what Eva is doing, and the words it says."""
+        self.stage = QWidget()
+        box = QVBoxLayout(self.stage)
+        box.setContentsMargins(24, 10, 24, 0)
+        box.setSpacing(2)
+        self.stage_orb = Orb(STAGE_CORE, reduce_motion=self._controller.reduce_motion)
+        self.stage_orb.set_state(self._controller.presence)
+        box.addWidget(self.stage_orb, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.captions = Captions()
+        self.captions.setMaximumWidth(COLUMN)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.captions, 100)
+        row.addStretch(1)
+        box.addLayout(row)
+        self.stage.hide()
+        return self.stage
+
     def _build_hero(self) -> QWidget:
         hero = QWidget()
         box = QVBoxLayout(hero)
         box.setContentsMargins(0, 0, 0, 8)
         box.setSpacing(6)
-        self.hero_orb = Orb(168, reduce_motion=self._controller.reduce_motion)
+        self.hero_orb = Orb(CORE[0], reduce_motion=self._controller.reduce_motion)
         self.hero_orb.set_state(self._controller.presence)
         box.addWidget(self.hero_orb, 0, Qt.AlignmentFlag.AlignHCenter)
         self.greeting_label = wrapped("", role="display")
@@ -412,14 +452,20 @@ class ConversationPage(QWidget):
         if self.hero.isVisible() and (now.date(), now.hour) != self._greeted:
             self.refresh_greeting()
 
-    def set_reduce_motion(self, reduce: bool) -> None:
-        self.hero_orb.set_reduce_motion(reduce)
+    def cores(self) -> tuple[Orb, Orb]:
+        return self.hero_orb, self.stage_orb
+
+    def check_words(self, text: str) -> None:
+        """Eva isn't sure what it heard: the words wait in the message box for the owner."""
+        self.input.setText(text)
+        self._say_remark(CHECK_WORDS)
+        self.input.setFocus()
 
     # -- reactions --------------------------------------------------------------------------
 
     def _send(self) -> None:
         text = self.input.text()
-        if not text.strip() or message_length(text) > MAX_INPUT:
+        if not text.strip() or message_length(text) > self._controller.core.max_input:
             return
         self.input.setText("")
         self._controller.send(text)
@@ -431,8 +477,9 @@ class ConversationPage(QWidget):
     def _text_changed(self) -> None:
         has_text = bool(self.input.text())
         length = message_length(self.input.text())
+        self._remark = ""
         self.clear_button.setVisible(has_text)
-        self.send_button.setEnabled(0 < length <= MAX_INPUT)
+        self.send_button.setEnabled(0 < length <= self._controller.core.max_input)
         self._sync_hint()
         if has_text:
             self._controller.touch()
@@ -440,9 +487,12 @@ class ConversationPage(QWidget):
     def _sync_hint(self) -> None:
         """What stops a message from being sent, or that Eva waits for an answer."""
         length = message_length(self.input.text())
-        too_long = length > MAX_INPUT
+        most = self._controller.core.max_input
+        too_long = length > most
         if too_long:
-            text = limit_text(length)
+            text = limit_text(length, most)
+        elif self._remark:
+            text = self._remark
         else:
             waiting = self._controller.core.awaiting_answer
             text = "Eva is waiting for your answer." if waiting else ""
@@ -451,6 +501,33 @@ class ConversationPage(QWidget):
             self.hint.setProperty("tone", "error" if too_long else None)
             restyle(self.hint)
             self.fit()
+
+    def _say_remark(self, text: str) -> None:
+        self._remark = text
+        self._sync_hint()
+
+    def _presence(self, state: OrbState) -> None:
+        for core in self.cores():
+            core.set_state(state)
+        if state is OrbState.LISTENING and self._remark:
+            self._say_remark("")
+
+    def _loud(self, level: float) -> None:
+        levels = self._levels.add(level)
+        for core in self.cores():
+            core.set_sound(levels)
+
+    def _answer(self, text: str) -> None:
+        self.live.show_text(text)
+        self._live_changed()
+
+    def _answer_note(self, note: str) -> None:
+        self.live.show_note(note)
+        self._live_changed()
+
+    def _live_changed(self) -> None:
+        bar = self.transcript_scroll.verticalScrollBar()
+        self._follow = self._follow or bar.value() >= bar.maximum()
 
     def _saved_changed(self) -> None:
         self.saved_bar.sync()
@@ -465,6 +542,7 @@ class ConversationPage(QWidget):
         waiting = not self.pending_strip.isHidden()
         self.pending_strip.set_brief(self.width() < NARROW_PAGE)
         self.hero_orb.setVisible(not short)
+        self._show_stage()
         above, between, below = DOCK_SHORT if short else DOCK
         self._dock_box.setContentsMargins(24, above, 24, below)
         self._dock_box.setSpacing(between)
@@ -478,7 +556,24 @@ class ConversationPage(QWidget):
             chip.setVisible(chip.sizeHint().width() <= inside)
         parts = [p for p in (self.pending_strip, self.saved_bar, self.hint_row) if not p.isHidden()]
         around = above + below + 16 + sum(p.sizeHint().height() + between for p in parts)
-        self.input.fit_into(self.height() - around - TRANSCRIPT_ROOM)
+        stage = 0 if self.stage.isHidden() else self.stage.sizeHint().height()
+        self.input.fit_into(self.height() - around - stage - TRANSCRIPT_ROOM)
+        self._fit_core(self.height() - around - self.composer.sizeHint().height())
+
+    def _fit_core(self, height: int) -> None:
+        """The welcome's core takes what the greeting and the suggestions leave of ``height``."""
+        inside = self.hero.layout()
+        if self.hero.isHidden() or inside is None:
+            return
+        width = min(self.width(), COLUMN) - 2 * 24
+        others = inside.heightForWidth(width) - self.hero_orb.height()
+        self.hero_orb.set_size(max(CORE[0], min(CORE[1], height - others - 28 - 16 - 2 * 18)))
+
+    def _show_stage(self) -> None:
+        centre = self._controller.setting("ui.layout") != "workspace"
+        self.stage.setVisible(
+            centre and bool(self._controller.messages) and self.height() >= STAGE_PAGE
+        )
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
@@ -533,10 +628,18 @@ class ConversationPage(QWidget):
         if self.pending_strip.isHidden() is not was_hidden:
             self.fit()
 
-    def _setting_changed(self, _key: str) -> None:
+    def _setting_changed(self, key: str) -> None:
         self.refresh_greeting()
+        if key in ("*", "ui.layout"):
+            self.fit()
+        if key.startswith("ai."):  # a model takes longer messages than the rules do
+            self._text_changed()
 
     def _refresh_coming_up(self) -> None:
+        self._fill_coming_up()
+        self.fit()
+
+    def _fill_coming_up(self) -> None:
         self.refresh_greeting()
         clear_layout(self._coming)
         upcoming = [r for r in self._controller.reminders() if r.state is ReminderState.SCHEDULED][
@@ -570,8 +673,10 @@ class ConversationPage(QWidget):
             self._apply_hiding()
         self.hero.setVisible(not messages)
         self.lead.setVisible(not messages)
+        self._show_stage()
         if not messages:
             self.refresh_greeting()
+            self.fit()
         for index in range(self._shown, len(messages)):
             message = messages[index]
             if message.author == "you":
@@ -580,6 +685,7 @@ class ConversationPage(QWidget):
             leads = index == 0 or messages[index - 1].author != "eva"
             row = _EvaRow(message, leads=leads or index == self._hidden_upto)
             row.command_chosen.connect(self.suggest)
+            row.save_requested.connect(lambda fact, r=row: r.saved(self._controller.remember(fact)))
             self._lines.addWidget(row)
         self._shown = len(messages)
         self._sync_hint()
@@ -628,10 +734,43 @@ class _YourRow(QWidget):
         layout.addWidget(bubble)
 
 
+class _LiveRow(QWidget):
+    """The answer a model is still writing, or what the wait is for."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        row = QHBoxLayout(self)
+        row.setContentsMargins(AVATAR + 12, 0, 0, 0)
+        box = QVBoxLayout()
+        box.setSpacing(4)
+        self.note = label("", role="small")
+        self.text = wrapped("")
+        self.text.setAccessibleDescription("Eva is writing")
+        for part in (self.note, self.text):
+            part.hide()
+            box.addWidget(part)
+        row.addLayout(box, 1)
+        self.hide()
+
+    def show_text(self, text: str) -> None:
+        self.text.setText(text)
+        self._sync()
+
+    def show_note(self, note: str) -> None:
+        self.note.setText(note)
+        self._sync()
+
+    def _sync(self) -> None:
+        for part in (self.note, self.text):
+            part.setVisible(bool(part.text()))
+        self.setVisible(bool(self.note.text() or self.text.text()))
+
+
 class _EvaRow(QWidget):
     """One of Eva's messages. Only the first of several in a row carries the mark and name."""
 
     command_chosen = Signal(str)
+    save_requested = Signal(str)
 
     def __init__(self, message: ChatMessage, *, leads: bool) -> None:
         super().__init__()
@@ -664,8 +803,26 @@ class _EvaRow(QWidget):
             self._body.addWidget(text)
         if message.label:
             self._body.addWidget(label(message.label, demo=True))
+        self._saved = label("", role="small")
+        self._saved.hide()
+        self._save: QPushButton | None = None
+        if message.memory:
+            fact = message.memory
+            self._save = button("Save", name=f"Save to memory: {fact}")
+            self._save.clicked.connect(lambda: self.save_requested.emit(fact))
+            line = QHBoxLayout()
+            line.addWidget(self._save)
+            line.addWidget(self._saved, 1)
+            self._body.addLayout(line)
         self._layout.addLayout(self._body, 1)
         self.show_header(leads)
+
+    def saved(self, outcome: tuple[bool, str]) -> None:
+        done, text = outcome
+        self._saved.setText(text)
+        self._saved.show()
+        if self._save is not None and done:
+            self._save.hide()
 
     def show_header(self, shown: bool) -> None:
         if shown and self._avatar is None:

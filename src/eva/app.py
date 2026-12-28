@@ -26,8 +26,10 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIco
 from eva import __version__
 from eva.core.application import CodeCheck, EvaCore, OwnerVerifier
 from eva.core.clock import Clock, SystemClock
+from eva.desktop.ui.ai_desk import LocalModel
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
+from eva.desktop.ui.core3d.renderer import Renderer
 from eva.desktop.ui.dialogs import ask_confirmation, take_back_questions
 from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog
@@ -35,6 +37,8 @@ from eva.desktop.ui.instance import LeftoverLockError, acquire_instance_lock
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.theme import install_theme
 from eva.desktop.ui.tray import EvaTray
+from eva.desktop.ui.voice_desk import VoiceKit
+from eva.infra.ai.ollama import OllamaModel
 from eva.infra.logging_setup import close_logging, configure_logging, log_event
 from eva.infra.paths import DataLayout, DemoFolderError, data_dir, ensure_layout
 from eva.infra.security.keyring import (
@@ -61,6 +65,8 @@ from eva.infra.storage.store import (
     open_store,
     stored_key_check,
 )
+from eva.infra.windows.system import describe_pc
+from eva.infra.workspace import LocalFolders
 
 HOTKEY_ID = 0xE7A1
 WATCH_AGAIN_MS = 30_000  # Windows can refuse for a while just after the owner signs in
@@ -205,14 +211,14 @@ class Composition:
     shutdown_hooks: list[Callable[[], None]] = field(default_factory=list)
     quit: Callable[[], None] = leave
 
-    def shutdown(self) -> None:
+    def shutdown(self, *, goodbye: bool = False) -> None:
         """Every step runs even when an earlier one fails: above all the database must close,
         or a factory reset could not remove it."""
         steps: list[Callable[[], object]] = [
-            self.controller.shutdown,
-            *reversed(self.shutdown_hooks),
             self.window.close_all_popups,
             self.window.hide,
+            lambda: self.controller.shutdown(goodbye=goodbye),
+            *reversed(self.shutdown_hooks),
         ]
         if self.tray is not None:
             steps.append(self.tray.hide)
@@ -239,6 +245,8 @@ def compose(
     hello: OwnerVerifier | None = None,
     limiter: AttemptLimiter | None = None,
     examples: bool = False,
+    model: LocalModel | None = None,
+    kit: VoiceKit | None = None,
 ) -> Composition:
     # A change of the data key that was cut short is finished or undone before a key is read.
     settle_key_change(layout.keys, stored_key_check(layout.database), protector)
@@ -248,7 +256,10 @@ def compose(
     store = open_store(layout.database, keyring, backup_dir=layout.backups, demo=demo)
     limiter = limiter or AttemptLimiter(layout.keys, clock)
     vault = FileRecoveryVault(store, keyring, layout.keys, protector, limiter)
-    core = EvaCore.create(store, clock, keyring.audit_mac, zone, vault=vault)
+    core = EvaCore.create(
+        store, clock, keyring.audit_mac, zone, vault=vault,
+        folders=LocalFolders(lambda: [layout.root]), system=lambda: describe_pc(layout.root),
+    )  # fmt: skip
     if examples:  # now: Eva may be locked as soon as Windows has been asked about its lock screen
         seed_demo(core)
     fonts = load_fonts()
@@ -260,9 +271,12 @@ def compose(
         mode=mode if isinstance(mode, str) else "system",
         text_scale=scale if isinstance(scale, int) else 100,
     )
-    controller = DesktopController(core, reduce_motion=reduce_motion, hello=hello)
+    controller = DesktopController(
+        core, reduce_motion=reduce_motion, hello=hello, model=model, kit=kit
+    )
     window = MainWindow(controller, data_folder=str(layout.root))
     composition = Composition(store, core, controller, window)
+    composition.shutdown_hooks.append(Renderer.close_shared)
     controller.factory_reset_requested.connect(leave_to_reset)
     controller.fresh_start_requested.connect(leave_to_start_fresh)
 
@@ -648,6 +662,8 @@ def _run_locked(
     notifier: ErrorNotifier,
     credentials: list[str],
 ) -> int:
+    from eva.infra.audio.sapi import WindowsRecogniser, WindowsVoices
+    from eva.infra.audio.winmm import Microphone, Speakers
     from eva.infra.security.dpapi import DpapiKeyProtector
     from eva.infra.windows.hello import HelloVerifier
     from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
@@ -670,6 +686,8 @@ def _run_locked(
             hello=None if demo else HelloVerifier(),
             limiter=limiter,
             examples=demo and new,
+            model=OllamaModel(),
+            kit=VoiceKit(Speakers(), Microphone(), WindowsVoices(), WindowsRecogniser()),
         )
 
     try:
@@ -707,6 +725,7 @@ def _run_locked(
         composition.window.hide()
     else:
         composition.window.show()
+        composition.window.open_up()
         QTimer.singleShot(0, composition.window.offer_start_up_help)
     code = 0
     try:
@@ -715,7 +734,7 @@ def _run_locked(
         name = composition.core.credential_name
         if name is not None:
             credentials.append(name)
-        composition.shutdown()
+        composition.shutdown(goodbye=code == 0)
         log_event(
             {RESET_EXIT: "app.factory_reset", FRESH_EXIT: "app.fresh_start"}.get(
                 code, "app.stopped"

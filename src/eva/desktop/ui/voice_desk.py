@@ -1,0 +1,379 @@
+"""Hearing, speaking and Eva's sounds, on their own threads.
+
+The microphone opens only while Talk is held, only when the owner switched it on, and never while
+Eva is locked or paused. ``silence`` ends everything that can be heard or recorded, at once. What
+was recorded lives in memory until it is understood, and is then overwritten.
+"""
+
+from __future__ import annotations
+
+import threading
+from bisect import bisect_right
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
+
+from PySide6.QtCore import QObject, Signal
+
+from eva.core.voice import (
+    PROBLEM_TEXT,
+    Heard,
+    SpeechToText,
+    TextToSpeech,
+    Voice,
+    VoiceError,
+    VoiceProblem,
+    Word,
+    envelope,
+    level,
+    pick_voice,
+    pieces,
+    scaled,
+    speakable,
+    speech_only,
+)
+from eva.desktop.ui.sounds import clip
+from eva.desktop.ui.worker import Worker
+
+SURE = 0.6  # below this the owner checks the words before they are sent
+_STEP = 1 / 30
+
+
+class Player(Protocol):
+    def devices(self) -> list[str]: ...
+    def play(
+        self,
+        pcm: bytes,
+        rate: int,
+        *,
+        channels: int = 1,
+        device: str = "",
+        stopped: Callable[[], bool] = ...,
+        at: Callable[[float], None] = ...,
+    ) -> bool: ...
+
+
+class Recorder(Protocol):
+    def devices(self) -> list[str]: ...
+    def record(
+        self,
+        allowed: Callable[[], bool],
+        held: Callable[[], bool],
+        heard: Callable[[bytes], None] = ...,
+        *,
+        device: str = "",
+    ) -> bytearray: ...
+
+
+@dataclass(frozen=True)
+class VoiceKit:
+    speakers: Player | None = None
+    microphone: Recorder | None = None
+    voices: TextToSpeech | None = None
+    recogniser: SpeechToText | None = None
+
+
+@dataclass(frozen=True)
+class VoiceSettings:
+    microphone: bool = False
+    input: str = ""
+    output: str = ""
+    speak: bool = False
+    voice: str = ""
+    speed: int = 0
+    volume: int = 80
+    sounds: bool = True
+    sound_volume: int = 60
+    sound_set: str = "minimal"
+    start_set: str = "cinematic"
+    muted: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Caption:
+    """What is being said now, and the word that is being said."""
+
+    text: str
+    start: int = 0
+    length: int = 0
+
+
+class VoiceDesk(QObject):
+    listening_changed = Signal(bool)
+    speaking_changed = Signal(bool)
+    loudness = Signal(float)  # 0 to 1, of whoever is talking
+    caption = Signal(object)  # Caption, or None when nothing is being said
+    understood = Signal(str, bool)  # the words, and whether they are sure enough to send
+    problem = Signal(str)
+    voices_found = Signal()
+
+    def __init__(self, kit: VoiceKit, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._kit = kit
+        self._ears = Worker("eva-ears", self)
+        self._mouth = Worker("eva-voice", self)
+        self._bell = Worker("eva-sounds", self)
+        self.settings = VoiceSettings()
+        self._open = False  # unlocked and not paused; set by the controller
+        self._held = threading.Event()
+        self._turn = 0  # goes up whenever whatever is heard or said must end
+        self._chime = 0
+        self.listening = False
+        self.speaking = False
+        self.voices: list[Voice] = []
+        self._looked = False
+
+    # -- what is possible -------------------------------------------------------------------------
+
+    @property
+    def can_listen(self) -> bool:
+        return self._kit.microphone is not None and self._kit.recogniser is not None
+
+    @property
+    def may_listen(self) -> bool:
+        """The owner's switch is on, and Eva is neither locked nor paused."""
+        return self.can_listen and self.settings.microphone and self._open
+
+    @property
+    def recogniser(self) -> str:
+        return self._kit.recogniser.name if self._kit.recogniser else ""
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        return self._kit.recogniser.languages if self._kit.recogniser else ()
+
+    def inputs(self) -> list[str]:
+        """Their names only; asking doesn't open a microphone."""
+        return self._kit.microphone.devices() if self._kit.microphone else []
+
+    def outputs(self) -> list[str]:
+        return self._kit.speakers.devices() if self._kit.speakers else []
+
+    def find_voices(self) -> None:
+        voices = self._kit.voices
+        if voices is None or self._looked:
+            return
+        self._looked = True
+
+        def found(names: list[Voice] | None, _problem: Exception | None) -> None:
+            self.voices = names or []
+            self.voices_found.emit()
+
+        self._mouth.submit(voices.voices, found)
+
+    # -- what is allowed --------------------------------------------------------------------------
+
+    def set_open(self, is_open: bool) -> None:
+        self._open = is_open
+        if not is_open:
+            self.silence()
+
+    def configure(self, settings: VoiceSettings) -> None:
+        was, self.settings = self.settings, settings
+        if was.microphone and not settings.microphone:
+            self._end_listening()
+        if was.speak and not settings.speak:
+            self.hush()
+        if was.sounds and not settings.sounds:
+            self._chime += 1
+
+    def silence(self) -> None:
+        """Lock, Pause and Stop: nothing is recorded or heard from now on."""
+        self._end_listening()
+        self.hush()
+        self._chime += 1
+
+    # -- hearing ----------------------------------------------------------------------------------
+
+    def listen(self) -> bool:
+        """Talk is held. False when the microphone may not be used."""
+        microphone, recogniser = self._kit.microphone, self._kit.recogniser
+        if self.listening:
+            return True
+        if microphone is None or recogniser is None:
+            self.problem.emit(PROBLEM_TEXT[VoiceProblem.NO_ENGINE])
+            return False
+        if not self.may_listen:
+            self.problem.emit(PROBLEM_TEXT[VoiceProblem.NOT_ALLOWED])
+            return False
+        self.hush()  # talking interrupts Eva
+        turn = self._turn
+        held = self._held = threading.Event()
+        held.set()
+        self.listening = True
+        self.listening_changed.emit(True)
+        device = self.settings.input
+
+        def allowed() -> bool:
+            return self._turn == turn and self.settings.microphone and self._open
+
+        def loud(pcm: bytes) -> None:
+            value = level(pcm)
+            self._ears.post(lambda: self._level(value))
+
+        def work() -> Heard:
+            said = microphone.record(allowed, held.is_set, loud, device=device)
+            self._ears.post(lambda: self._recorded(turn))
+            try:
+                speech = speech_only(bytes(said))
+            finally:
+                said[:] = bytes(len(said))
+            if not speech:
+                raise VoiceError(VoiceProblem.NOTHING_HEARD)
+            return recogniser.hear(speech, lambda: not allowed())
+
+        def done(heard: Heard | None, problem: Exception | None) -> None:
+            self._recorded(turn)
+            if self._turn != turn:
+                return  # locked, paused or stopped meanwhile: it counts for nothing
+            if heard is not None and heard.text.strip():
+                self.understood.emit(heard.text.strip(), heard.confidence >= SURE)
+                return
+            if problem is None:
+                self.problem.emit(PROBLEM_TEXT[VoiceProblem.NOTHING_HEARD])
+            elif not isinstance(problem, VoiceError):
+                self.problem.emit(PROBLEM_TEXT[VoiceProblem.FAILED])
+                raise problem  # for the log
+            elif problem.problem is not VoiceProblem.CANCELED:
+                self.problem.emit(PROBLEM_TEXT[problem.problem])
+
+        self._ears.submit(work, done)
+        return True
+
+    def release(self) -> None:
+        """Talk was let go: what was said until now is understood."""
+        self._held.clear()
+
+    def _recorded(self, turn: int) -> None:
+        if self.listening and self._turn == turn:
+            self.listening = False
+            self.listening_changed.emit(False)
+
+    def _end_listening(self) -> None:
+        self._turn += 1
+        self._held.clear()
+        if self.listening:
+            self.listening = False
+            self.listening_changed.emit(False)
+
+    def _level(self, value: float) -> None:
+        if self.listening or self.speaking:
+            self.loudness.emit(value)
+
+    # -- speaking ---------------------------------------------------------------------------------
+
+    def speak(self, text: str, *, trial: bool = False) -> None:
+        """Say ``text``, without what must not be heard. ``trial``: the preview in Settings, also
+        while speaking is off."""
+        engine, speakers, settings = self._kit.voices, self._kit.speakers, self.settings
+        if engine is None or speakers is None or not self._open:
+            return
+        if not (settings.speak or trial):
+            return
+        self.hush()
+        turn, parts = self._turn, pieces(speakable(text))
+        if not parts:
+            return
+        self._set_speaking(True)
+
+        def stopped() -> bool:
+            return self._turn != turn
+
+        def work() -> None:
+            known = self.voices or engine.voices()
+            missing = False
+            for part in parts:
+                if stopped():
+                    return
+                voice = pick_voice(known, settings.voice, part)
+                if voice is None:
+                    missing = True
+                    continue
+                speech = engine.say(part, voice.id, settings.speed)
+                loud = envelope(speech.pcm, speech.rate, _STEP)
+                starts = [word.at for word in speech.words]
+
+                def at(
+                    seconds: float,
+                    part: str = part,
+                    loud: list[float] = loud,
+                    starts: list[float] = starts,
+                    words: tuple[Word, ...] = speech.words,
+                ) -> None:
+                    index = min(len(loud) - 1, int(seconds / _STEP))
+                    word = bisect_right(starts, seconds) - 1
+                    now = Caption(part)
+                    if word >= 0:
+                        found = words[word]
+                        now = Caption(part, found.start, found.length)
+                    self._mouth.post(lambda: self._said(turn, loud[index], now))
+
+                sound = scaled(speech.pcm, settings.volume)
+                speakers.play(sound, speech.rate, device=settings.output, stopped=stopped, at=at)
+            if missing and not stopped():
+                raise VoiceError(VoiceProblem.NO_VOICE)
+
+        def done(_nothing: None, problem: Exception | None) -> None:
+            if self._turn != turn:
+                return
+            self._set_speaking(False)
+            if isinstance(problem, VoiceError):
+                self.problem.emit(PROBLEM_TEXT[problem.problem])
+            elif problem is not None:
+                self.problem.emit(PROBLEM_TEXT[VoiceProblem.FAILED])
+                raise problem  # for the log
+
+        self._mouth.submit(work, done)
+
+    def _said(self, turn: int, loud: float, now: Caption) -> None:
+        if self._turn == turn and self.speaking:
+            self.loudness.emit(loud)
+            self.caption.emit(now)
+
+    def hush(self) -> None:
+        """Stop talking now."""
+        if self.speaking:
+            self._turn += 1
+            self._set_speaking(False)
+
+    def _set_speaking(self, speaking: bool) -> None:
+        if speaking != self.speaking:
+            self.speaking = speaking
+            self.speaking_changed.emit(speaking)
+            if not speaking:
+                self.caption.emit(None)
+
+    # -- sounds -----------------------------------------------------------------------------------
+
+    def chime(self, event: str, *, preview: bool = False) -> None:
+        settings, speakers = self.settings, self._kit.speakers
+        if speakers is None or settings.sound_volume == 0:
+            return
+        if not preview and (not settings.sounds or event in settings.muted):
+            return
+        self._chime += 1  # a new sound replaces the one before
+        turn = self._chime
+        name = settings.start_set if event == "startup" else settings.sound_set
+
+        def work() -> None:
+            sound = clip(name, event)
+            speakers.play(
+                scaled(sound.pcm, settings.sound_volume),
+                sound.rate,
+                channels=sound.channels,
+                device=settings.output,
+                stopped=lambda: self._chime != turn,
+            )
+
+        self._bell.submit(work)
+
+    def close(self, *, goodbye: bool = False) -> None:
+        """Eva closes. ``goodbye``: let its last sound end."""
+        self._end_listening()
+        self.hush()
+        if goodbye and self._open:
+            self.chime("shutdown")
+            self._bell.close(1.5)
+        self._chime += 1
+        for worker in (self._ears, self._mouth, self._bell):
+            worker.close()

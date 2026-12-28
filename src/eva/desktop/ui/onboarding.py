@@ -14,6 +14,8 @@ from eva.core.application import DISPLAY_NAME_MAX
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import Orb, OrbState
+from eva.desktop.ui.pages.settings import THEME_ICONS
+from eva.desktop.ui.pages.settings import THEME_OPTIONS as THEMES
 from eva.desktop.ui.widgets import (
     IconLabel,
     SegmentedControl,
@@ -27,13 +29,12 @@ from eva.desktop.ui.widgets import (
 
 PREFERRED = QSize(560, 520)  # its size wherever the screen has room
 
-THEMES = (("dark", "Dark"), ("light", "Light"), ("system", "Match Windows"))
-THEME_ICONS = {"dark": "moon", "light": "sun", "system": "monitor"}
 WELCOME_POINTS = (
     (
         "chip",
         "Runs on this PC",
-        "Requests are understood by rules on this computer. Nothing goes to the internet.",
+        "Requests are understood on this computer. Nothing goes to the internet. An AI model on "
+        "this PC is optional, and off until you choose one.",
     ),
     (
         "shield_check",
@@ -41,9 +42,10 @@ WELCOME_POINTS = (
         "Each action opens Eva's own approval window. You approve it once, or deny it.",
     ),
     (
-        "eye_off",
-        "No microphone, camera or screen",
-        "This version cannot listen, watch or read your files.",
+        "microphone",
+        "Listens only while you hold Talk",
+        "The microphone is off until you switch it on in Settings. Eva has no camera or screen "
+        "access, and reads only files you choose.",
     ),
 )
 CONTROL_POINTS = (

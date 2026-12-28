@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import re
+import shutil
 from ctypes import wintypes
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PySide6.QtCore import QTimeZone
@@ -57,6 +60,48 @@ def high_contrast_enabled() -> bool:
     if not _spi()(SPI_GETHIGHCONTRAST, info.cbSize, ctypes.byref(info), 0):
         return False
     return bool(info.dwFlags & HCF_HIGHCONTRASTON)
+
+
+class _Memory(ctypes.Structure):
+    _fields_ = (
+        ("dwLength", wintypes.DWORD),
+        ("dwMemoryLoad", wintypes.DWORD),
+        *((name, ctypes.c_uint64) for name in (
+            "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
+            "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual",
+        )),
+    )  # fmt: skip
+
+
+class _Power(ctypes.Structure):
+    _fields_ = (
+        ("ACLineStatus", ctypes.c_ubyte),
+        ("BatteryFlag", ctypes.c_ubyte),
+        ("BatteryLifePercent", ctypes.c_ubyte),
+        ("SystemStatusFlag", ctypes.c_ubyte),
+        ("BatteryLifeTime", wintypes.DWORD),
+        ("BatteryFullLifeTime", wintypes.DWORD),
+    )
+
+
+def describe_pc(folder: Path) -> str:
+    """Memory, battery and disk space, in words. Nothing that identifies this PC."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    lines = []
+    memory = _Memory()
+    memory.dwLength = ctypes.sizeof(_Memory)
+    if kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+        free, total = memory.ullAvailPhys / 2**30, memory.ullTotalPhys / 2**30
+        lines.append(f"Memory: {free:.1f} GB free of {total:.1f} GB.")
+    power = _Power()
+    unknown = 255
+    if kernel32.GetSystemPowerStatus(ctypes.byref(power)) and power.BatteryLifePercent != unknown:
+        plugged = "plugged in" if power.ACLineStatus == 1 else "on battery"
+        lines.append(f"Battery: {power.BatteryLifePercent}%, {plugged}.")
+    with contextlib.suppress(OSError):
+        disk = shutil.disk_usage(folder)
+        lines.append(f"Disk: {disk.free / 2**30:.0f} GB free of {disk.total / 2**30:.0f} GB.")
+    return "\n".join(lines) or "I can't read that on this PC."
 
 
 def hide_from_capture(window: int) -> bool:

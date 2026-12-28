@@ -1,0 +1,105 @@
+"""What Eva needs from speech engines, and the values that cross. All run on worker threads."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Protocol
+
+RATE = 16_000  # samples a second, one channel, 16 bits: what recognisers expect
+
+
+class VoiceProblem(StrEnum):
+    NO_DEVICE = "no_device"
+    BLOCKED = "blocked"  # Windows' own microphone setting
+    NOT_ALLOWED = "not_allowed"  # the owner's switch, or Eva is locked or paused
+    NO_ENGINE = "no_engine"
+    NO_VOICE = "no_voice"
+    NOTHING_HEARD = "nothing_heard"
+    CANCELED = "canceled"
+    FAILED = "failed"
+
+
+class VoiceError(Exception):
+    def __init__(self, problem: VoiceProblem) -> None:
+        super().__init__(problem.value)
+        self.problem = problem
+
+
+@dataclass(frozen=True)
+class Heard:
+    """What a recogniser made of a recording. ``confidence``: 0 to 1, its own estimate."""
+
+    text: str
+    confidence: float
+
+
+class SpeechToText(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def languages(self) -> tuple[str, ...]:
+        """Languages it understands, such as ("en",). Never more than it really does."""
+        ...
+
+    def hear(self, pcm: bytes, canceled: Callable[[], bool]) -> Heard: ...
+    def release(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class Voice:
+    id: str
+    name: str
+    language: str  # "en-IN"
+    female: bool
+
+
+@dataclass(frozen=True)
+class Word:
+    """Where a word starts, in the sound and in the text."""
+
+    at: float  # seconds
+    start: int
+    length: int
+
+
+@dataclass(frozen=True)
+class Speech:
+    pcm: bytes
+    rate: int
+    words: tuple[Word, ...] = ()
+
+    @property
+    def seconds(self) -> float:
+        return len(self.pcm) / 2 / self.rate
+
+
+class TextToSpeech(Protocol):
+    def voices(self) -> list[Voice]: ...
+    def say(self, text: str, voice: str, speed: int) -> Speech:
+        """``speed``: -5 slow to 5 fast."""
+        ...
+
+
+class ActivationDetector(Protocol):
+    """A wake phrase or a clap. Nothing in this build implements it: that would mean listening all
+    the time, which needs the owner's separate decision. When one exists it may only start
+    listening, exactly like holding Talk; it can't identify anyone or approve anything."""
+
+    def feed(self, pcm: bytes) -> bool: ...
+
+
+PROBLEM_TEXT: dict[VoiceProblem, str] = {
+    VoiceProblem.NO_DEVICE: "I can't find a microphone. Connect one, or choose it in Settings.",
+    VoiceProblem.BLOCKED: (
+        "Windows didn't let me use the microphone. Allow desktop apps in Windows Settings, under "
+        "Privacy & security, Microphone."
+    ),
+    VoiceProblem.NOT_ALLOWED: "The microphone is off. You can switch it on in Settings.",
+    VoiceProblem.NO_ENGINE: "This PC has no speech recognition that Eva can use. Please type.",
+    VoiceProblem.NO_VOICE: "This PC has no voice for that language, so I only show the text.",
+    VoiceProblem.NOTHING_HEARD: "I didn't hear anything. Hold Talk while you speak.",
+    VoiceProblem.CANCELED: "Stopped.",
+    VoiceProblem.FAILED: "That didn't work. Try again, or type it.",
+}

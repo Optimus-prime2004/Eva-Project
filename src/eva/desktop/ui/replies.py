@@ -1,5 +1,5 @@
-"""Eva's replies as readable blocks: paragraphs, and Eva's own command list as rows that can be
-chosen. Always plain text. Only the fixed help reply becomes rows: a reply that quotes
+"""Eva's replies as readable blocks: paragraphs, code, and Eva's own command list as rows that can
+be chosen. Always plain text. Only the fixed help reply becomes rows: a reply that quotes
 someone's words stays text whatever it looks like, so chat can never grow a button."""
 
 from __future__ import annotations
@@ -7,13 +7,24 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QBoxLayout, QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtGui import QGuiApplication, QResizeEvent
+from PySide6.QtWidgets import (
+    QBoxLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from eva.core.application import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
-from eva.desktop.ui.widgets import button, clear_layout, wrapped
+from eva.desktop.ui.widgets import button, clear_layout, label, wrapped
 
 NOTES_BESIDE = 560  # px: from this width a note sits beside its command, below it when narrower
+CODE_LINES = 18  # a longer piece of code scrolls
+_FENCE = re.compile(r"^```([\w+#.-]*)[^\n]*\n(.*?)(?:^```[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
 _WHAT = re.compile(r"^remind me to (.+?) (?:in|at|on|tomorrow)\b", re.IGNORECASE)
 
 
@@ -60,6 +71,57 @@ class _CommandList(QFrame):
             )
 
 
+def blocks(text: str) -> list[tuple[str | None, str]]:
+    """The paragraphs and the pieces of code of a reply, in order. A paragraph has no language."""
+    found: list[tuple[str | None, str]] = []
+
+    def prose(part: str) -> None:
+        found.extend((None, p.strip("\n")) for p in re.split(r"\n{2,}", part) if p.strip())
+
+    end = 0
+    for code in _FENCE.finditer(text):
+        prose(text[end : code.start()])
+        found.append((code.group(1), code.group(2).rstrip()))
+        end = code.end()
+    prose(text[end:])
+    return found
+
+
+class CodeBlock(QFrame):
+    """Code to read and copy. Eva never runs it."""
+
+    def __init__(self, language: str, code: str) -> None:
+        super().__init__()
+        self.setProperty("commands", True)
+        self._code = code
+        box = QVBoxLayout(self)
+        box.setContentsMargins(4, 4, 4, 4)
+        box.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(10, 0, 0, 0)
+        head.addWidget(label(language or "Code", role="small"), 1)
+        self.copy_button = button("Copy", name="Copy this code", kind="ghost")
+        self.copy_button.clicked.connect(self._copy)
+        head.addWidget(self.copy_button)
+        box.addLayout(head)
+        self.view = QPlainTextEdit(code)
+        self.view.setReadOnly(True)
+        self.view.setProperty("role", "codeView")
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
+        self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.view.setAccessibleName("Code from Eva")
+        self.view.setTabChangesFocus(True)
+        self.view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.view.ensurePolished()
+        lines = min(CODE_LINES, code.count("\n") + 1)
+        self.view.setFixedHeight(lines * self.view.fontMetrics().lineSpacing() + 22)
+        box.addWidget(self.view)
+
+    def _copy(self) -> None:
+        QGuiApplication.clipboard().setText(self._code)
+        self.copy_button.setText("Copied")
+
+
 class ReplyView(QWidget):
     command_chosen = Signal(str)
 
@@ -88,9 +150,11 @@ class ReplyView(QWidget):
             self._box.addWidget(commands)
             self._add_paragraph(HELP_CLOSING)
             return
-        for paragraph in text.split("\n\n"):
-            if paragraph:
-                self._add_paragraph(paragraph)
+        for language, block in blocks(text):
+            if language is None:
+                self._add_paragraph(block)
+            else:
+                self._box.addWidget(CodeBlock(language, block))
 
     def _add_paragraph(self, text: str) -> None:
         paragraph = wrapped(text)

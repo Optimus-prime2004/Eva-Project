@@ -19,7 +19,7 @@ from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.icons import ICON_NAMES, icon
 from eva.desktop.ui.orb import FUTURE_STATES, Orb, OrbState
 from eva.desktop.ui.theme import ThemeManager, install_theme, stylesheet
-from eva.desktop.ui.tokens import DARK, LIGHT, Tokens, contrast
+from eva.desktop.ui.tokens import DARK, LIGHT, VIOLET, Tokens, contrast
 from eva.desktop.ui.widgets import (
     IconButton,
     IconLabel,
@@ -30,7 +30,7 @@ from eva.desktop.ui.widgets import (
 )
 from tests.gui.conftest import Ui
 
-THEMES = [DARK, LIGHT]
+THEMES = [DARK, VIOLET, LIGHT]
 BACKGROUNDS = ("bg", "bg_alt", "surface")
 
 
@@ -81,14 +81,14 @@ def test_focus_controls_and_icons_meet_3_to_1(tokens: Tokens, role: str, backgro
 
 
 def test_dark_theme_keeps_the_briefed_palette() -> None:
-    assert (DARK.bg, DARK.bg_alt, DARK.surface) == ("#090D18", "#101625", "#171F32")
+    assert (DARK.bg, DARK.bg_alt, DARK.surface) == ("#030609", "#080F18", "#0D1722")
     assert (DARK.accent, DARK.cyan, DARK.text, DARK.text_muted) == (
-        "#8B5CF6",
-        "#22D3EE",
-        "#F8FAFC",
-        "#A1AEC3",
+        "#00D9FF",
+        "#2979FF",
+        "#EAF7FF",
+        "#9DB3C2",
     )
-    assert (DARK.success, DARK.warning, DARK.error) == ("#34D399", "#FBBF24", "#F87171")
+    assert (DARK.success, DARK.warning, DARK.error) == ("#20E6A1", "#FFB547", "#FF6B7A")
 
 
 def test_type_scale_and_spacing_are_shared() -> None:
@@ -121,7 +121,7 @@ def test_icons_stay_sharp_at_200_percent() -> None:
 
 def test_unknown_icon_is_an_error() -> None:
     with pytest.raises(KeyError):
-        icon("microphone", "#FFFFFF", 24)
+        icon("kolam", "#FFFFFF", 24)
 
 
 def test_disabled_icon_is_dimmer() -> None:
@@ -148,7 +148,7 @@ def test_orb_states_have_text_labels() -> None:
 
 
 def test_future_states_are_declared_but_only_for_later() -> None:
-    assert {s.name for s in FUTURE_STATES} == {"LISTENING", "SPEAKING", "VOICE_VERIFICATION"}
+    assert {s.name for s in FUTURE_STATES} == {"VOICE_VERIFICATION"}
 
 
 def test_controller_never_names_a_future_state() -> None:
@@ -193,7 +193,8 @@ def test_orb_animates_only_busy_states(qtbot: QtBot, state: OrbState) -> None:
     "state", [OrbState.IDLE, OrbState.READY, OrbState.ERROR, OrbState.PAUSED, OrbState.LOCKED]
 )
 def test_orb_is_still_when_nothing_happens(qtbot: QtBot, state: OrbState) -> None:
-    assert not _shown_orb(qtbot, state).is_animating()
+    orb = _shown_orb(qtbot, state)
+    qtbot.waitUntil(lambda: not orb.is_animating(), timeout=8000)  # it settles, then draws nothing
 
 
 def test_orb_stops_when_hidden_and_resumes_when_shown(qtbot: QtBot) -> None:
@@ -237,7 +238,7 @@ def test_orb_success_glow_ends_by_itself(qtbot: QtBot) -> None:
 
 
 def test_orb_draws_every_state_in_both_themes(manager: ThemeManager) -> None:
-    for mode in ("dark", "light"):
+    for mode in ("dark", "violet", "light"):
         manager.apply(mode)
         for state in OrbState:
             image = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
