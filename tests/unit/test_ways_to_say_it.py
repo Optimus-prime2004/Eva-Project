@@ -16,7 +16,7 @@ from eva.core.ai.intents import Intent, plain_request, recognise
 from eva.core.ai.job import JobKind
 from eva.core.ai.model import Reply
 from eva.core.application import App, EvaCore
-from eva.core.assistant.conversation import Turn
+from eva.core.assistant.conversation import NOTHING_DONE, SAID_NO, Turn
 from eva.core.assistant.finding import finding
 from eva.core.assistant.interpreter import (
     Ask,
@@ -27,6 +27,7 @@ from eva.core.assistant.interpreter import (
     Unrecognized,
 )
 from eva.core.assistant.phrases import (
+    doubtful,
     in_one_script,
     refused,
     refusing,
@@ -518,12 +519,84 @@ SAID = json.loads((Path(__file__).parents[1] / "refusals.json").read_text(encodi
 
 @pytest.mark.parametrize("text", SAID["refused"])
 def test_every_way_to_refuse_is_noticed(text: str) -> None:
-    assert refusing(in_one_script(text))
+    """Either nothing is done, or Eva asks before she offers anything."""
+    assert refusing(in_one_script(text)) or doubtful(text) or doubtful(in_one_script(text))
 
 
 @pytest.mark.parametrize("text", SAID["ordinary"])
 def test_an_ordinary_request_with_a_no_in_it_is_no_refusal(text: str) -> None:
     assert not refusing(in_one_script(text))
+
+
+@pytest.mark.parametrize("text", SAID["refused"])
+def test_nothing_refused_is_offered_whatever_a_model_makes_of_it(core: EvaCore, text: str) -> None:
+    turn = say(core, text)
+    assert turn.request is None and core.pending() == []
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    for form in (
+        {"kind": "reminder", "what": "call mom"},
+        {"kind": "open_program", "what": "calculator"},
+    ):
+        core.new_conversation()
+        turn = say(core, text)
+        if turn.job is not None and turn.job.kind is JobKind.SORT:
+            sorted_turn = core.finish_job(turn.job, Reply(json.dumps(form)))
+            assert sorted_turn is not None
+            turn = sorted_turn
+        assert turn.request is None and core.pending() == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I didn't book the ticket, remind me to book it at 6 pm",
+        "remind me at 5 pm to call mom and don't be late",
+        "late panna koodadhu, 5 pm ku kelamba remind pannu",
+        "அனுப்பாத மெயிலை அனுப்ப மாலை 5 மணிக்கு நினைவூட்டு",
+    ],
+)
+def test_a_request_with_a_no_in_it_is_asked_about_first(core: EvaCore, text: str) -> None:
+    asked = say(core, text)
+    assert asked.request is None and SAID_NO in asked.reply_text and "PM" in asked.reply_text
+    assert core.awaiting_answer
+    assert say(core, "no").reply_text == NOTHING_DONE and not core.awaiting_answer
+    assert say(core, "yes").request is None  # the question is gone
+    say(core, text)
+    assert say(core, "aama").request is not None and len(core.pending()) == 1
+
+
+def test_anything_but_yes_drops_what_was_asked_first(core: EvaCore) -> None:
+    text = "I didn't call mom, remind me to call mom at 5 pm"
+    for other in ("what time is it", "yes but at 6 pm", "remind me to buy milk"):
+        say(core, text)
+        assert say(core, other).request is None
+        core.new_conversation()
+    for ends in (core.new_conversation, core.stop, core.pause, core.lock):
+        say(core, text)
+        ends()
+        assert not core.awaiting_answer
+        assert say(core, "yes").request is None
+        if core.locked:
+            core.unlock(None)
+        if core.paused:
+            core.resume(None)
+        assert core.pending() == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't forget to remind me to call mom at 5 pm",
+        "amma va koopida 5 pm ku marakkama sollu",
+        "remind me to call Radha at 5 pm",
+        "no problem, remind me to call mom at 5 pm",
+        "remind me to take bus no 12 at 5 pm",
+        "remind me to stop the pump at 5 pm",
+    ],
+)
+def test_words_that_only_look_like_a_no_ask_nothing(core: EvaCore, text: str) -> None:
+    assert say(core, text).request is not None
 
 
 def test_looking_for_a_refusal_never_takes_long() -> None:

@@ -179,9 +179,18 @@ _MEMBER = re.compile(
 )
 _GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']""")
 # os.getenv("DB_PASSWORD", "what it is without one"), os.getenv("DB_PASSWORD") or "the same"
+_OTHER = (  # not the name of another entry, and not a word for "there is none"
+    rf"""["'](?!(?:[a-z]+[_.-])*{_NAME}(?:[_.-][a-z]+)*["']|(?:none|null|true|false|unknown|missing|default|"""
+    r"""undefined|optional|required)["'])[^"'\r\n]{4,}["']"""
+)
 _FALLBACK = re.compile(
-    r"""(?i)[\w$.]*(?:env|config|setting)[^,\r\n]{0,100},\s{0,20}(?:default\s*=\s*)?["'][^"'\r\n]{4,}["']|"""
-    r"""[\w$.]+(?:[(\[][^()\[\]\r\n]{0,100}[)\]])?\s{0,20}(?:\bor\b|\|\||\?\?|\?:)\s{0,20}["'][^"'\r\n]{4,}["']"""
+    # os.getenv("PW", "x"), data.get("password", "x"), config.get("db", "pw", fallback="x")
+    rf"""(?i)[\w$.]*env[\w$.]*\(\s{{0,40}}["'][^"'\r\n]{{0,100}}["'],\s{{0,40}}(?:default\s*=\s*)?{_OTHER}|"""
+    rf"""[\w$.]+\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
+    rf"""[\w$.]+\([^()\r\n]{{0,100}},\s{{0,40}}(?:default|fallback)\s*=\s*{_OTHER}|"""
+    # os.getenv("PW") or "x", os.environ["PW"] if there else "x"
+    r"""[\w$.]+(?:[(\[][^()\[\]\r\n]{0,100}[)\]])?\s{0,20}"""
+    rf"""(?:\bor\b|\|\||\?\?|\?:|if\b[^\r\n"']{{1,80}}?\belse\b)\s{{0,20}}{_OTHER}"""
 )
 _COMMENT = re.compile(r"(?:^|\s)(?:#|//|--|/\*)[^\r\n]*$|^\s*\*[^\r\n]*$")
 _LONGEST_CODE = 200  # longer than this it isn't looked at: matching could take too long

@@ -22,12 +22,14 @@ from eva.core.ai.dialogue import (
     ATTACHMENT_TOKENS,
     LANGUAGES,
     LENGTHS,
+    QUESTION_TOKENS,
+    QUESTION_WITH_FILE_TOKENS,
     STYLES,
     Dialogue,
     Preferences,
     cut,
     fitted,
-    untrusted,
+    tokens,
 )
 from eva.core.ai.intents import (
     CLAIM_NOTE,
@@ -41,18 +43,27 @@ from eva.core.ai.intents import (
 from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
 from eva.core.ai.model import PROBLEM_TEXT, Ask, ModelProblem
-from eva.core.assistant.conversation import CommandService, Turn
+from eva.core.assistant.conversation import NOTHING_DONE, CommandService, Turn
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
 from eva.core.assistant.phrases import (
     answer_in_english,
+    doubtful,
     in_one_script,
     refused,
     refusing,
     reminder_in_english,
     without_time,
 )
-from eva.core.assistant.planning import FocusEnd, Plan, Reminders, Save, Show, neat, planned
+from eva.core.assistant.planning import (
+    FocusEnd,
+    Plan,
+    Reminders,
+    Save,
+    Show,
+    neat,
+    planned,
+)
 from eva.core.assistant.plans import PlanAnswers
 from eva.core.assistant.sorting import sort_ask, worth_sorting
 from eva.core.code.checks import Code, check, language_of, pasted
@@ -68,7 +79,7 @@ from eva.core.services.workspaces import SCREEN_ID, Attachment
 MAX_TALK = 6000  # characters a message may have when a model can read it
 OFF = "off"
 PAUSED_REPLY = "Eva is paused. Resume to ask me things."
-TOO_LONG = "That message is too long. Keep it under 6,000 characters, or send it in parts."
+TOO_LONG = "That message is too long for me to read at once. Send it in parts."
 SETUP_FOR_MEMORY = "Set up Windows Hello first. Then I can remember things for you."
 PRIVATE_MEMORY = "Private mode is on, so I neither use nor save memories."
 TEMPORARY_MEMORY = "This is a temporary conversation, so I neither use nor save memories."
@@ -78,7 +89,6 @@ ASK_TO_SAVE_HERE = (
 )
 NOTHING_REMEMBERED = 'I don\'t remember anything about you yet. Say "remember that ..." to start.'
 FORGOTTEN = "Done. I've forgotten this conversation."
-NOTHING_DONE = "OK. I haven't done anything."
 ONLY_THE_REST = (
     "OK. I haven't done anything. If you want something else instead, ask for just that."
 )
@@ -140,6 +150,7 @@ _TASKS = {
 
 
 THINKING_TOKENS = 1400  # room to reason in; the reasoning itself is never shown
+LEAST_THINKING = 500  # with less, the reasoning would use up the answer
 _HARD = frozenset({Intent.CODE_DEBUG, Intent.CODE_WRITE})
 _THINK = re.compile(
     r"\bthink (?:carefully|hard|harder|it through|step by step|deeply)\b|"
@@ -218,6 +229,8 @@ class Assistant:
 
     def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
         self.interrupt()
+        if (turn := self._commands.answered(text)) is not None:
+            return turn
         if refusing(in_one_script(text)):
             if self._commands.awaiting_answer:  # "what time?" - "no, don't remind me"
                 self._commands.reset()
@@ -234,7 +247,7 @@ class Assistant:
             return Turn(PAUSED_REPLY)
         if (model := self.model) is None:
             return Turn(ONLY_THE_REST)
-        if len(text) > MAX_TALK:
+        if self._too_long(text):
             return Turn(TOO_LONG)
         intent = recognise(text)
         if intent not in _TASKS:
@@ -247,7 +260,8 @@ class Assistant:
             return None
         if self._commands.awaiting_answer and (answer := answer_in_english(text)) is not None:
             return self._commands.handle(answer, origin)
-        turn = self._commands.handle(text, origin)
+        unsure = _unsure(text)
+        turn = self._commands.handle(text, origin, doubtful=unsure)
         if turn.understood:
             return turn
         text = in_one_script(text)
@@ -259,7 +273,7 @@ class Assistant:
         if recognise(text) is Intent.REMINDER:
             form = reminder_in_english(plain_request(text))
             if form is not None:
-                again = self._commands.handle(form, origin)
+                again = self._commands.handle(form, origin, doubtful=unsure)
                 return again if again.understood else None
         return None
 
@@ -279,7 +293,7 @@ class Assistant:
         if model is None:
             found = self._syntax(text, intent, owner=True)
             return Turn(" ".join(filter(None, (found, PROBLEM_TEXT[ModelProblem.OFF]))))
-        if len(text) > MAX_TALK:
+        if self._too_long(text):
             return Turn(TOO_LONG)
         if (
             self._attached is None
@@ -307,9 +321,9 @@ class Assistant:
             return Turn(LOOKING, find=find)
         if name is None or recognise(text) is not Intent.OPEN_APP:
             return None
-        return self._open(name, origin)
+        return self._open(name, origin, unsure=_unsure(text))
 
-    def _open(self, name: str, origin: Origin) -> Turn:
+    def _open(self, name: str, origin: Origin, *, unsure: bool) -> Turn:
         if not self._apps.available:
             return Turn("I can't open programs here.")
         try:
@@ -319,13 +333,17 @@ class Assistant:
             return Turn(SETUP_FOR_APPS)
         if app is None:
             return Turn(NO_APP.format(known=known))
-        return self._commands.propose(self._apps.proposal(app), origin)
+        return self._commands.propose(self._apps.proposal(app), origin, doubtful=unsure)
 
     def _planned(self, plan: Plan) -> Turn:
         ctx = self._context()
         return self._plans.answer(
             plan, ctx.now, ctx.zone, private=self._private(), temporary=self.temporary
         )
+
+    def _too_long(self, text: str) -> bool:
+        most = QUESTION_TOKENS if self._attached is None else QUESTION_WITH_FILE_TOKENS
+        return len(text) > MAX_TALK or tokens(text) > most
 
     def _chat(self, text: str, origin: Origin, model: str, intent: Intent) -> Job:
         ctx = self._context()
@@ -339,16 +357,14 @@ class Assistant:
             self._language(text, prefs),
             facts=self._facts(),
             today=f"It is {local:%A}, {local.day} {local:%B %Y}, {clock_text(local)}.",
-            material=""
-            if attached is None
-            else untrusted(attached.name, cut(attached.text, ATTACHMENT_TOKENS)),
+            material=None if attached is None else (attached.name, attached.text),
             task=" ".join(filter(None, (task, self._syntax(text, intent)))),
         )
-        if attached is not None:  # room for the file: what was said before matters less
-            ask = replace(ask, messages=(ask.messages[0], *ask.messages[-2:]))
-        if self._worth_thinking(text, intent):
-            ask = replace(ask, think=True, max_tokens=ask.max_tokens + THINKING_TOKENS)
         ask = fitted(self._kept(ask))
+        if self._worth_thinking(text, intent):
+            more = fitted(replace(ask, think=True, max_tokens=ask.max_tokens + THINKING_TOKENS))
+            if more.max_tokens >= ask.max_tokens + LEAST_THINKING:
+                ask = more
         return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
 
     def _worth_thinking(self, text: str, intent: Intent) -> bool:
@@ -538,7 +554,7 @@ class Assistant:
         if kind in _TALKS:
             return self._talk_instead(job, _TALKS[kind])
         if kind == "open_program" and what:
-            return self._open(what, job.origin)
+            return self._open(what, job.origin, unsure=_unsure(job.text))
         if kind == "find_file" and what and _same_words(what, job.text):
             return Turn(LOOKING, find=Find(words=what))
         if kind in _SAVES:
@@ -552,7 +568,7 @@ class Assistant:
         if not _same_words(what, said):
             what = said
         words = reminder_in_english(f"remind me to {what} {when}")
-        turn = self._commands.handle(words or job.text, job.origin)
+        turn = self._commands.handle(words or job.text, job.origin, doubtful=_unsure(job.text))
         return turn if turn.understood else self._talk_instead(job)
 
     def _sorted_plan(self, kind: str, what: str, job: Job) -> Turn:
@@ -565,6 +581,10 @@ class Assistant:
         what, _ = without_time(what)
         plan = planned(f"schedule {what} {when}", ctx.now, ctx.zone)
         return Turn(HOW[Intent.CALENDAR]) if plan is None else self._planned(plan)
+
+
+def _unsure(text: str) -> bool:
+    return doubtful(text) or doubtful(in_one_script(text))
 
 
 def _same_words(what: str, said: str) -> bool:

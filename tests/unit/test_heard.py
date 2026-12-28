@@ -123,6 +123,9 @@ def test_a_chosen_language_is_used() -> None:
         ("ஸ்டாப் ஸ்டாப்", "stop"),
         ("ஸ்டாப் பண்ணு", "stop பண்ணு"),
         ("போஸ்ட் பண்ணு", "போஸ்ட் பண்ணு"),
+        ("பஸ்", "பஸ்"),
+        ("லக்", "லக்"),
+        ("பஸ் பண்ணு", "பஸ் பண்ணு"),
     ],
 )
 def test_a_control_said_alone_works(heard: str, typed: str) -> None:
@@ -131,6 +134,7 @@ def test_a_control_said_alone_works(heard: str, typed: str) -> None:
 
 def test_a_range_or_a_count_is_no_time() -> None:
     assert ":" not in as_typed("பத்து பதினைந்து நிமிடத்தில் ரிமைண்ட் பண்ணு")
+    assert ":" not in as_typed("பத்து பதினைந்து மணி நேரம் ஆகும்")
     assert as_typed("இரவு பத்து முப்பது பேருக்கு சாப்பாடு") == "இரவு பத்து முப்பது பேருக்கு சாப்பாடு"
     assert as_typed("மாலை ஐந்து முப்பதுக்கு") == "மாலை 5:30 மணிக்கு"
     assert as_typed("காலை ஒன்பது நாற்பத்தி ஐந்து மணிக்கு") == "காலை 9:45 மணிக்கு"

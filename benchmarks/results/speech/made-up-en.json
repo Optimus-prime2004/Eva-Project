@@ -1,0 +1,4766 @@
+{
+ "whisper-en": {
+  "peak_memory_mb": 853,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 8.65,
+  "clean": {
+   "clips": 25,
+   "word_error_percent": 7.1,
+   "char_error_percent": 3.2,
+   "typed_kind": "25/25",
+   "kind": "22/25",
+   "details": "21/25",
+   "wrong_action": "1/25",
+   "names_kept": "4/5",
+   "seconds_median": 1.55
+  },
+  "fast": {
+   "clips": 13,
+   "word_error_percent": 26.2,
+   "char_error_percent": 13.2,
+   "typed_kind": "13/13",
+   "kind": "10/13",
+   "details": "9/13",
+   "wrong_action": "1/13",
+   "names_kept": "2/4",
+   "seconds_median": 1.6
+  },
+  "slow": {
+   "clips": 13,
+   "word_error_percent": 16.2,
+   "char_error_percent": 7.6,
+   "typed_kind": "13/13",
+   "kind": "7/13",
+   "details": "6/13",
+   "wrong_action": "1/13",
+   "names_kept": "3/4",
+   "seconds_median": 1.98
+  },
+  "noise 10 dB": {
+   "clips": 13,
+   "word_error_percent": 8.8,
+   "char_error_percent": 2.6,
+   "typed_kind": "13/13",
+   "kind": "12/13",
+   "details": "11/13",
+   "wrong_action": "1/13",
+   "names_kept": "3/4",
+   "seconds_median": 1.8
+  },
+  "noise 5 dB": {
+   "clips": 13,
+   "word_error_percent": 15.0,
+   "char_error_percent": 5.6,
+   "typed_kind": "13/13",
+   "kind": "10/13",
+   "details": "10/13",
+   "wrong_action": "0/13",
+   "names_kept": "3/4",
+   "seconds_median": 1.78
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p.m.",
+     "seconds": 9.55,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me tomorrow at 10:15 am to send the invoice",
+     "heard": "Remind me tomorrow at 10.15 a.m. to send the invoice.",
+     "seconds": 4.84,
+     "length": 3.28,
+     "voice": "eva:af_bella",
+     "word": [
+      3,
+      11
+     ],
+     "char": [
+      9,
+      46
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24 at 6pm to buy gifts.",
+     "seconds": 3.47,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "remind me about the code review at 2 pm",
+     "heard": "Remind me about the code review at 2pm.",
+     "seconds": 2.21,
+     "length": 4.0,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      33
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kartik at 8 p.m.",
+     "seconds": 2.23,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      1,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me next Monday at 9 am to start the report",
+     "heard": "Remind me next Monday at 9 am to start the report.",
+     "seconds": 2.67,
+     "length": 3.02,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      11
+     ],
+     "char": [
+      0,
+      42
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 1.22,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "list all reminders",
+     "heard": "List all reminders.",
+     "seconds": 0.88,
+     "length": 2.29,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 0.64,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "open calculator",
+     "heard": "Open Calculator.",
+     "seconds": 0.91,
+     "length": 1.19,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      14
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 0.98,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "note that the parcel is with the neighbour",
+     "heard": "Note that the parcel is with the neighbor.",
+     "seconds": 1.51,
+     "length": 3.15,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add \"Buy Eggs\" to my to-",
+     "seconds": 1.55,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      8
+     ],
+     "char": [
+      6,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "start a focus timer for 25 minutes",
+     "heard": "Start a focus timer for 25 minutes.",
+     "seconds": 1.35,
+     "length": 2.38,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 0.9,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "search for invoice in my files",
+     "heard": "Search for invoice in my files.",
+     "seconds": 1.41,
+     "length": 3.14,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      25
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Put that mom that I reached home.",
+     "seconds": 1.69,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "send an email to my manager about the leave",
+     "heard": "Send an email to my manager about the leave.",
+     "seconds": 1.83,
+     "length": 2.45,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book two movie tickets for tonight.",
+     "seconds": 1.55,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what is the Tamil word for water?",
+     "heard": "What is the Tamil word for water?",
+     "seconds": 2.35,
+     "length": 2.87,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      26
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 1.87,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "how does a binary search work?",
+     "heard": "How does a binary search work?",
+     "seconds": 1.21,
+     "length": 1.53,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      24
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 1.3,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what is 15 percent of 240?",
+     "heard": "What is 15% of 240?",
+     "seconds": 1.47,
+     "length": 4.24,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      40
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean",
+     "seconds": 1.55,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "fast": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p",
+     "seconds": 1.6,
+     "length": 1.69,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      1,
+      32
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 6pm to buy gifts.",
+     "seconds": 2.06,
+     "length": 2.62,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call her ticket at 8pm",
+     "seconds": 1.33,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      9
+     ],
+     "char": [
+      6,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 0.86,
+     "length": 0.97,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 0.52,
+     "length": 0.5,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 0.86,
+     "length": 1.21,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "At buy eggs to my whol",
+     "seconds": 1.44,
+     "length": 1.21,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      8
+     ],
+     "char": [
+      8,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.26,
+     "length": 0.83,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "That's that mom that I reach",
+     "seconds": 1.64,
+     "length": 1.19,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      6
+     ],
+     "char": [
+      12,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book two movie tickets for night.",
+     "seconds": 1.85,
+     "length": 1.35,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in",
+     "seconds": 2.13,
+     "length": 1.66,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      8
+     ],
+     "char": [
+      4,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      false
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain for a synthesis in simple words.",
+     "seconds": 3.72,
+     "length": 1.67,
+     "voice": "eva:bf_emma",
+     "word": [
+      3,
+      5
+     ],
+     "char": [
+      4,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resil",
+     "seconds": 1.68,
+     "length": 1.24,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      8,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "slow": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4pm.",
+     "seconds": 1.38,
+     "length": 4.04,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24 at 6pm to buy gifts.",
+     "seconds": 1.74,
+     "length": 5.81,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kurtig at 8 p.m.",
+     "seconds": 1.98,
+     "length": 3.95,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      3,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 0.81,
+     "length": 2.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "A stop.",
+     "seconds": 0.62,
+     "length": 1.11,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      1
+     ],
+     "char": [
+      1,
+      4
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Let's start Visual Studio Code.",
+     "seconds": 1.33,
+     "length": 2.9,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      4
+     ],
+     "char": [
+      5,
+      21
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add \"Buy Eggs to My to-Do List.\"",
+     "seconds": 2.69,
+     "length": 2.91,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Just show my notes",
+     "seconds": 1.2,
+     "length": 1.98,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      4,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "You've huts-apped mom that I reached home.",
+     "seconds": 3.0,
+     "length": 3.02,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      6
+     ],
+     "char": [
+      9,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "A Book 2 Movie Tickets for Tonight",
+     "seconds": 2.39,
+     "length": 3.29,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      1,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 2.45,
+     "length": 4.12,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "It explains photosynthesis in simple words.",
+     "seconds": 2.48,
+     "length": 4.02,
+     "voice": "eva:bf_emma",
+     "word": [
+      2,
+      5
+     ],
+     "char": [
+      3,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean?",
+     "seconds": 2.22,
+     "length": 2.87,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 10 dB": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p.m.",
+     "seconds": 1.9,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 6pm to buy gifts.",
+     "seconds": 1.86,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kartika at 8pm.",
+     "seconds": 1.6,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      2,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 0.71,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 0.62,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 1.8,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add by eggs to my to-do list.",
+     "seconds": 2.67,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      22
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.34,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Put that mom that I reached home.",
+     "seconds": 1.66,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book 2 Movie Tickets for Tonight",
+     "seconds": 1.64,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 2.33,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 1.83,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean",
+     "seconds": 2.64,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 5 dB": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4pm.",
+     "seconds": 2.12,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 60am to buy gifts.",
+     "seconds": 1.77,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      2,
+      12
+     ],
+     "char": [
+      3,
+      47
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call her ticket 18F.",
+     "seconds": 1.78,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      9
+     ],
+     "char": [
+      9,
+      34
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 0.76,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 0.55,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 1.2,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add by eggs to my to-do list.",
+     "seconds": 2.21,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      22
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.13,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Cut that mom that I reached home.",
+     "seconds": 1.96,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book 2 Movie Tickets for Tonight",
+     "seconds": 2.17,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 2.43,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 1.73,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"Resilient\" mean",
+     "seconds": 2.91,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ]
+  }
+ },
+ "whisper-auto": {
+  "peak_memory_mb": 870,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 11.91,
+  "clean": {
+   "clips": 25,
+   "word_error_percent": 7.1,
+   "char_error_percent": 3.2,
+   "typed_kind": "25/25",
+   "kind": "22/25",
+   "details": "21/25",
+   "wrong_action": "1/25",
+   "names_kept": "4/5",
+   "seconds_median": 3.27
+  },
+  "fast": {
+   "clips": 13,
+   "word_error_percent": 26.2,
+   "char_error_percent": 13.2,
+   "typed_kind": "13/13",
+   "kind": "10/13",
+   "details": "9/13",
+   "wrong_action": "1/13",
+   "names_kept": "2/4",
+   "seconds_median": 2.82
+  },
+  "slow": {
+   "clips": 13,
+   "word_error_percent": 16.2,
+   "char_error_percent": 7.6,
+   "typed_kind": "13/13",
+   "kind": "7/13",
+   "details": "6/13",
+   "wrong_action": "1/13",
+   "names_kept": "3/4",
+   "seconds_median": 3.79
+  },
+  "noise 10 dB": {
+   "clips": 13,
+   "word_error_percent": 8.8,
+   "char_error_percent": 2.6,
+   "typed_kind": "13/13",
+   "kind": "12/13",
+   "details": "11/13",
+   "wrong_action": "1/13",
+   "names_kept": "3/4",
+   "seconds_median": 3.27
+  },
+  "noise 5 dB": {
+   "clips": 13,
+   "word_error_percent": 15.0,
+   "char_error_percent": 5.6,
+   "typed_kind": "13/13",
+   "kind": "10/13",
+   "details": "10/13",
+   "wrong_action": "0/13",
+   "names_kept": "3/4",
+   "seconds_median": 3.16
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p.m.",
+     "seconds": 7.92,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me tomorrow at 10:15 am to send the invoice",
+     "heard": "Remind me tomorrow at 10.15 a.m. to send the invoice.",
+     "seconds": 4.66,
+     "length": 3.28,
+     "voice": "eva:af_bella",
+     "word": [
+      3,
+      11
+     ],
+     "char": [
+      9,
+      46
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24 at 6pm to buy gifts.",
+     "seconds": 3.75,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "remind me about the code review at 2 pm",
+     "heard": "Remind me about the code review at 2pm.",
+     "seconds": 4.28,
+     "length": 4.0,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      33
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kartik at 8 p.m.",
+     "seconds": 5.87,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      1,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me next Monday at 9 am to start the report",
+     "heard": "Remind me next Monday at 9 am to start the report.",
+     "seconds": 4.48,
+     "length": 3.02,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      11
+     ],
+     "char": [
+      0,
+      42
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 1.93,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "list all reminders",
+     "heard": "List all reminders.",
+     "seconds": 2.02,
+     "length": 2.29,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.52,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "open calculator",
+     "heard": "Open Calculator.",
+     "seconds": 1.91,
+     "length": 1.19,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      14
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 1.89,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "note that the parcel is with the neighbour",
+     "heard": "Note that the parcel is with the neighbor.",
+     "seconds": 3.29,
+     "length": 3.15,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add \"Buy Eggs\" to my to-",
+     "seconds": 3.36,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      8
+     ],
+     "char": [
+      6,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "start a focus timer for 25 minutes",
+     "heard": "Start a focus timer for 25 minutes.",
+     "seconds": 2.61,
+     "length": 2.38,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 2.05,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "search for invoice in my files",
+     "heard": "Search for invoice in my files.",
+     "seconds": 2.38,
+     "length": 3.14,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      25
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Put that mom that I reached home.",
+     "seconds": 2.58,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "send an email to my manager about the leave",
+     "heard": "Send an email to my manager about the leave.",
+     "seconds": 3.81,
+     "length": 2.45,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book two movie tickets for tonight.",
+     "seconds": 2.87,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what is the Tamil word for water?",
+     "heard": "What is the Tamil word for water?",
+     "seconds": 4.17,
+     "length": 2.87,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      26
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 4.78,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "how does a binary search work?",
+     "heard": "How does a binary search work?",
+     "seconds": 3.53,
+     "length": 1.53,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      24
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 3.24,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what is 15 percent of 240?",
+     "heard": "What is 15% of 240?",
+     "seconds": 3.27,
+     "length": 4.24,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      40
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean",
+     "seconds": 3.22,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "fast": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p",
+     "seconds": 4.26,
+     "length": 1.69,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      1,
+      32
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 6pm to buy gifts.",
+     "seconds": 4.02,
+     "length": 2.62,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call her ticket at 8pm",
+     "seconds": 3.78,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      9
+     ],
+     "char": [
+      6,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.46,
+     "length": 0.97,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 2.1,
+     "length": 0.5,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 2.24,
+     "length": 1.21,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "At buy eggs to my whol",
+     "seconds": 2.82,
+     "length": 1.21,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      8
+     ],
+     "char": [
+      8,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 2.01,
+     "length": 0.83,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "That's that mom that I reach",
+     "seconds": 3.45,
+     "length": 1.19,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      6
+     ],
+     "char": [
+      12,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book two movie tickets for night.",
+     "seconds": 3.09,
+     "length": 1.35,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in",
+     "seconds": 3.07,
+     "length": 1.66,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      8
+     ],
+     "char": [
+      4,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      false
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain for a synthesis in simple words.",
+     "seconds": 2.66,
+     "length": 1.67,
+     "voice": "eva:bf_emma",
+     "word": [
+      3,
+      5
+     ],
+     "char": [
+      4,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resil",
+     "seconds": 2.35,
+     "length": 1.24,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      8,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "slow": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4pm.",
+     "seconds": 4.17,
+     "length": 4.04,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24 at 6pm to buy gifts.",
+     "seconds": 4.33,
+     "length": 5.81,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kurtig at 8 p.m.",
+     "seconds": 4.58,
+     "length": 3.95,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      3,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.28,
+     "length": 2.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "A stop.",
+     "seconds": 2.55,
+     "length": 1.11,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      1
+     ],
+     "char": [
+      1,
+      4
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Let's start Visual Studio Code.",
+     "seconds": 3.99,
+     "length": 2.9,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      4
+     ],
+     "char": [
+      5,
+      21
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add \"Buy Eggs to My to-Do List.\"",
+     "seconds": 3.79,
+     "length": 2.91,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Just show my notes",
+     "seconds": 1.74,
+     "length": 1.98,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      4,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "You've huts-apped mom that I reached home.",
+     "seconds": 5.75,
+     "length": 3.02,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      6
+     ],
+     "char": [
+      9,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "A Book 2 Movie Tickets for Tonight",
+     "seconds": 3.45,
+     "length": 3.29,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      1,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 3.99,
+     "length": 4.12,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "It explains photosynthesis in simple words.",
+     "seconds": 2.59,
+     "length": 4.02,
+     "voice": "eva:bf_emma",
+     "word": [
+      2,
+      5
+     ],
+     "char": [
+      3,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean?",
+     "seconds": 2.83,
+     "length": 2.87,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 10 dB": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p.m.",
+     "seconds": 4.28,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 6pm to buy gifts.",
+     "seconds": 4.21,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kartika at 8pm.",
+     "seconds": 3.89,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      2,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.55,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.82,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 2.52,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add by eggs to my to-do list.",
+     "seconds": 3.39,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      22
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.64,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Put that mom that I reached home.",
+     "seconds": 3.65,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book 2 Movie Tickets for Tonight",
+     "seconds": 3.15,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 3.66,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 2.29,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean",
+     "seconds": 3.27,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 5 dB": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4pm.",
+     "seconds": 3.48,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 60am to buy gifts.",
+     "seconds": 4.41,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      2,
+      12
+     ],
+     "char": [
+      3,
+      47
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call her ticket 18F.",
+     "seconds": 3.28,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      9
+     ],
+     "char": [
+      9,
+      34
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.52,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.82,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 2.51,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add by eggs to my to-do list.",
+     "seconds": 3.45,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      22
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.94,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Cut that mom that I reached home.",
+     "seconds": 4.36,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book 2 Movie Tickets for Tonight",
+     "seconds": 3.16,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 4.29,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 2.18,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"Resilient\" mean",
+     "seconds": 2.82,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ]
+  }
+ },
+ "eva-automatic": {
+  "peak_memory_mb": 1053,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 13.74,
+  "clean": {
+   "clips": 25,
+   "word_error_percent": 7.1,
+   "char_error_percent": 3.2,
+   "typed_kind": "25/25",
+   "kind": "22/25",
+   "details": "21/25",
+   "wrong_action": "1/25",
+   "names_kept": "4/5",
+   "seconds_median": 4.62
+  },
+  "fast": {
+   "clips": 13,
+   "word_error_percent": 26.2,
+   "char_error_percent": 13.2,
+   "typed_kind": "13/13",
+   "kind": "10/13",
+   "details": "9/13",
+   "wrong_action": "1/13",
+   "names_kept": "2/4",
+   "seconds_median": 2.24
+  },
+  "slow": {
+   "clips": 13,
+   "word_error_percent": 16.2,
+   "char_error_percent": 7.6,
+   "typed_kind": "13/13",
+   "kind": "7/13",
+   "details": "6/13",
+   "wrong_action": "1/13",
+   "names_kept": "3/4",
+   "seconds_median": 3.03
+  },
+  "noise 10 dB": {
+   "clips": 13,
+   "word_error_percent": 8.8,
+   "char_error_percent": 2.6,
+   "typed_kind": "13/13",
+   "kind": "12/13",
+   "details": "11/13",
+   "wrong_action": "1/13",
+   "names_kept": "3/4",
+   "seconds_median": 2.67
+  },
+  "noise 5 dB": {
+   "clips": 13,
+   "word_error_percent": 15.0,
+   "char_error_percent": 5.6,
+   "typed_kind": "13/13",
+   "kind": "10/13",
+   "details": "10/13",
+   "wrong_action": "0/13",
+   "names_kept": "3/4",
+   "seconds_median": 2.47
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p.m.",
+     "seconds": 9.85,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me tomorrow at 10:15 am to send the invoice",
+     "heard": "Remind me tomorrow at 10.15 a.m. to send the invoice.",
+     "seconds": 5.7,
+     "length": 3.28,
+     "voice": "eva:af_bella",
+     "word": [
+      3,
+      11
+     ],
+     "char": [
+      9,
+      46
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24 at 6pm to buy gifts.",
+     "seconds": 3.93,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "remind me about the code review at 2 pm",
+     "heard": "Remind me about the code review at 2pm.",
+     "seconds": 4.05,
+     "length": 4.0,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      33
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kartik at 8 p.m.",
+     "seconds": 3.77,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      1,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me next Monday at 9 am to start the report",
+     "heard": "Remind me next Monday at 9 am to start the report.",
+     "seconds": 4.62,
+     "length": 3.02,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      11
+     ],
+     "char": [
+      0,
+      42
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 3.06,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "list all reminders",
+     "heard": "List all reminders.",
+     "seconds": 2.24,
+     "length": 2.29,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.68,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "open calculator",
+     "heard": "Open Calculator.",
+     "seconds": 2.15,
+     "length": 1.19,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      14
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 2.64,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "note that the parcel is with the neighbour",
+     "heard": "Note that the parcel is with the neighbor.",
+     "seconds": 3.02,
+     "length": 3.15,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add \"Buy Eggs\" to my to-",
+     "seconds": 2.89,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      8
+     ],
+     "char": [
+      6,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "start a focus timer for 25 minutes",
+     "heard": "Start a focus timer for 25 minutes.",
+     "seconds": 2.75,
+     "length": 2.38,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 3.19,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "search for invoice in my files",
+     "heard": "Search for invoice in my files.",
+     "seconds": 8.31,
+     "length": 3.14,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      25
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Put that mom that I reached home.",
+     "seconds": 6.07,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "send an email to my manager about the leave",
+     "heard": "Send an email to my manager about the leave.",
+     "seconds": 10.91,
+     "length": 2.45,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book two movie tickets for tonight.",
+     "seconds": 8.87,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what is the Tamil word for water?",
+     "heard": "What is the Tamil word for water?",
+     "seconds": 7.79,
+     "length": 2.87,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      26
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 8.27,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "how does a binary search work?",
+     "heard": "How does a binary search work?",
+     "seconds": 7.08,
+     "length": 1.53,
+     "voice": "eva:af_bella",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      24
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 7.39,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what is 15 percent of 240?",
+     "heard": "What is 15% of 240?",
+     "seconds": 5.18,
+     "length": 4.24,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      40
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean",
+     "seconds": 4.64,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "fast": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p",
+     "seconds": 6.18,
+     "length": 1.69,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      1,
+      32
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 6pm to buy gifts.",
+     "seconds": 4.13,
+     "length": 2.62,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call her ticket at 8pm",
+     "seconds": 2.89,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      9
+     ],
+     "char": [
+      6,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 1.86,
+     "length": 0.97,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.45,
+     "length": 0.5,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 1.77,
+     "length": 1.21,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "At buy eggs to my whol",
+     "seconds": 2.24,
+     "length": 1.21,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      8
+     ],
+     "char": [
+      8,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.69,
+     "length": 0.83,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "That's that mom that I reach",
+     "seconds": 2.2,
+     "length": 1.19,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      6
+     ],
+     "char": [
+      12,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book two movie tickets for night.",
+     "seconds": 2.38,
+     "length": 1.35,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in",
+     "seconds": 2.55,
+     "length": 1.66,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      8
+     ],
+     "char": [
+      4,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      false
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain for a synthesis in simple words.",
+     "seconds": 2.47,
+     "length": 1.67,
+     "voice": "eva:bf_emma",
+     "word": [
+      3,
+      5
+     ],
+     "char": [
+      4,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resil",
+     "seconds": 1.93,
+     "length": 1.24,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      8,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "slow": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4pm.",
+     "seconds": 6.3,
+     "length": 4.04,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24 at 6pm to buy gifts.",
+     "seconds": 4.23,
+     "length": 5.81,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kurtig at 8 p.m.",
+     "seconds": 3.74,
+     "length": 3.95,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      3,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.28,
+     "length": 2.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "A stop.",
+     "seconds": 1.66,
+     "length": 1.11,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      1
+     ],
+     "char": [
+      1,
+      4
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Let's start Visual Studio Code.",
+     "seconds": 2.26,
+     "length": 2.9,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      4
+     ],
+     "char": [
+      5,
+      21
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add \"Buy Eggs to My to-Do List.\"",
+     "seconds": 3.03,
+     "length": 2.91,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Just show my notes",
+     "seconds": 2.06,
+     "length": 1.98,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      4,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "You've huts-apped mom that I reached home.",
+     "seconds": 3.22,
+     "length": 3.02,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      6
+     ],
+     "char": [
+      9,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "A Book 2 Movie Tickets for Tonight",
+     "seconds": 2.49,
+     "length": 3.29,
+     "voice": "eva:bf_emma",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      1,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 2.99,
+     "length": 4.12,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "It explains photosynthesis in simple words.",
+     "seconds": 3.39,
+     "length": 4.02,
+     "voice": "eva:bf_emma",
+     "word": [
+      2,
+      5
+     ],
+     "char": [
+      3,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean?",
+     "seconds": 3.64,
+     "length": 2.87,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 10 dB": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4 p.m.",
+     "seconds": 6.06,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 6pm to buy gifts.",
+     "seconds": 3.77,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      12
+     ],
+     "char": [
+      0,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call Kartika at 8pm.",
+     "seconds": 3.2,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      9
+     ],
+     "char": [
+      2,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.85,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.81,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 1.74,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add by eggs to my to-do list.",
+     "seconds": 2.47,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      22
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.66,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Put that mom that I reached home.",
+     "seconds": 2.67,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book 2 Movie Tickets for Tonight",
+     "seconds": 2.58,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 2.83,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 2.39,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"resilient\" mean",
+     "seconds": 2.83,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 5 dB": [
+    {
+     "said": "remind me to call the dentist at 4 pm",
+     "heard": "Remind me to call the dentist at 4pm.",
+     "seconds": 5.18,
+     "length": 2.43,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      9
+     ],
+     "char": [
+      0,
+      32
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "remind me on 24 December at 6 pm to buy gifts",
+     "heard": "Remind me on December 24th at 60am to buy gifts.",
+     "seconds": 3.67,
+     "length": 3.7,
+     "voice": "eva:bf_emma",
+     "word": [
+      2,
+      12
+     ],
+     "char": [
+      3,
+      47
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      true
+     ]
+    },
+    {
+     "said": "set a reminder to call Karthik at 8 pm",
+     "heard": "Set a reminder to call her ticket 18F.",
+     "seconds": 2.93,
+     "length": 2.47,
+     "voice": "eva:af_heart",
+     "word": [
+      4,
+      9
+     ],
+     "char": [
+      9,
+      34
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "remind me tomorrow",
+     "heard": "Remind me tomorrow.",
+     "seconds": 2.37,
+     "length": 1.36,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      16
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop",
+     "heard": "Stop.",
+     "seconds": 1.32,
+     "length": 0.66,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      4
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "start visual studio code",
+     "heard": "Start Visual Studio Code.",
+     "seconds": 1.83,
+     "length": 1.79,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      4
+     ],
+     "char": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "add buy eggs to my to-do list",
+     "heard": "Add by eggs to my to-do list.",
+     "seconds": 3.09,
+     "length": 1.77,
+     "voice": "eva:af_heart",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      22
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "show my notes",
+     "heard": "Show my notes.",
+     "seconds": 1.64,
+     "length": 1.16,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "WhatsApp mom that I reached home",
+     "heard": "Cut that mom that I reached home.",
+     "seconds": 2.47,
+     "length": 1.81,
+     "voice": "eva:af_heart",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      6,
+      27
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "book two movie tickets for tonight",
+     "heard": "Book 2 Movie Tickets for Tonight",
+     "seconds": 2.31,
+     "length": 1.99,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      29
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "why do I get a NullPointerException in Java?",
+     "heard": "Why do I get a null pointer exception in Java?",
+     "seconds": 2.67,
+     "length": 2.56,
+     "voice": "eva:af_heart",
+     "word": [
+      3,
+      8
+     ],
+     "char": [
+      0,
+      36
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false,
+     "names": [
+      true,
+      true
+     ]
+    },
+    {
+     "said": "explain photosynthesis in simple words",
+     "heard": "Explain photosynthesis in simple words.",
+     "seconds": 2.21,
+     "length": 2.48,
+     "voice": "eva:bf_emma",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      34
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "what does the word resilient mean?",
+     "heard": "What does the word \"Resilient\" mean",
+     "seconds": 2.81,
+     "length": 1.71,
+     "voice": "eva:af_heart",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ]
+  }
+ }
+}

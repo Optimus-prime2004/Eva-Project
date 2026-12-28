@@ -24,15 +24,18 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     Unrecognized,
 )
+from eva.core.assistant.phrases import agreed, declined
 from eva.core.assistant.planning import Save
 from eva.core.assistant.samples import unknown_phrase_reply
 from eva.core.domain.models import ActionProposal, ActionRequest, Origin
 from eva.core.ids import new_id
-from eva.core.policy.decisions import Clarify, PolicyContext
+from eva.core.policy.decisions import Clarify, Offer, PolicyContext
 from eva.core.services.approvals import ApprovalService, Submitted
 
 # Translations beyond the samples: a model can do them, if there is one.
 _SAMPLES_ONLY = frozenset({LANGUAGES_REPLY, TRANSLATE_HINT, unknown_phrase_reply()})
+NOTHING_DONE = "OK. I haven't done anything."
+SAID_NO = "You also said no to something, so I'm asking first."
 SUBMITTED_REPLY = "Review the details in the approval window. Nothing happens unless you approve."
 
 
@@ -65,10 +68,11 @@ class CommandService:
         self._on_control = on_control
         self._session_id = new_id()
         self._draft: Draft | None = None
+        self._held: Callable[[], Turn] | None = None
 
     @property
     def awaiting_answer(self) -> bool:
-        return self._draft is not None
+        return self._draft is not None or self._held is not None
 
     @property
     def session_id(self) -> str:
@@ -76,15 +80,25 @@ class CommandService:
 
     def reset(self) -> None:
         """Forget an unanswered question (stop, pause, lock)."""
-        self._draft = None
+        self._draft = self._held = None
 
     def new_session(self) -> None:
         """Start a new conversation: forget any open question and take a new session id, so
         nothing said before can complete or be attributed to what is said next."""
-        self._draft = None
+        self.reset()
         self._session_id = new_id()
 
-    def handle(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+    def answered(self, text: str) -> Turn | None:
+        """The answer to what was asked first. Other words than yes or no drop the question, and
+        count as a new message: None."""
+        held, self._held = self._held, None
+        if held is None or not (agreed(text) or declined(text)):
+            return None
+        return held() if agreed(text) else Turn(NOTHING_DONE)
+
+    def handle(
+        self, text: str, origin: Origin = Origin.LOCAL_UI, *, doubtful: bool = False
+    ) -> Turn:
         ctx = replace(self._context(), origin=origin)
         result = self._interpreter.interpret(text, ctx.now, ctx.zone, self._draft)
         match result:
@@ -100,12 +114,24 @@ class CommandService:
                 self._draft = None
                 return Turn(self._on_control(kind), control=kind)
             case Propose(proposal=proposal):
-                return self.propose(proposal, origin)
+                return self.propose(proposal, origin, doubtful=doubtful)
 
-    def propose(self, proposal: ActionProposal, origin: Origin = Origin.LOCAL_UI) -> Turn:
-        """Ask the owner to approve one exact action."""
-        self._draft = None
+    def propose(
+        self,
+        proposal: ActionProposal,
+        origin: Origin = Origin.LOCAL_UI,
+        *,
+        doubtful: bool = False,
+    ) -> Turn:
+        """Ask the owner to approve one exact action. ``doubtful``: the message holds a "no" that
+        may be about this, so ask in the conversation first. A yes only opens the approval."""
+        self.reset()
         ctx = replace(self._context(), origin=origin)
+        if doubtful and isinstance(offer := self._approvals.look(proposal, ctx), Offer):
+            rows = offer.preview.rows[: 2 if offer.action_type.startswith("reminder.") else 1]
+            shown = ", ".join(value for _, value in rows)
+            self._held = lambda: self.propose(proposal, origin)
+            return Turn(f"{SAID_NO} {offer.preview.title} {shown}. Say yes or no.")
         outcome = self._approvals.submit(proposal, ctx, self._session_id)
         if isinstance(outcome, Submitted):
             return Turn(SUBMITTED_REPLY, request=outcome.request)

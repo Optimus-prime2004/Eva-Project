@@ -120,9 +120,10 @@ _STEM = (
     r"சேர்க்க|போட|அழைக்க|எழுப்ப|தொடங்க|ஆரம்பிக்க|நிறுத்த)"
 )
 _TAMIL_NO = (
-    rf"(?:{_STEM}ாத(?:ே|ீங்க|ீங்கள்|ீர்கள்|ிங்க|ிங்கள்)?(?![\u0b80-\u0bff])|"
+    # "பண்ணாத" alone ends the sentence: before a noun it is "not done yet"
+    rf"(?:{_STEM}ாத(?:(?:ே|ீங்க|ீங்கள்|ீர்கள்|ிங்க|ிங்கள்)(?![\u0b80-\u0bff])|(?=\s*(?:[.!,]|$)))|"
     r"\b(?:pann?|sei?yy?|vai?k+|vek+|th[ior]+ak+|thurak+|anupp|padu?th+|pod|serkk?|ezhupp|niruth+|"
-    r"thodang|arambik+)a+(?:(?:dh|th)h?(?:a|e|ae|ay|ey|(?:ee|i)ng\w*|eer\w*)|d(?:e|ey|ay|ae))\b|"
+    r"thodang|arambik+)a+(?:(?:dh|th)h?(?:a(?=\s*(?:[.!,]|$))|e|ae|ay|ey|(?:ee|i)ng\w*|eer\w*)|d(?:e|ey|ay|ae))\b|"
     rf"(?:{_STEM}|அலாரம்|நினைவூட்டல்|ரிமைண்டர்|\b(?:panna|seiya|seyya|vaik+a|vek+a|poda|anuppa|"
     rf"th[ior]+ak+a|thurak+a|serkk?a|padu?th+a|ezhuppa|niruth+a|{_ASKED}\w*))\s+"
     r"(?:(?:வேண்டாம்|வேணாம்|வேணா|வேண்டா|கூடாது|தேவை\s?இல்லை|தேவையில்லை|தேவையில்ல|வேண்டியதில்லை|"
@@ -171,8 +172,8 @@ _KEEPS = re.compile(
     re.I,
 )
 _NOT = (
-    r"(?:(?:do|did|wo|should|need|must|would)\s?n'?t|(?:do|did|will|should|need|must|would) not|"
-    r"no longer|never)"
+    r"(?:(?:do|wo|need|would)\s?n'?t|(?:do|will|need|would) not|"
+    r"did(?:\s?n'?t| not) (?:ask|want|tell|say|need)|no longer|never)"
 )
 _ON = r"(?:\s+(?!(?:but|and|so|then|because)\b)[\w']+)"  # words of the same clause
 _REFUSING = (
@@ -199,6 +200,12 @@ _TAKEN_BACK = re.compile(
 _TOLD = re.compile(rf"{_TAMIL_NO}(?!\s*(?:என்று|என|ன்னு|னு|nu|nnu|enru|endru|enra)(?:\s|$))", re.I)
 
 
+# ... and after a pause, a request of its own.
+_THEN_ASKS = re.compile(
+    r"\s*[,.;][^\n]*(?:\b(?:pannu\w*|podu\w*|vai|sollu\w*)|பண்ணு\S*|நினைவூட்டு\S*|நினைவுபடுத்து\S*|வை|போடு\S*|"
+    r"சொல்லு\S*|திற)\s*[.!]*$",
+    re.I,
+)
 _END = 600
 
 
@@ -207,10 +214,76 @@ def refusing(text: str) -> bool:
     said = _squeeze(text).replace("\u2019", "'")
     if len(said) > 2 * _END:  # a pasted text: what the owner asks for stands before or after it
         said = f"{said[:_END]} \n {said[-_END:]}"
-    if refused(text) or _TOLD.search(said) or _TAKEN_BACK.search(said):
+    told = _TOLD.search(said)
+    if told and _THEN_ASKS.match(said, told.end()):
+        return False  # the no may be about something else: ``doubtful`` has Eva ask
+    if refused(text) or told or _TAKEN_BACK.search(said):
         return True
     said = _HARMLESS.sub(",", said)
     return not _KEEPS.match(said) and any(p.search(said) for p in _REFUSING)
+
+
+# Any word that may take back or refuse what the rest of a message asks for. No list of refusals is
+# ever complete, so a message with one of these gets a question before anything is offered.
+_NO_AT_ALL = (
+    re.compile(
+        r"\b(?:\w+n['\u2019]t|(?:do|did|does|wo|ca|is|are|was|should|would|could|must|need|have|has)nt|"
+        r"dnt|not|never|nobody|cannot|nope|nah|unnecessary|"
+        r"no(?!\.?\s*\d|\s+(?:problem|hurry|worries|rush)\b)|"
+        r"never\s?mind|(?:cancel|scrap|drop|forget|skip|leave) (?:that|it|this)|"
+        r"(?:forget|skip|cancel|drop|scrap|ignore|avoid|stop|quit|refrain|hold off|instead of|rather than)"
+        rf"\b[^.!?;]{{0,40}}?\b(?:{_ACT}))\b",
+        re.I,
+    ),
+    re.compile(
+        r"வேண்டாம்|வேணாம்|வேண்டா(?![\u0b80-\u0bff])|வேணா(?![\u0b80-\u0bff])|வேண்டியதில்|கூடாது|இல்ல|"
+        r"தேவையில்|அவசியமில்|"
+        r"ாத(?:ே|ீங்க|ீங்கள்|ீர்கள்|ிங்க|ிங்கள்)?(?![\u0b80-\u0bff])|ாம(?:ல்|லே)?(?![\u0b80-\u0bff])"
+    ),
+    re.compile(
+        r"v[ae]e?n(?:da+m?|a+m?)\b|k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)\b|"
+        r"(?:pann?|seiy?|seyy?|vai?k*|vek*|th[ior]+a?k*|thurak*|anupp?|padu?th*|pod|serkk?|ezhupp?|"
+        r"niruth*|thodang|arambik*|sollu?|kud|kodu?)(?:i?d+)?a+(?:(?:dh|th|d)h?(?:a|e|ae|ay|ey|(?:ee|i|aa)ng?\w*|"
+        r"(?:ee|aadhi|i)\w*)|ma+l?)\b",
+        re.I,
+    ),
+)
+# "don't forget", "don't let me miss", "marakkama", "மறக்காமல்": these ask for more care, not for less.
+_NOT_A_NO = re.compile(
+    r"\b(?:do\s?n['\u2019]?t|(?:do|must|should|can) ?not|(?:mustn|shouldn|can)['\u2019]?t|never) "
+    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+",
+    re.I,
+)
+
+
+def doubtful(text: str) -> bool:
+    """Whether a word in it may mean that the owner does not want what the rest asks for."""
+    said = _squeeze(text)
+    if len(said) > 2 * _END:
+        said = f"{said[:_END]} \n {said[-_END:]}"
+    said = _NOT_A_NO.sub(",", said)
+    return any(p.search(said) for p in _NO_AT_ALL)
+
+
+_AGREED = frozenset(
+    "yes|y|yes please|yeah|yep|yup|ok|okay|sure|aama|ama|aamaa|aamam|amam|sari|seri|ஆமா|ஆமாம்|ஆம்|சரி|"
+    "எஸ்|யெஸ்|ஓகே".split("|")
+)
+
+
+_DECLINED = frozenset(
+    "no|n|nope|nah|no thanks|no thank you|vendam|vendaam|venam|venaam|venda|illa|illai|வேண்டாம்|வேணாம்|"
+    "வேண்டா|இல்லை|இல்ல|நோ".split("|")
+)
+
+
+def agreed(text: str) -> bool:
+    """Whether it is a plain yes and nothing else."""
+    return _squeeze(text).strip(" .,!").casefold() in _AGREED
+
+
+def declined(text: str) -> bool:
+    return _squeeze(text).strip(" .,!").casefold() in _DECLINED
 
 
 # "set a reminder for 5 pm to call mum", "reminder: call mum at 5 pm"

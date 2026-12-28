@@ -17,6 +17,9 @@ STYLES = ("friendly", "professional")
 
 HISTORY_TOKENS = 1300  # what earlier messages may take of the model's 4,096
 ATTACHMENT_TOKENS = 1500
+FACTS_TOKENS = 500
+QUESTION_TOKENS = 2400  # the longest message that still leaves room for an answer
+QUESTION_WITH_FILE_TOKENS = 1200
 KEEP_LAST = 4  # messages a summary leaves as they are
 _TOKENS = {"short": 160, "normal": 420, "detailed": 900}
 
@@ -145,16 +148,24 @@ class Dialogue:
         *,
         facts: tuple[str, ...] = (),
         today: str = "",
-        material: str = "",
+        material: tuple[str, str] | None = None,
         task: str = "",
     ) -> Ask:
-        """``task``: how to handle this one request. ``material``: an ``untrusted`` text."""
+        """``task``: how to handle this one request. ``material``: a file's name and text, of
+        which as much is used as leaves room for the question and an answer."""
+        while facts and sum(tokens(f) for f in facts) > FACTS_TOKENS:
+            facts = facts[1:]  # the oldest first
         system = system_text(prefs, language, facts, today, self._summary)
         if task:
             system += f"\n{task}"
-        messages = [Message(Role.SYSTEM, system), *self._recent(HISTORY_TOKENS)]
-        if material:
-            messages.append(Message(Role.OWNER, material))
+        left = CONTEXT_TOKENS - tokens(system) - tokens(text) - _TOKENS[prefs.length]
+        messages = [Message(Role.SYSTEM, system)]
+        if material is None:
+            messages += self._recent(min(HISTORY_TOKENS, left))
+        else:  # room for the file: what was said before matters less
+            name, words = material
+            room = min(ATTACHMENT_TOKENS, left - tokens(untrusted(name, "")))
+            messages.append(Message(Role.OWNER, untrusted(name, cut(words, max(0, room)))))
         messages.append(Message(Role.OWNER, text))
         return Ask(tuple(messages), max_tokens=_TOKENS[prefs.length])
 

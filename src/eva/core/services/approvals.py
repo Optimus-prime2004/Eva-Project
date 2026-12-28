@@ -24,7 +24,7 @@ from eva.core.domain.models import (
 )
 from eva.core.domain.states import TRANSITIONS, RequestState, check_transition
 from eva.core.ids import new_id
-from eva.core.policy.decisions import Clarify, Deny, Offer, PolicyContext
+from eva.core.policy.decisions import Clarify, Deny, Offer, PolicyContext, PolicyDecision
 from eva.core.policy.engine import PolicyEngine
 from eva.core.ports import Store, Tx
 from eva.core.services.activity import ActivityRecorder
@@ -133,6 +133,10 @@ class ApprovalService:
         self._mono_ref = clock.monotonic()
 
     # -- creating requests ----------------------------------------------------------------
+
+    def look(self, proposal: ActionProposal, ctx: PolicyContext) -> PolicyDecision:
+        """What would be decided, without asking for anything or writing anything down."""
+        return self._policy.evaluate(proposal, ctx)
 
     def submit(
         self, proposal: ActionProposal, ctx: PolicyContext, session_id: str

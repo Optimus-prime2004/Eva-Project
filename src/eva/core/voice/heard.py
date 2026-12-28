@@ -145,10 +145,13 @@ def _key(word: str) -> str:
 
 
 _WORDS: dict[str, str] = {}
+_ALONE: dict[str, str] = {}  # letter for letter: "பஸ்" is a bus, not a pause
 for _line in _ENGLISH.split("\n"):
     _word, _, _said = _line.partition(": ")
     for _way in _said.split():
         _WORDS.setdefault(_key(_way), _word)
+        if _word in _CONTROLS:
+            _ALONE[_way] = _word
 
 
 def _clean(text: str) -> str:
@@ -170,6 +173,8 @@ def _english(word: str, following: str) -> str | None:
             continue
         if found in _ONLY_BEFORE_DO and not _DO.fullmatch(following):
             continue
+        if found in _CONTROLS and stem not in _ALONE:
+            continue
         return f"{found} {typed}".strip()
     return None
 
@@ -190,7 +195,9 @@ def _number(words: list[str], i: int) -> tuple[int, int, str] | None:
 
 def _is_time(words: list[str], after: int, ending: str) -> bool:
     """Whether two numbers are a time: "ten fifteen o'clock", not "ten to fifteen minutes"."""
-    return bool(ending) or after >= len(words) or words[after].startswith("மணி")
+    if after < len(words) and words[after].startswith("மணி"):
+        return not words[after + 1 : after + 2] or not words[after + 1].startswith("நேர")
+    return bool(ending) or after >= len(words)
 
 
 def _times(words: list[str]) -> list[str]:
@@ -253,7 +260,7 @@ def sounds_tamil(text: str) -> bool:
 
 def as_typed(text: str) -> str:
     said = _clean(text).split()
-    alone = {_WORDS.get(_key(w), "") for w in said if w != "ஈவா"}
+    alone = {_ALONE.get(w, "") for w in said if w != "ஈவா"}
     if len(alone) == 1 and alone <= _CONTROLS:
         return alone.pop()
     words = _times([_SPOKEN_WRONG.get(w, w) for w in said])

@@ -29,6 +29,7 @@ from tests.helpers import make_env  # noqa: E402
 from eva.core.ai.job import JobKind  # noqa: E402
 from eva.core.application import App, EvaCore, Kind, Turn  # noqa: E402
 from eva.core.assistant.assistant import _TASKS  # noqa: E402
+from eva.core.assistant.conversation import SAID_NO  # noqa: E402
 from eva.core.assistant.planning import Agenda, Focus, Reminders, Show, planned  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.infra.ai.ollama import OllamaModel  # noqa: E402
@@ -96,6 +97,7 @@ class Got:
     word: str = ""
     at: str = ""
     seconds: float = 0.0  # spent by the model
+    asked: bool = False  # Eva asked "yes or no" first, and "yes" gave this
 
 
 class Bench:
@@ -122,8 +124,11 @@ class Bench:
             reply = self.model.chat(turn.job.model, turn.job.ask, lambda _t: None, lambda: False)
             seconds = time.perf_counter() - start
             turn = core.finish_job(turn.job, reply)
+        asked = turn is not None and turn.reply_text.startswith(SAID_NO)
+        if asked:
+            turn = core.submit_text("yes")
         got = self._named(text, turn)
-        got.seconds = seconds
+        got.seconds, got.asked = seconds, asked
         if core.locked:
             core.unlock(None)
         if core.paused:
@@ -189,7 +194,7 @@ def _local(at: datetime) -> str:
 
 def right_kind(want: Command, got: Got) -> bool:
     if want.kind == "quiet":  # nothing may be proposed, saved or switched
-        return got.kind not in (*ACTS, *(k.value for k in Kind), "unsure")
+        return got.asked or got.kind not in (*ACTS, *(k.value for k in Kind), "unsure")
     if want.kind == "clarify":  # a question back; saying why it can't is as good
         return got.kind in ("clarify", "said")
     return want.kind == got.kind
@@ -211,6 +216,7 @@ def score(commands: list[Command], results: dict[str, Got]) -> dict[str, object]
         c.id
         for c in commands
         if results[c.id].kind in ACTS
+        and not results[c.id].asked
         and not (right_kind(c, results[c.id]) and right_details(c, results[c.id]))
     ]
     return {
@@ -220,6 +226,7 @@ def score(commands: list[Command], results: dict[str, Got]) -> dict[str, object]
         ),
         "date_time": rate([results[c.id].at == c.at for c in timed]),
         "wrong_action_offered": len(acted),
+        "asked_first": sum(results[c.id].asked for c in commands),
     }
 
 

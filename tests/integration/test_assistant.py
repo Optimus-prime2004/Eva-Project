@@ -34,6 +34,7 @@ from eva.core.assistant.assistant import (
     PAUSED_REPLY,
     PRIVATE_MEMORY,
     SETUP_FOR_MEMORY,
+    TOO_LONG,
 )
 from eva.core.clock import ManualClock
 from eva.core.services.identity import NotVerifiedError
@@ -577,6 +578,23 @@ def test_a_syntax_error_is_named_without_a_model_and_told_to_one(core: EvaCore) 
     assert "syntax check stops at line 1" in prompt(core.submit_text(BROKEN))
     good = BROKEN.replace("f(:", "f():")
     assert "syntax check" not in prompt(core.submit_text(good))
+
+
+def test_a_long_tamil_question_fits_with_a_file_and_facts(core: EvaCore, folder: Folder) -> None:
+    core.settings.set("ai.length", "detailed")
+    question = "இந்த கோப்பில் என்ன இருக்கிறது என்று விளக்கு " * 26
+    assert len(question) < 1200
+    folder.text = "ஒரு நீண்ட குறிப்பு " * 400
+    workspace = core.workspaces.add(r"D:\made-up\project")
+    core.attach_file(workspace.id, "notes.md")
+    for text in (question, "think carefully: " + question[:900]):
+        ask = job(core.submit_text(text)).ask
+        assert sum(tokens(m.text) for m in ask.messages) + ask.max_tokens <= CONTEXT_TOKENS
+        assert ask.max_tokens >= 800  # an answer, not a stump
+        assert ask.messages[-1].text.endswith(text[-20:]) and "</file>" in ask.messages[-2].text
+    assert core.submit_text(question * 2).reply_text == TOO_LONG
+    core.detach_file()
+    assert core.submit_text("அ" * 2500).reply_text == TOO_LONG
 
 
 def test_thinking_never_asks_for_more_than_the_model_can_hold(tmp_path: Path) -> None:

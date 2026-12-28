@@ -160,6 +160,12 @@ def test_folders_and_files_that_hold_secrets_stay_shut(tmp_path: Path) -> None:
         "password = process.env.PW || 'supersecret'",
         "password = config('PW', default='supersecret')",
         "'password' => env('DB_PASSWORD', 'supersecret'),",
+        "password = kwargs.pop('password', 'supersecret')",
+        "password = data.get('password', 'supersecret')",
+        "token = cfg.get('token', 'supersecret')",
+        "password = os.environ['PW'] if there else 'supersecret'",
+        "password = config.get('db', 'pw', fallback='supersecret')",
+        "password = os.getenv(\n    'PW',\n    'supersecret',\n)",
         "# password: my_secret",
         " * password: supersecret",
     ],
@@ -178,6 +184,10 @@ def test_a_secret_beside_code_is_found(line: str) -> None:
         "password = getenv('PW') or ''",
         "password = os.environ.get('PW', '')",
         "token = config('TOKEN')",
+        "password = config.get('database', 'password')",
+        "token = settings.get('auth', 'token')",
+        "token = request.headers.get('X-Token') or 'none'",
+        "password = configure(widget, 'password')",
     ],
 )
 def test_code_that_only_names_a_secret_stays(line: str) -> None:
