@@ -67,6 +67,7 @@ from eva.core.application import (
 from eva.core.domain.models import JsonValue, Origin
 from eva.core.domain.states import RequestState
 from eva.desktop.ui.ai_desk import AiDesk, LocalModel
+from eva.desktop.ui.file_desk import FileDesk
 from eva.desktop.ui.orb import Look, Orb, OrbState
 from eva.desktop.ui.voice_desk import VoiceDesk, VoiceKit, VoiceSettings
 
@@ -177,6 +178,9 @@ def failure_text(code: str) -> str:
     return _FAILURE_TEXT.get(code, "That request could not be completed.")
 
 
+ANSWER_STOPPED = "I stopped my last answer, because you opened a file."
+
+
 @dataclass(frozen=True)
 class ChatMessage:
     author: str  # "you" or "eva"
@@ -184,6 +188,7 @@ class ChatMessage:
     label: str | None = None
     done: bool = False  # Eva carried out something you approved
     memory: str | None = None  # a fact Eva saves only when the owner presses Save
+    project: str = ""  # the workspace it would be saved for
 
 
 class DesktopController(QObject):
@@ -240,6 +245,7 @@ class DesktopController(QObject):
         self.ai = AiDesk(model, self)
         self.ai.writing.connect(self._writing)
         self.ai.note.connect(self._noted)
+        self.files = FileDesk(self)
         self.voice = VoiceDesk(kit or VoiceKit(), self)
         self.voice.listening_changed.connect(self._listening)
         self.voice.speaking_changed.connect(lambda _on: self._refresh_presence())
@@ -295,6 +301,7 @@ class DesktopController(QObject):
         self._settle.stop()
         self.voice.close(goodbye=goodbye)
         self.ai.close()
+        self.files.close()
 
     def next_interval_ms(self) -> int:
         return self._schedule()[0]
@@ -696,7 +703,11 @@ class DesktopController(QObject):
         if turn.forget:
             self.messages.clear()
             self.conversation_changed.emit()
-        self.messages.append(ChatMessage("eva", turn.reply_text, turn.label, memory=turn.memory))
+        self.messages.append(
+            ChatMessage(
+                "eva", turn.reply_text, turn.label, memory=turn.memory, project=turn.project
+            )
+        )
         self.conversation_changed.emit()
         if turn.forget:
             self.workspace_changed.emit()
@@ -797,6 +808,8 @@ class DesktopController(QObject):
     def _follow_controls(self) -> None:
         """Lock, Pause and Stop reach what can be heard, recorded or written before all else."""
         is_open = not (self._core.locked or self._core.paused)
+        if not is_open:
+            self.files.forget()
         self.voice.set_open(is_open)
         if not is_open:
             self._drop_answer()
@@ -873,9 +886,10 @@ class DesktopController(QObject):
         except LockedError:
             return None
 
-    def remember(self, text: str) -> tuple[bool, str]:
-        """The owner pressed Save. What happened, in words."""
-        return self._change_memory(lambda: self._core.save_memory(text))
+    def remember(self, text: str, project: str = "") -> tuple[bool, str]:
+        """The owner pressed Save. What happened, in words. ``project``: the workspace it was
+        offered for."""
+        return self._change_memory(lambda: self._core.save_memory(text, project))
 
     def edit_memory(self, memory_id: str, text: str) -> tuple[bool, str]:
         return self._change_memory(lambda: self._core.memory.edit(memory_id, text))
@@ -952,24 +966,35 @@ class DesktopController(QObject):
         self.activity_changed.emit()
         return removed
 
-    def workspace_files(self, workspace_id: str) -> tuple[list[FileEntry], str]:
-        """The files Eva may read, or why there are none."""
+    def workspace_files(
+        self, workspace_id: str, *, again: bool = False
+    ) -> tuple[list[FileEntry], str] | None:
+        """The files Eva may read, or why there are none. None while a thread is still looking;
+        ``files.changed`` follows. ``again``: they may have changed since."""
         try:
-            return self._core.workspaces.files(workspace_id), ""
+            look = self._core.workspaces.look(workspace_id)
         except FolderError as refused:
             return [], str(refused)
         except LockedError:
             return [], LOCKED_PROBLEM
+        found = self.files.found(workspace_id)
+        if found is None or again:
+            self.files.look(workspace_id, look)
+        return found
 
     def attach(self, workspace_id: str, path: str) -> str:
         """The next messages are about this file. Returns why not, or ""."""
+        busy = self.ai.busy
         try:
             self._core.attach_file(workspace_id, path)
         except FolderError as refused:
             return str(refused)
         except LockedError:
             return LOCKED_PROBLEM
-        self._clear_answer()
+        self._drop_answer()
+        if busy:
+            self._say(ANSWER_STOPPED)
+        self._refresh_presence()
         self.workspace_changed.emit()
         self.activity_changed.emit()
         return ""

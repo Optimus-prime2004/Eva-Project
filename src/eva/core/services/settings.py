@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 from eva.core.ai.dialogue import LANGUAGES, LENGTHS, STYLES
 from eva.core.domain.models import JsonValue
-from eva.core.ports import Store
+from eva.core.ports import Store, Tx
 from eva.core.services.identity import Proof
 
 # Win+Alt avoids the AltGr clash of Ctrl+Alt and the code-editor clash of Ctrl+Shift
@@ -203,6 +203,15 @@ def clean_display_name(name: str | None) -> str | None:
     return text
 
 
+def _history(key: str, value: JsonValue) -> str:
+    """The history entry for this change, or "" for the many that don't matter there."""
+    if key == MICROPHONE:
+        return "voice.microphone_on" if value is True else "voice.microphone_off"
+    if key == "ai.provider":
+        return "ai.off" if value == "off" else "ai.local_on"
+    return ""
+
+
 class SettingsService:
     def __init__(
         self,
@@ -210,9 +219,12 @@ class SettingsService:
         guard: Callable[[], None] = lambda: None,
         private_guard: Callable[[], None] | None = None,
         authorize: Callable[[str, JsonValue, Proof | None], None] = lambda _k, _v, _p: None,
+        record: Callable[[Tx, str], object] = lambda _tx, _action: None,
     ) -> None:
         """``guard`` raises while Eva is locked, ``private_guard`` also until an owner is set up,
-        and ``authorize`` when a sensitive change comes without the owner's proof."""
+        ``authorize`` when a sensitive change comes without the owner's proof, and ``record`` puts
+        a change of what Eva may hear or think with in the history."""
+        self._record = record
         self._store = store
         self._guard = guard
         self._private_guard = private_guard or guard
@@ -246,8 +258,11 @@ class SettingsService:
         (self._guard if key.startswith(_OPEN) and key != MICROPHONE else self._private_guard)()
         if self.is_sensitive(key, value):
             self._authorize(key, value, proof)
+        changed = value != self.get(key)
         with self._store.transaction() as tx:
             tx.set_setting(key, value)
+            if changed and (action := _history(key, value)):
+                self._record(tx, action)
 
     def display_name(self) -> str | None:
         self._private_guard()

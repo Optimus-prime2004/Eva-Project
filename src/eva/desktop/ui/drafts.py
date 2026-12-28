@@ -77,6 +77,16 @@ class HeldDraft:
         self._field.setText(chosen)
         self.changed()
 
+    def offer(self, text: str) -> None:
+        """Text that isn't the owner's typing: into an empty field, else beside what is there."""
+        if self._field.text():
+            if text in self._kept:
+                self._kept.remove(text)
+            self._kept.append(text)
+        else:
+            self._field.setText(text)
+        self.changed()
+
     def discard(self) -> None:
         if self.offered:
             self._kept.pop()

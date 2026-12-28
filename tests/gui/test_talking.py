@@ -145,7 +145,8 @@ def test_quick_ask_shows_the_answer_too(talk: Talk, qtbot: QtBot) -> None:
 
 def _hold(talk: Talk, qtbot: QtBot) -> None:
     talk.window.home.talk_button.pressed.emit()
-    qtbot.waitUntil(lambda: talk.room.microphone.open_now, timeout=5000)
+    qtbot.waitUntil(lambda: talk.controller.voice.listening, timeout=5000)
+    assert talk.room.microphone.open_now
 
 
 def _let_go(talk: Talk) -> None:

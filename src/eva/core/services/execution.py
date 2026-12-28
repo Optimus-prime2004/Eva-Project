@@ -93,9 +93,11 @@ class ExecutionService:
         self._policy = policy
         self._recorder = recorder
         self._executors = executors
+        self._done_outside = False
 
     def execute(self, request_id: str, ctx: PolicyContext) -> ExecutionResult:
         now = self._clock.now()
+        self._done_outside = False
         try:
             with self._store.transaction() as tx:
                 return self._run(tx, request_id, ctx, now)
@@ -105,7 +107,8 @@ class ExecutionService:
             code = failed.code
         except Exception as exc:  # any fault inside the effect: rolled back, fail closed
             _log.error("execution_error", extra={"error_type": type(exc).__name__})
-            code = "execution_error"
+            # A program that started or a file that was written can't be rolled back.
+            code = "outcome_unknown" if self._done_outside else "execution_error"
         return self._fail(request_id, code, now)
 
     def _run(self, tx: Tx, request_id: str, ctx: PolicyContext, now: datetime) -> ExecutionResult:
@@ -142,6 +145,7 @@ class ExecutionService:
         check_transition(S.AUTHORIZED, S.EXECUTING)
         version = move(tx, request, S.EXECUTING)
         executor.apply(tx, request, now)
+        self._done_outside = executor.external
         receipt = receipt_id()
         check_transition(S.EXECUTING, S.COMPLETED)
         move(tx, request, S.COMPLETED, version=version, closed_at=now, outcome_code="completed",

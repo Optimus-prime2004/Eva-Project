@@ -20,6 +20,11 @@ from eva.core.timeutil import parse_utc_iso, utc_iso
 
 
 class Executor(Protocol):
+    @property
+    def external(self) -> bool:
+        """Whether ``apply`` does something outside the database, which can't be rolled back."""
+        ...
+
     def prepare(self, tx: Tx, params: Mapping[str, JsonValue]) -> str | Deny | None:
         """Check the target when the request is created. Returns the resource version the
         approval binds to (None when the action has no existing target), or a Deny."""
@@ -56,6 +61,8 @@ def _str(params: Mapping[str, JsonValue], key: str) -> str:
 
 
 class ReminderCreateExecutor:
+    external = False
+
     def prepare(self, tx: Tx, params: Mapping[str, JsonValue]) -> str | Deny | None:
         return None
 
@@ -83,6 +90,8 @@ class ReminderCreateExecutor:
 
 
 class ReminderCancelExecutor:
+    external = False
+
     def prepare(self, tx: Tx, params: Mapping[str, JsonValue]) -> str | Deny | None:
         reminder = tx.get_reminder(_str(params, "reminder_id"))
         if reminder is None or reminder.state is not ReminderState.SCHEDULED:

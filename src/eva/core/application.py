@@ -20,13 +20,14 @@ from eva.core.ai.model import (
     Reply,
 )
 from eva.core.assistant.assistant import ATTACHMENT_CHARS, Assistant, SystemReport
-from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
+from eva.core.assistant.conversation import CommandService, Turn
 from eva.core.assistant.interpreter import (
     MAX_INPUT,
     ControlKind,
     RuleInterpreter,
     message_length,
 )
+from eva.core.assistant.plans import PlanAnswers
 from eva.core.assistant.samples import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
 from eva.core.audit.events import ChainResult, MacFn
 from eva.core.capabilities import Capability, CapabilityState, capabilities
@@ -34,12 +35,13 @@ from eva.core.clock import Clock
 from eva.core.domain.models import (
     ActionProposal,
     ActionRequest,
+    JsonValue,
     Origin,
     ReminderState,
 )
 from eva.core.domain.states import RequestState
 from eva.core.ids import display_id, new_id
-from eva.core.policy.decisions import Clarify, Deny, PolicyContext
+from eva.core.policy.decisions import Deny, PolicyContext
 from eva.core.policy.engine import PolicyEngine
 from eva.core.policy.preview import format_when
 from eva.core.policy.registry import default_registry
@@ -58,9 +60,19 @@ from eva.core.services.activity import (
     ActivityService,
     reseal_activity,
 )
-from eva.core.services.approvals import ApprovalResult, ApprovalService, Submitted
+from eva.core.services.approvals import ApprovalResult, ApprovalService
+from eva.core.services.apps import (
+    App,
+    AppError,
+    AppOpenExecutor,
+    AppService,
+    Launcher,
+    add_app,
+)
 from eva.core.services.controls import ControlState, LockedError
 from eva.core.services.execution import ExecutionService, ReconcileReport, default_executors
+from eva.core.services.file_changes import FileChangeExecutor
+from eva.core.services.focus import FocusTimer
 from eva.core.services.identity import (
     CLEAR_PERSONAL,
     CONFIRM_CLOCK,
@@ -85,6 +97,7 @@ from eva.core.services.identity import (
     setting_change,
 )
 from eva.core.services.memory import Memory, MemoryRefusedError, MemoryService
+from eva.core.services.planner import Item, Kind, PlannerError, PlannerService
 from eva.core.services.retention import (
     RetentionPreview,
     RetentionResult,
@@ -181,6 +194,15 @@ class ReminderView:
 
 
 @dataclass(frozen=True)
+class FileChange:
+    """A file Eva changed after an approval: its request, which file, and when."""
+
+    id: str
+    path: str
+    at: datetime
+
+
+@dataclass(frozen=True)
 class TickReport:
     delivered: list[Delivered]
     expired: int
@@ -255,6 +277,7 @@ class EvaCore:
         vault: RecoveryVault | None = None,
         folders: FolderReader | None = None,
         system: SystemReport | None = None,
+        launcher: Launcher | None = None,
     ) -> None:
         ZoneInfo(zone)  # an unknown zone fails here, not at the first reminder
         self._store = store
@@ -262,8 +285,13 @@ class EvaCore:
         self._zone = zone
         self._device_id = device_id
         policy = PolicyEngine(default_registry())
-        executors = default_executors()
         recorder = ActivityRecorder(audit_mac, device_id)
+        self._apps = AppService(
+            store, clock, recorder, launcher, self._require_visible, self._authorize
+        )
+        executors = default_executors()
+        executors["app.open"] = AppOpenExecutor(self._apps, launcher)
+        executors["file.change"] = FileChangeExecutor(folders)
         self._recorder = recorder
         self._vault = vault
         self._identity = IdentityService(store, clock, audit_mac, recorder, device_id, vault)
@@ -284,6 +312,7 @@ class EvaCore:
             self._controls.require_unlocked,
             self._require_open,
             lambda key, value, proof: self._authorize(setting_change(key, value), proof),
+            lambda tx, action: recorder.record(tx, clock.now(), "security", action_type=action),
         )
         self._retention = RetentionService(store, clock, recorder, self._activity, self._settings)
         self._commands = CommandService(
@@ -293,6 +322,8 @@ class EvaCore:
         self._workspaces = WorkspaceService(
             store, clock, recorder, folders, self._require_visible, self._authorize
         )
+        self._planner = PlannerService(store, clock, recorder, self._require_visible)
+        self._focus = FocusTimer()
         self._assistant = Assistant(
             self._commands,
             self._memory,
@@ -300,6 +331,8 @@ class EvaCore:
             self._settings.get,
             self.display_name,
             lambda: self._controls.private,
+            PlanAnswers(self._planner, self._focus, self._still_due),
+            self._apps,
             system,
         )
 
@@ -314,9 +347,10 @@ class EvaCore:
         vault: RecoveryVault | None = None,
         folders: FolderReader | None = None,
         system: SystemReport | None = None,
+        launcher: Launcher | None = None,
     ) -> EvaCore:
         device_id = _ensure_device(store, clock, device_name)
-        return cls(store, clock, audit_mac, zone, device_id, vault, folders, system)
+        return cls(store, clock, audit_mac, zone, device_id, vault, folders, system, launcher)
 
     # -- state --------------------------------------------------------------------------------
 
@@ -619,6 +653,8 @@ class EvaCore:
             reminders = tx.reminder_lifecycles()
         times = [r.expires_at for r in pending]
         times += [r.due_at_utc for r in reminders if r.state is ReminderState.SCHEDULED]
+        if (left := self._focus.left(self._clock.now())) is not None:
+            times.append(self._clock.now() + left)
         return min(times, default=None)
 
     def undismissed_cards(self) -> list[Delivered]:
@@ -785,15 +821,95 @@ class EvaCore:
     def memory(self) -> MemoryService:
         return self._memory
 
-    def save_memory(self, text: str) -> Memory:
-        """The owner pressed Save. Private and temporary conversations save nothing, and what was
-        said while working on a workspace's file stays with that workspace."""
+    def save_memory(self, text: str, project: str = "") -> Memory:
+        """The owner pressed Save. Private and temporary conversations save nothing. ``project``
+        is the workspace the memory was offered for: it is saved there, whatever is open now."""
         if self._controls.private or self.temporary:
             raise MemoryRefusedError(
                 "Nothing is saved in Private mode or a temporary conversation."
             )
-        attached = self._assistant.attached
-        return self._memory.add(text, "" if attached is None else attached.workspace_id)
+        if project and project not in {w.id for w in self._workspaces.all()}:
+            raise MemoryRefusedError("That workspace is closed to Eva, so nothing was saved.")
+        return self._memory.add(text, project)
+
+    @property
+    def planner(self) -> PlannerService:
+        return self._planner
+
+    @property
+    def focus(self) -> FocusTimer:
+        return self._focus
+
+    @property
+    def apps(self) -> AppService:
+        return self._apps
+
+    def _still_due(self) -> list[tuple[str, datetime]]:
+        with self._store.transaction() as tx:
+            items = tx.reminders_in_states([ReminderState.SCHEDULED])
+        return sorted(((r.title, r.due_at_utc) for r in items), key=lambda pair: pair[1])
+
+    def request_reminder(self, text: str, due: datetime) -> Turn:
+        """From a button: a calendar entry's reminder, or an old one again. It still needs the
+        owner's approval."""
+        params: dict[str, JsonValue] = {
+            "text": text, "due_at_utc": utc_iso(due), "zone": self._zone,
+        }  # fmt: skip
+        return self._request(ActionProposal("reminder.create", 1, params))
+
+    def request_app(self, app_id: str) -> Turn:
+        """From a button: open one program on the list, once it is approved."""
+        self._require_visible()
+        app = next((a for a in self._apps.all() if a.id == app_id), None)
+        if app is None:
+            return Turn("That program isn't on Eva's list any more.")
+        return self._request(self._apps.proposal(app))
+
+    def _request(self, proposal: ActionProposal) -> Turn:
+        return Turn(LOCKED_REPLY) if self._controls.locked else self._commands.propose(proposal)
+
+    # -- changing a workspace file --------------------------------------------------------------
+
+    def request_file_change(self, workspace_id: str, path: str, old: str, new: str) -> Turn:
+        """``old`` is the text the owner compared with. The approval shows every changed line."""
+        self._require_visible()
+        root = next((w.root for w in self._workspaces.all() if w.id == workspace_id), None)
+        if root is None:
+            return Turn("Eva has no access to that folder any more.")
+        params: dict[str, JsonValue] = {
+            "workspace_id": workspace_id, "folder": root, "path": path, "old": old, "new": new,
+        }  # fmt: skip
+        return self._request(ActionProposal("file.change", 1, params))
+
+    def file_changes(self, workspace_id: str) -> list[FileChange]:
+        """Changes that can still be undone, newest first: the last one of each file."""
+        self._require_visible()
+        with self._store.transaction() as tx:
+            done = tx.requests_in_states([RequestState.COMPLETED])
+        found: dict[str, FileChange] = {}
+        for request in sorted(done, key=lambda r: r.closed_at or r.created_at, reverse=True):
+            p = request.params
+            if request.action_type == "file.change" and p["workspace_id"] == workspace_id:
+                path = str(p["path"])
+                change = FileChange(request.id, path, request.closed_at or request.created_at)
+                found.setdefault(path, change)
+        return list(found.values())
+
+    def request_undo(self, change_id: str) -> Turn:
+        """Put back what an approved change replaced. That is a change too, with its own approval;
+        if the file was changed since, it is refused."""
+        self._require_visible()
+        request = self._approvals.get(change_id)
+        if (
+            request is None
+            or request.action_type != "file.change"
+            or request.state is not RequestState.COMPLETED
+        ):
+            return Turn("That change can't be undone any more.")
+        p = request.params
+        return self.request_file_change(
+            str(p["workspace_id"]), str(p["path"]), str(p["new"]), str(p["old"])
+        )
 
     @property
     def workspaces(self) -> WorkspaceService:
@@ -873,11 +989,7 @@ class EvaCore:
             "due_at_utc": utc_iso(reminder.due_at_utc),
             "zone": reminder.zone,
         }
-        proposal = ActionProposal("reminder.cancel", 1, params)
-        outcome = self._approvals.submit(proposal, self.context(), self._commands.session_id)
-        if isinstance(outcome, Submitted):
-            return Turn(SUBMITTED_REPLY, request=outcome.request)
-        return Turn(outcome.question if isinstance(outcome, Clarify) else outcome.message)
+        return self._commands.propose(ActionProposal("reminder.cancel", 1, params))
 
     # -- reminders ----------------------------------------------------------------------------
 
@@ -1070,6 +1182,8 @@ __all__ = [
     "TEXT_SCALES",
     "THEMES",
     "ActivityEntry",
+    "App",
+    "AppError",
     "AppStartup",
     "ApproveOutcome",
     "Attachment",
@@ -1083,13 +1197,17 @@ __all__ = [
     "Delivered",
     "Deny",
     "EvaCore",
+    "FileChange",
     "FileEntry",
     "FolderError",
     "HelloReply",
     "HelloStatus",
     "IdentityState",
+    "Item",
     "Job",
+    "Kind",
     "LanguageModel",
+    "Launcher",
     "LockedError",
     "Memory",
     "MemoryRefusedError",
@@ -1098,6 +1216,7 @@ __all__ = [
     "ModelProblem",
     "NotVerifiedError",
     "OwnerVerifier",
+    "PlannerError",
     "Proof",
     "Protected",
     "Purpose",
@@ -1112,6 +1231,7 @@ __all__ = [
     "TickReport",
     "Turn",
     "Workspace",
+    "add_app",
     "approval_of",
     "message_length",
     "open_folder",

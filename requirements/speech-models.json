@@ -1,0 +1,199 @@
+[
+ {
+  "name": "whisper-small",
+  "repo": "csukuangfj/sherpa-onnx-whisper-small",
+  "revision": "8f3c18b358db4d1f2fc1eae49d75cd20989e4309",
+  "licence": "MIT (OpenAI Whisper)",
+  "files": [
+   {
+    "path": "small-decoder.int8.onnx",
+    "size": 262226114,
+    "sha256": "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee"
+   },
+   {
+    "path": "small-encoder.int8.onnx",
+    "size": 112442483,
+    "sha256": "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9"
+   },
+   {
+    "path": "small-tokens.txt",
+    "size": 816730,
+    "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+   }
+  ]
+ },
+ {
+  "name": "indicconformer-ta",
+  "repo": "csndhanasekar/sherpa-onnx-indicconformer-ta-int8",
+  "revision": "a41ba03ed8e489eda5e108cb49099b7c9cf83e8b",
+  "licence": "MIT (AI4Bharat IndicConformer)",
+  "files": [
+   {
+    "path": "LICENSE",
+    "size": 207,
+    "sha256": "1c6a777dde0576732ae572cdf23f327c86dff916f6ab0197fa04b5e2add59731"
+   },
+   {
+    "path": "README.md",
+    "size": 1650,
+    "sha256": "8e26faf63f619ef3cc56f68c6d7c83afbd9039f7ea43708c68e7af89c94f68e6"
+   },
+   {
+    "path": "model.int8.onnx",
+    "size": 137563718,
+    "sha256": "dfedd42ca1a143fa0f08808b6b5d8f03d1a86e904d68375b335e39417128c0de"
+   },
+   {
+    "path": "tokens.txt",
+    "size": 3299,
+    "sha256": "61c6ad5e1d4b28ebbd38853209cf169bdc4dcd62cc32d9ec5185f3530371636d"
+   }
+  ]
+ },
+ {
+  "name": "kokoro",
+  "repo": "csukuangfj/kokoro-int8-multi-lang-v1_0",
+  "revision": "d384ef19c482b7ada4a247f3441a652c9c3a7c87",
+  "licence": "Apache-2.0 (hexgrad Kokoro-82M); espeak-ng data GPL-3.0",
+  "files": [
+   {
+    "path": "LICENSE",
+    "size": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+   },
+   {
+    "path": "README.md",
+    "size": 730,
+    "sha256": "87359cd32dfdff6dfeb16633b5a116aee3b9ac69dec3302378270a2cab9885b1"
+   },
+   {
+    "path": "espeak-ng-data/en_dict",
+    "size": 166944,
+    "sha256": "71bd330ba8a2e3e8076e631508208ef49449d6147c17b7bd2b4b1e1468292e35"
+   },
+   {
+    "path": "espeak-ng-data/intonations",
+    "size": 2040,
+    "sha256": "3f8af65fd3eda9759a10f021d61361c120871f463515229c925995c7f90918cc"
+   },
+   {
+    "path": "espeak-ng-data/lang/dra/ta",
+    "size": 51,
+    "sha256": "5bc213eb163bbf069cbfe4f2e9f7e7db71a719d8c0a96e95401d94c992960ed7"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en",
+    "size": 140,
+    "sha256": "4605d5330801de3641c6e366d15f129ea1f5ffbce8722642aba01ace07ab9c83"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-029",
+    "size": 335,
+    "sha256": "faeb8cb201056775f733acbd908c66555fe57bf01cb063920f178f389cbf85d3"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-GB-scotland",
+    "size": 295,
+    "sha256": "1ce4282c1f4385dbaf0035e799b2ab1ee9e9a3ab4829100594a3047727b52353"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-GB-x-gbclan",
+    "size": 238,
+    "sha256": "2040e176f1f7f27bdce81c32d7e2b1662449d54d264afd3c0ed871b8e42b6e46"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-GB-x-gbcwmd",
+    "size": 188,
+    "sha256": "927a5ab891c65b30b4426b151d1623a01024f6b773a38497ba1c90cd77a95747"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-GB-x-rp",
+    "size": 249,
+    "sha256": "d0625af7f58561b1b8cf96fd7f93eee6553bcb3eadb9020ae0757bf96e5115e5"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-US",
+    "size": 257,
+    "sha256": "41534c2a22df5dd4f1052ff9e1a33a3ea7bff5a26b5c02bdad5ba8ddb7524704"
+   },
+   {
+    "path": "espeak-ng-data/lang/gmw/en-US-nyc",
+    "size": 271,
+    "sha256": "e8ee9168376d1f7d9e7dcda7c4644c36c529a8bea816e6380895364db46ea2e3"
+   },
+   {
+    "path": "espeak-ng-data/phondata",
+    "size": 550424,
+    "sha256": "4e0288957874029a8c3c9f41a8f517ad4bf18127046decbdd4b9d1d6807ce3a3"
+   },
+   {
+    "path": "espeak-ng-data/phondata-manifest",
+    "size": 21821,
+    "sha256": "7b387af0702c7cf0b61f0bead68feded0bd8e1620729b0b252e76acbc30d3813"
+   },
+   {
+    "path": "espeak-ng-data/phonindex",
+    "size": 39074,
+    "sha256": "3ca7b8fa3b42624e4b0f152707e7a39245fce569aa99ea47c055d9e622fcf0c4"
+   },
+   {
+    "path": "espeak-ng-data/phontab",
+    "size": 55796,
+    "sha256": "886f3fa402cb0ba73d483aa8ad000af47a6b7cc06293c75a97913fba68a530f6"
+   },
+   {
+    "path": "espeak-ng-data/ta_dict",
+    "size": 209553,
+    "sha256": "8f3d855c8d7a35ad0e2b22bc7c15a8830e5fc235492894e5db40458655076ecd"
+   },
+   {
+    "path": "lexicon-gb-en.txt",
+    "size": 6366635,
+    "sha256": "c4cbb37316f62210dff52718a7afcaae24f50c032cc75ab47ae67b831d1049e7"
+   },
+   {
+    "path": "lexicon-us-en.txt",
+    "size": 5956885,
+    "sha256": "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14"
+   },
+   {
+    "path": "model.int8.onnx",
+    "size": 114260535,
+    "sha256": "6bd8278f9da7ef00b4efba1478b05a8d284187dc3de441685ffe23e96c13ec61"
+   },
+   {
+    "path": "tokens.txt",
+    "size": 687,
+    "sha256": "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425"
+   },
+   {
+    "path": "voices.bin",
+    "size": 28200960,
+    "sha256": "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"
+   }
+  ]
+ },
+ {
+  "name": "piper-ta",
+  "repo": "tinisoft/piper-ta_IN-rasa_female-medium",
+  "revision": "89e15edafc8b31e66ddf25f2adbe3bd3f20a9496",
+  "licence": "CC BY 4.0 (AI4Bharat Rasa data)",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 2426,
+    "sha256": "9018341aeb86a02577ca0d5b30ec428b3fd77fc67dde1b1e056bb0362d057285"
+   },
+   {
+    "path": "ta_IN-rasa_female-medium.onnx",
+    "size": 63511037,
+    "sha256": "1befd7c4034429cecf3143d5eab4810b29833420aedb951bef4092779d074d59"
+   },
+   {
+    "path": "ta_IN-rasa_female-medium.onnx.json",
+    "size": 7091,
+    "sha256": "e49a5f947bfe64bc232d9f900a163b3b771b812780fd8efe0d411a3d8f4b4ee2"
+   }
+  ]
+ }
+]

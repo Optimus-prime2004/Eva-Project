@@ -60,6 +60,7 @@ class AiDesk(QObject):
             return
         stop = self._stop = threading.Event()
         self._current = job
+        self._used = job.model  # from now on, so that a lock during the first answer unloads it
         so_far: list[str] = []
         shown = 0.0
 
@@ -87,7 +88,6 @@ class AiDesk(QObject):
             if self._current is not job:
                 return  # canceled, and perhaps already followed by another
             self._current = None
-            self._used = job.model
             if problem is None:
                 self.running = True
                 finished(job, reply, None)

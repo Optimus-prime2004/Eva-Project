@@ -62,6 +62,7 @@ class Recorder(Protocol):
         heard: Callable[[bytes], None] = ...,
         *,
         device: str = "",
+        opened: Callable[[], None] = ...,
     ) -> bytearray: ...
 
 
@@ -111,11 +112,13 @@ class VoiceDesk(QObject):
         super().__init__(parent)
         self._kit = kit
         self._ears = Worker("eva-ears", self)
+        self._mind = Worker("eva-understanding", self)  # apart, so Talk works again at once
         self._mouth = Worker("eva-voice", self)
         self._bell = Worker("eva-sounds", self)
         self.settings = VoiceSettings()
         self._open = False  # unlocked and not paused; set by the controller
         self._held = threading.Event()
+        self._hold = 0  # each press of Talk is its own
         self._turn = 0  # goes up whenever whatever is heard or said must end
         self._chime = 0
         self.listening = False
@@ -188,7 +191,7 @@ class VoiceDesk(QObject):
     def listen(self) -> bool:
         """Talk is held. False when the microphone may not be used."""
         microphone, recogniser = self._kit.microphone, self._kit.recogniser
-        if self.listening:
+        if self._held.is_set():
             return True
         if microphone is None or recogniser is None:
             self.problem.emit(PROBLEM_TEXT[VoiceProblem.NO_ENGINE])
@@ -197,11 +200,10 @@ class VoiceDesk(QObject):
             self.problem.emit(PROBLEM_TEXT[VoiceProblem.NOT_ALLOWED])
             return False
         self.hush()  # talking interrupts Eva
-        turn = self._turn
+        self._hold += 1
+        turn, hold = self._turn, self._hold
         held = self._held = threading.Event()
         held.set()
-        self.listening = True
-        self.listening_changed.emit(True)
         device = self.settings.input
 
         def allowed() -> bool:
@@ -211,19 +213,27 @@ class VoiceDesk(QObject):
             value = level(pcm)
             self._ears.post(lambda: self._level(value))
 
-        def work() -> Heard:
-            said = microphone.record(allowed, held.is_set, loud, device=device)
-            self._ears.post(lambda: self._recorded(turn))
+        def opened() -> None:
+            self._ears.post(lambda: self._opened(turn, hold))
+
+        def record() -> bytes:
+            said = microphone.record(allowed, held.is_set, loud, device=device, opened=opened)
             try:
-                speech = speech_only(bytes(said))
+                return speech_only(bytes(said))
             finally:
                 said[:] = bytes(len(said))
-            if not speech:
-                raise VoiceError(VoiceProblem.NOTHING_HEARD)
-            return recogniser.hear(speech, lambda: not allowed())
+
+        def recorded(speech: bytes | None, problem: Exception | None) -> None:
+            held.clear()  # also when it ended by itself: at its longest, or unplugged
+            self._recorded(hold)
+            if speech is None:
+                done(None, problem)
+            elif not speech:
+                done(None, VoiceError(VoiceProblem.NOTHING_HEARD))
+            elif self._turn == turn:
+                self._mind.submit(lambda: recogniser.hear(speech, lambda: not allowed()), done)
 
         def done(heard: Heard | None, problem: Exception | None) -> None:
-            self._recorded(turn)
             if self._turn != turn:
                 return  # locked, paused or stopped meanwhile: it counts for nothing
             if heard is not None and heard.text.strip():
@@ -237,15 +247,21 @@ class VoiceDesk(QObject):
             elif problem.problem is not VoiceProblem.CANCELED:
                 self.problem.emit(PROBLEM_TEXT[problem.problem])
 
-        self._ears.submit(work, done)
+        self._ears.submit(record, recorded)
         return True
 
     def release(self) -> None:
         """Talk was let go: what was said until now is understood."""
         self._held.clear()
 
-    def _recorded(self, turn: int) -> None:
-        if self.listening and self._turn == turn:
+    def _opened(self, turn: int, hold: int) -> None:
+        """The microphone is open: only now is Eva shown as listening."""
+        if self._turn == turn and self._hold == hold and not self.listening:
+            self.listening = True
+            self.listening_changed.emit(True)
+
+    def _recorded(self, hold: int) -> None:
+        if self.listening and self._hold == hold:
             self.listening = False
             self.listening_changed.emit(False)
 
@@ -264,7 +280,10 @@ class VoiceDesk(QObject):
 
     def speak(self, text: str, *, trial: bool = False) -> None:
         """Say ``text``, without what must not be heard. ``trial``: the preview in Settings, also
-        while speaking is off."""
+        while speaking is off. Nothing is said while Talk is held: the microphone would hear it,
+        and Eva's own words could pass for the owner's."""
+        if self._held.is_set() or self.listening:
+            return
         engine, speakers, settings = self._kit.voices, self._kit.speakers, self.settings
         if engine is None or speakers is None or not self._open:
             return
@@ -375,5 +394,5 @@ class VoiceDesk(QObject):
             self.chime("shutdown")
             self._bell.close(1.5)
         self._chime += 1
-        for worker in (self._ears, self._mouth, self._bell):
+        for worker in (self._ears, self._mind, self._mouth, self._bell):
             worker.close()

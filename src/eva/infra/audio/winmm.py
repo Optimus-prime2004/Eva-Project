@@ -168,11 +168,15 @@ class Microphone:
         heard: Callable[[bytes], None] = lambda _pcm: None,
         *,
         device: str = "",
+        opened: Callable[[], None] = lambda: None,
         most: float = MAX_SECONDS,
     ) -> bytearray:
-        """What was said while ``held``. Nothing is kept when ``allowed`` turns false."""
+        """What was said while ``held``. Nothing is kept when ``allowed`` turns false. ``opened``
+        is called once the microphone listens; it never opens when Talk was already let go."""
         if not allowed():
             raise VoiceError(VoiceProblem.NOT_ALLOWED)
+        if not held():
+            raise VoiceError(VoiceProblem.NOTHING_HEARD)
         api, handle = self._api, c_void_p()
         names = self.devices()
         if not names:
@@ -196,6 +200,7 @@ class Microphone:
                     raise VoiceError(VoiceProblem.FAILED)
             if api.waveInStart(handle) != 0:
                 raise VoiceError(VoiceProblem.BLOCKED)
+            opened()
             end, turn, last = time.monotonic() + most, 0, time.monotonic()
             while held() and time.monotonic() < end:
                 if not allowed():

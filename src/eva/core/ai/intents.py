@@ -54,27 +54,31 @@ class NotYet:
 
 
 _REMIND = "I can set a reminder for it, if you tell me when."
-_PASTE = "You can paste the text here and I'll help with that."
 NOT_YET: dict[Intent, NotYet] = {
-    Intent.NOTE: NotYet(
-        "Taking notes",
-        'I can remember a short fact about you ("remember that I prefer mornings") or set a '
-        "reminder.",
-    ),
-    Intent.CALENDAR: NotYet("Your calendar", _REMIND),
-    Intent.OPEN_APP: NotYet("Opening programs", "You can start it from the Windows Start menu."),
-    Intent.FILE_SEARCH: NotYet(
-        "Searching your PC",
-        "You can add one folder in Workspace, and I can work with the files in it.",
-    ),
-    Intent.SCREEN: NotYet("Looking at your screen", _PASTE),
     Intent.WHATSAPP: NotYet(
         "WhatsApp", "I can help you write the message, and you send it yourself."
     ),
     Intent.CALL: NotYet("Phoning people", _REMIND),
     Intent.EMAIL: NotYet("Sending email", "I can help you write it, and you send it yourself."),
     Intent.BOOKING: NotYet("Booking tickets", _REMIND),
-    Intent.TASK: NotYet("Task lists", _REMIND),
+}
+# Things Eva can do, asked for in a way that leaves out what it needs.
+HOW: dict[Intent, str] = {
+    Intent.NOTE: 'What should the note say? For example: "take a note: the shop opens at ten".',
+    Intent.TASK: 'What is the task? For example: "add buy milk to my to-do list".',
+    Intent.CALENDAR: (
+        'I can add an entry to your calendar in Eva: "schedule dentist tomorrow at 5 pm". '
+        '"Show my calendar" lists them. The Planner page can move or delete one.'
+    ),
+    Intent.OPEN_APP: 'Which program? For example: "open calculator".',
+    Intent.FILE_SEARCH: (
+        "I look only in folders you opened to me on the Workspace page. For example: "
+        '"find file invoice", "latest pdf", or "find files that contain total".'
+    ),
+    Intent.SCREEN: (
+        "I only look at what you pick. Press the screen button beside the message box, then "
+        "choose a window or draw around a part of the screen."
+    ),
 }
 
 # Polite openings, taken off before matching: "Eva, can you please open ...".
@@ -102,6 +106,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         Intent.REMINDER,
         _all(
             r"\bremind(?:er)?\b",
+            r"^remember to\b",
             r"\b(?:gn|ny|nj)[aiy]*bagam?\w*\b",
             r"நினைவூட்ட|நினைவு ?படுத்|ஞாபக",
         ),
@@ -118,7 +123,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     (
         Intent.REMEMBER,
         _all(
-            r"^remember (?:that |this[:,]? )?\S+",
+            r"^remember (?!to\b)(?:that |this[:,]? )?\S+",
             r"^note that (?:i|my)\b",
             r"^(?:call me|my name is)\s+\S+",
         ),
@@ -129,7 +134,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             rf"\bwhats ?app\b.*\b(?:{_SEND}|message|msg|call)\b",
             rf"^{_SEND}\b.*\bwhats ?app\b",
             r"வாட்ஸ் ?ஆப்",
-            rf"^(?:message|text|msg)\s+(?!me\b)\w+|\b(?:message|msg)\s+{_SEND}",
+            rf"^(?:message|text|msg)\s+(?!me\b|queues?\b|brokers?\b|passing\b)\w+|\b(?:message|msg)\s+{_SEND}",
         ),
     ),
     (
@@ -143,7 +148,8 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     (
         Intent.CALL,
         _all(
-            r"^(?:call|phone|ring|dial)\s+(?!me\b|it\b|this\b|a function\b)\S+",
+            r"^(?:call|phone|ring|dial)\s+(?!me\b|it\b|this\b|a function\b|stacks?\b|"
+            r"by (?:value|reference)\b)\S+",
             rf"\b(?:call|phone)\s+{_DO}",
             r"(?:கால்|போன்|அழை)\s*(?:பண்ணு|செய்|ப்பு)",
         ),
@@ -177,10 +183,11 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         Intent.OPEN_APP,
         _all(
             r"^(?:open|launch|start|run)\s+(?!a (?:conversation|chat)|the (?:conversation|chat)|"
-            r"source\b)[\w .+-]{2,40}$",
+            r"source\b|with\b|by\b|from\b)[\w .+-]{2,40}$",
             r"\b(?:open|start)\s+(?:pannu|pannunga)\b|\bthira(?:ndhu)?\b|திற(?:க்க|ந்து)?$",
         ),
     ),
+    (Intent.CODE_DEBUG, _all(r"\b(?:error|bug|mistake)\b.*\bin (?:this|the) (?:file|code)\b")),
     (
         Intent.FILE_SEARCH,
         _all(
@@ -256,10 +263,12 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     ),
 )
 # Asking how, what or why about these is a conversation, not a request to do them.
-_ACTIONS = frozenset(NOT_YET) | {Intent.REMINDER}
+_ACTIONS = frozenset(NOT_YET) | frozenset(HOW) | {Intent.REMINDER}
 # "What's on my screen?" and "where is that file?" are requests; "how do I ...?" is not.
 _ASKED_ABOUT = frozenset({Intent.SCREEN, Intent.CALENDAR, Intent.FILE_SEARCH})
 _HOW = re.compile(r"^(?:how|why|should|explain)\b", re.I)
+_WORKING = re.compile(r"^(?:how (?:do|does|can|to|is a|are)|why|explain|what is an?)\b", re.I)
+_TOPIC = re.compile(r"\b(?:explained|meaning|definition)\W*$", re.I)
 
 
 def plain_request(text: str) -> str:
@@ -269,9 +278,13 @@ def plain_request(text: str) -> str:
 
 def recognise(text: str) -> Intent:
     asked = plain_request(text)
+    if _TOPIC.search(asked):
+        return Intent.CONVERSATION
     for intent, patterns in _RULES:
         if any(p.search(asked) for p in patterns):
             question = _HOW if intent in _ASKED_ABOUT else _QUESTION
+            if intent is Intent.SYSTEM and _WORKING.match(asked):
+                return Intent.CONVERSATION
             if intent in _ACTIONS and question.match(asked):
                 return Intent.CONVERSATION
             return intent

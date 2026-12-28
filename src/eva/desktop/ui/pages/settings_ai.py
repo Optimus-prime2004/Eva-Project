@@ -206,7 +206,7 @@ class AssistantSettings(QObject):
 
     def look(self) -> None:
         """Settings is on show: look which models and voices there are."""
-        if self._controller.setting("ai.provider") == "ollama" or self._controller.ai.checked:
+        if self._controller.setting("ai.provider") == "ollama":
             self._controller.ai.refresh()
         self._controller.voice.find_voices()
         self.load()

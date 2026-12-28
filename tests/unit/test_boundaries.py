@@ -89,13 +89,31 @@ def test_ui_does_not_touch_storage_or_policy_directly() -> None:
     assert offenders == []
 
 
-def test_only_one_file_starts_other_programs() -> None:
+# The files that may start a program: Ollama, the owner's approved programs, and Eva's own speech
+# process. Each names a program file; none goes through a shell.
+STARTERS = (
+    LOOPBACK_ONLY,
+    SRC / "infra" / "windows" / "apps.py",
+    SRC / "infra" / "speech" / "client.py",
+)
+
+
+def test_only_three_files_start_other_programs() -> None:
     offenders = [
         str(p.relative_to(SRC))
         for p in _py_files(SRC)
-        if p != LOOPBACK_ONLY and _imports(p) & {"subprocess", "multiprocessing"}
+        if p not in STARTERS and _imports(p) & {"subprocess", "multiprocessing"}
     ]
     assert offenders == []
+
+
+def test_no_program_is_started_through_a_shell() -> None:
+    for path in _py_files(SRC):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call):
+                named = ast.unparse(node.func)
+                assert not any(k.arg == "shell" for k in node.keywords), path
+                assert named not in {"os.system", "os.popen", "os.startfile"}, path
 
 
 def test_the_one_connection_goes_to_this_pc() -> None:

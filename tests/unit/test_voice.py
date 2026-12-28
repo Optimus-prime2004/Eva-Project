@@ -135,7 +135,7 @@ def turns(count: int) -> Callable[[], bool]:
 
 def test_recording_lasts_as_long_as_the_button_is_held() -> None:
     card, heard = Card(), list[bytes]()
-    said = Microphone(card).record(lambda: True, turns(5), heard.append)
+    said = Microphone(card).record(lambda: True, turns(6), heard.append)
     assert len(said) == 5 * 1600 == sum(map(len, heard))
     assert card.calls[-1] == "waveInClose"
     forget(said)

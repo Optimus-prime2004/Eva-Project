@@ -20,6 +20,7 @@ from eva.core.assistant.samples import (
     unknown_phrase_reply,
 )
 from eva.core.assistant.timeparse import (
+    WEEKDAYS,
     BadTime,
     ClockTime,
     DayOnly,
@@ -346,11 +347,17 @@ def _date(ref: DayRef, now: datetime, zone: str) -> date:
     if isinstance(ref, date):
         return ref
     today = now.astimezone(ZoneInfo(zone)).date()
+    name = ref.removeprefix("next ")
+    if name in WEEKDAYS:  # today counts, unless "next" was said; the approval names the date
+        ahead = (WEEKDAYS.index(name) - today.weekday()) % 7
+        return today + timedelta(days=ahead or (7 if ref != name else 0))
     return today + timedelta(days=1) if ref == "tomorrow" else today
 
 
 def _day_phrase(ref: DayRef, day: date) -> str:
-    return ref if isinstance(ref, str) else f"on {day.day} {day:%b %Y}"
+    if isinstance(ref, str) and ref in ("today", "tomorrow"):
+        return ref
+    return f"on {day.day} {day:%b %Y}"
 
 
 def _propose(what: str, due: datetime, zone: str) -> Propose:

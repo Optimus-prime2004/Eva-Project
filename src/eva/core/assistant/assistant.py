@@ -30,6 +30,7 @@ from eva.core.ai.dialogue import (
 )
 from eva.core.ai.intents import (
     CLAIM_NOTE,
+    HOW,
     NOT_YET,
     Intent,
     claims_action,
@@ -40,11 +41,15 @@ from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
 from eva.core.ai.model import PROBLEM_TEXT, Ask, Message, ModelProblem, Role
 from eva.core.assistant.conversation import CommandService, Turn
+from eva.core.assistant.finding import finding
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
-from eva.core.assistant.phrases import answer_in_english, reminder_in_english
+from eva.core.assistant.phrases import answer_in_english, reminder_in_english, without_time
+from eva.core.assistant.planning import FocusEnd, planned
+from eva.core.assistant.plans import PlanAnswers
 from eva.core.domain.models import JsonValue, Origin
 from eva.core.policy.decisions import PolicyContext
 from eva.core.policy.preview import clock_text
+from eva.core.services.apps import AppService
 from eva.core.services.controls import LockedError
 from eva.core.services.memory import MemoryRefusedError, MemoryService, check_memory
 from eva.core.services.workspaces import Attachment
@@ -62,6 +67,11 @@ ASK_TO_SAVE_HERE = (
 )
 NOTHING_REMEMBERED = 'I don\'t remember anything about you yet. Say "remember that ..." to start.'
 FORGOTTEN = "Done. I've forgotten this conversation."
+LOOKING = "Looking in your workspace folders..."
+SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you approve."
+NO_APP = (
+    "That program isn't on my list. I can open: {known}. You can add one under Settings, Programs."
+)
 NOT_AVAILABLE_LABEL = "Not available yet"
 AI_LABEL = "Written by a local AI model. It can be wrong."
 CUT_NOTE = "The answer was cut off at the length limit. Ask me to go on."
@@ -90,7 +100,6 @@ when: for a reminder, only the day and time they gave, in English, like "tomorro
 "" if they gave none. Never invent a time.
 Answer only with JSON."""
 _SORTED = {
-    "note": Intent.NOTE,
     "message": Intent.WHATSAPP,
     "email": Intent.EMAIL,
     "call": Intent.CALL,
@@ -133,8 +142,12 @@ class Assistant:
         setting: Callable[[str], JsonValue],
         name: Callable[[], str | None],
         private: Callable[[], bool],
+        plans: PlanAnswers,
+        apps: AppService,
         system: SystemReport | None = None,
     ) -> None:
+        self._plans = plans
+        self._apps = apps
         self._commands = commands
         self._memory = memory
         self._context = context
@@ -145,6 +158,7 @@ class Assistant:
         self._dialogue = Dialogue()
         self._epoch = 0
         self._attached: Attachment | None = None
+        self._about = ""  # the workspace this conversation is about, or "" for none
         self.temporary = False
 
     # -- the conversation ---------------------------------------------------------------------
@@ -166,7 +180,13 @@ class Assistant:
         return self._attached
 
     def attach(self, attachment: Attachment | None) -> None:
-        self._attached = attachment
+        """What was said about one workspace never reaches a model together with another's files,
+        or with general talk."""
+        about = "" if attachment is None else attachment.workspace_id
+        if about != self._about:
+            self.interrupt()
+            self._dialogue.reset()
+        self._attached, self._about = attachment, about
 
     def interrupt(self) -> None:
         """Whatever a model is still working on no longer counts."""
@@ -175,7 +195,7 @@ class Assistant:
     def new_session(self, *, temporary: bool = False) -> None:
         self.interrupt()
         self._dialogue.reset()
-        self._attached = None
+        self._attached, self._about = None, ""
         self.temporary = temporary
         self._commands.new_session()
 
@@ -203,11 +223,15 @@ class Assistant:
         return None
 
     def _answer(self, text: str, origin: Origin) -> Turn:
+        if (turn := self._by_feature(text, origin)) is not None:
+            return turn
         intent = recognise(text)
         if intent in (Intent.REMEMBER, Intent.MEMORIES, Intent.FORGET, Intent.SYSTEM, Intent.TIME):
             return self._known(intent, text)
         if (missing := NOT_YET.get(intent)) is not None:
             return Turn(missing.reply, NOT_AVAILABLE_LABEL)
+        if (hint := HOW.get(intent)) is not None:
+            return Turn(hint)
         if self._context().paused:
             return Turn(PAUSED_REPLY)
         model = self.model
@@ -220,6 +244,35 @@ class Assistant:
             ask = Ask(messages, max_tokens=120, temperature=0.0, schema=_SORT_SCHEMA)
             return Turn("", job=Job(self._epoch, JobKind.SORT, model, ask, text, origin))
         return Turn("", job=self._chat(text, origin, model, intent))
+
+    def _by_feature(self, text: str, origin: Origin) -> Turn | None:
+        """The planner, programs and files, asked for in words the rules know."""
+        ctx = self._context()
+        plan = planned(text, ctx.now, ctx.zone)
+        name = None if plan is not None else self._apps.asked_for(text)
+        find = None if plan is not None else finding(text)
+        if plan is None and name is None and find is None:
+            return None
+        if ctx.paused and not isinstance(plan, FocusEnd):
+            return Turn(PAUSED_REPLY)
+        if plan is not None:
+            return self._plans.answer(
+                plan, ctx.now, ctx.zone, private=self._private(), temporary=self.temporary
+            )
+        if find is not None:
+            return Turn(LOOKING, find=find)
+        if name is None or recognise(text) is not Intent.OPEN_APP:
+            return None
+        if not self._apps.available:
+            return Turn("I can't open programs here.")
+        try:
+            app = self._apps.named(name)
+            known = ", ".join(a.name for a in self._apps.all())
+        except LockedError:
+            return Turn(SETUP_FOR_APPS)
+        if app is None:
+            return Turn(NO_APP.format(known=known))
+        return self._commands.propose(self._apps.proposal(app), origin)
 
     def _chat(self, text: str, origin: Origin, model: str, intent: Intent) -> Job:
         ctx = self._context()
@@ -320,7 +373,8 @@ class Assistant:
             fact = check_memory(fact[:1].upper() + fact[1:])
         except MemoryRefusedError as refused:
             return Turn(str(refused))
-        return Turn(ASK_TO_SAVE if self._attached is None else ASK_TO_SAVE_HERE, memory=fact)
+        question = ASK_TO_SAVE_HERE if self._about else ASK_TO_SAVE
+        return Turn(question, memory=fact, project=self._about)
 
     # -- what a model answered ------------------------------------------------------------------
 
@@ -380,20 +434,27 @@ class Assistant:
         kind = form.get("kind")
         if isinstance(kind, str) and (intent := _SORTED.get(kind)) is not None:
             return Turn(NOT_YET[intent].reply, NOT_AVAILABLE_LABEL)
-        what, when = form.get("what"), form.get("when")
+        if kind == "note":
+            return Turn(HOW[Intent.NOTE])
+        what = form.get("what")
         if kind != "reminder" or not isinstance(what, str) or not what.strip():
             return self._talk_instead(job)
-        if not isinstance(when, str) or not _said(when, job.text):
-            when = ""  # a time the owner never gave: ask for it instead
-        words = reminder_in_english(f"remind me to {' '.join(what.split())[:200]} {when}")
+        # The day and time come from the owner's words, read by Eva's own rules, never from the
+        # model. If there is none, Eva asks.
+        said, when = without_time(plain_request(job.text))
+        what, _ = without_time(" ".join(what.split())[:200])
+        if not _same_words(what, said):
+            what = said
+        words = reminder_in_english(f"remind me to {what} {when}")
         turn = self._commands.handle(words or job.text, job.origin)
         return turn if turn.understood else self._talk_instead(job)
 
 
-def _said(when: str, text: str) -> bool:
-    """Whether every number in ``when`` is one the owner gave."""
-    given = {str(int(n)) for n in re.findall(r"\d+", text)}
-    return all(str(int(n)) in given for n in re.findall(r"\d+", when) if int(n) != 0)
+def _same_words(what: str, said: str) -> bool:
+    """Whether ``what`` is made of words the owner used."""
+    given = set(re.findall(r"[^\W_]+", said.casefold()))
+    used = re.findall(r"[^\W_]+", what.casefold())
+    return bool(used) and all(word in given for word in used)
 
 
 def _date(local: datetime) -> str:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from eva.core.ai.language import Language, detect
-from eva.core.ai.secrets import redact
+from eva.core.ai.secrets import about_secret, redact
 from eva.core.voice.ports import Voice
 
 HIDDEN = "I've shown the rest on the screen."
@@ -14,6 +14,7 @@ _MARKS = re.compile(r"[*_`#>|]+|^\s*[-•]\s+", re.M)
 _LINK = re.compile(r"\bhttps?://\S+|\b\S+@\S+\.\S+", re.I)
 _LONG_CODE = re.compile(r"\b(?=\w*\d)(?=\w*[A-Za-z])[\w-]{12,}\b|\b\d(?:[ -]?\d){5,}\b")
 _END = re.compile(r"(?<=[.!?।])\s+|\n+")
+_SENTENCE = re.compile(r"(?<=[.!?।\n])(?=\s|\S)")
 _MOST = 700  # characters: a long answer is read faster than it is heard
 _PIECE = 220
 
@@ -25,10 +26,13 @@ def speakable(text: str) -> str:
     said, links = _LINK.subn(" ", said)
     said, codes = _LONG_CODE.subn(" ", said)
     said = re.sub(r"\[[^\]]*removed[^\]]*\]", " ", said, flags=re.I)
+    parts = _SENTENCE.split(said)
+    said = "".join(part for part in parts if not about_secret(part))
+    secret = any(about_secret(part) for part in parts)
     said = _MARKS.sub(" ", said)
     lines = [" ".join(line.split()) for line in said.splitlines()]
     said = "\n".join(line for line in lines if line)
-    left_out = bool(removed or links or codes or _CODE.search(clean))
+    left_out = bool(removed or secret or links or codes or _CODE.search(clean))
     if len(said) > _MOST:
         short = said[:_MOST]
         end = max(short.rfind(mark) for mark in ".!?\n")

@@ -24,6 +24,7 @@ from pathlib import Path
 
 from eva.core.ai.model import Ask, ModelError, ModelInfo, ModelProblem, Reply
 from eva.core.domain.models import JsonValue
+from eva.infra.windows.together import end_with_eva
 
 HOST = "127.0.0.1"
 PORT = 11434
@@ -105,6 +106,7 @@ class OllamaModel:
             )
         except OSError:
             raise ModelError(ModelProblem.NOT_INSTALLED) from None
+        end_with_eva(self._server.pid)  # its model process too
         end = time.monotonic() + wait_seconds
         while time.monotonic() < end:
             if self.running():

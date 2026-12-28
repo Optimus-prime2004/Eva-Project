@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -75,9 +76,15 @@ class WorkspaceView(QWidget):
         self._rows.setSpacing(10)
         self._box.addWidget(holder)
         controller.workspace_changed.connect(self.refresh)
+        controller.files.changed.connect(self.refresh)
         controller.controls_changed.connect(self.refresh)
         controller.identity_changed.connect(self.refresh)
         self.refresh()
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if self._chosen is not None:  # files may have come or gone since
+            self._controller.workspace_files(self._chosen, again=True)
 
     def refresh(self) -> None:
         clear_layout(self._rows)
@@ -134,7 +141,10 @@ class WorkspaceView(QWidget):
         self.close_file.clicked.connect(self._controller.detach)
         row.addWidget(self.close_file)
         panel.add_row(head)
-        notes = ["Your messages are about this file until you close it."]
+        notes = [
+            "Your messages are about this file until you close it. The AI then forgets this talk, "
+            "so it never mixes with other work."
+        ]
         if attached.removed:
             count = attached.removed
             notes.append(f"{count} password{'s' if count > 1 else ''} or key taken out.")
@@ -176,7 +186,11 @@ class WorkspaceView(QWidget):
     def _show_files(self) -> None:
         if self._chosen is None:
             return
-        self._listed, problem = self._controller.workspace_files(self._chosen)
+        found = self._controller.workspace_files(self._chosen)
+        if found is None:
+            self._rows.addWidget(wrapped("Looking through the folder...", role="small"))
+            return
+        self._listed, problem = found
         if problem or not self._listed:
             self._rows.addWidget(
                 wrapped(problem or "There are no text files Eva can read in it.", role="small")

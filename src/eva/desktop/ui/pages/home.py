@@ -463,7 +463,7 @@ class ConversationPage(QWidget):
 
     def check_words(self, text: str) -> None:
         """Eva isn't sure what it heard: the words wait in the message box for the owner."""
-        self.input.setText(text)
+        self.draft.offer(text)
         self._say_remark(CHECK_WORDS)
         self.input.setFocus()
 
@@ -710,7 +710,9 @@ class ConversationPage(QWidget):
             leads = index == 0 or messages[index - 1].author != "eva"
             row = _EvaRow(message, leads=leads or index == self._hidden_upto)
             row.command_chosen.connect(self.suggest)
-            row.save_requested.connect(lambda fact, r=row: r.saved(self._controller.remember(fact)))
+            row.save_requested.connect(
+                lambda fact, r=row, p=message.project: r.saved(self._controller.remember(fact, p))
+            )
             self._lines.addWidget(row)
         self._shown = len(messages)
         self._sync_hint()

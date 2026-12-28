@@ -256,7 +256,12 @@ class ActivityService:
         return removed
 
 
-_NAMES = {"reminder.create": "Reminder", "reminder.cancel": "Reminder cancellation"}
+_NAMES = {
+    "reminder.create": "Reminder",
+    "reminder.cancel": "Reminder cancellation",
+    "app.open": "Opening a program",
+    "file.change": "File change",
+}
 _DECISIONS = {
     "requested": "requested",
     "approved": "approved",
@@ -301,6 +306,14 @@ _SECURITY = {
     "workspace.added": "A workspace folder was opened to Eva",
     "workspace.removed": "A workspace folder was closed to Eva",
     "workspace.file_read": "A workspace file was read on this PC",
+    "planner.saved": "A note, task or calendar entry was saved",
+    "planner.changed": "A note, task or calendar entry was changed",
+    "planner.deleted": "Notes, tasks or calendar entries deleted",
+    "app.added": "A program was added to Eva's list",
+    "app.removed": "A program was taken off Eva's list",
+    "screen.on": "Reading a part of the screen you pick switched on",
+    "screen.off": "Reading a part of the screen you pick switched off",
+    "screen.read": "A part of the screen you picked was read on this PC",
     "voice.microphone_on": "Push to talk switched on",
     "voice.microphone_off": "Push to talk switched off",
     "ai.local_on": "Local AI switched on",

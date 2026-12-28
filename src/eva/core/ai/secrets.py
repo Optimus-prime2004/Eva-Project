@@ -17,46 +17,119 @@ class Secret:
     end: int
 
 
+# Every repeat below is bounded, or starts only where a run starts: a file made to be slow must not
+# hold up the window, and with it Stop, Pause and Lock.
 _NAME = (
-    r"(?:pass(?:word|phrase|wd|code)?|pwd|secret|token|api[ _-]?key|access[ _-]?key|"
-    r"private[ _-]?key|client[ _-]?secret|auth(?:orization)?|credentials?|connection[ _-]?string)"
+    r"(?:pass(?:word|phrase|wd|code)|(?<![a-z])pass(?![a-z])|pwd|secret|token(?!s)|api[ _-]?key|"
+    r"access[ _-]?key|private[ _-]?key|client[ _-]?(?:secret|key)|key-data|"
+    r"auth(?:orization|(?![a-z]))|credentials?|connection[ _-]?string)"
 )
+_KEY = rf"{_NAME}[\w-]{{0,64}}[\"']?"
+_TYPE = r"(?:str(?:ing)?|int|bool|bytes|any|none|null|true|false|varchar|optional|required)\b"
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "private key",
         re.compile(
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
+            r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?"
+            r"(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)",
+            re.S,
         ),
     ),
     (
         "access key",
         re.compile(
             r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|"
-            r"\bgithub_pat_\w{40,}\b|\bxox[abprs]-[\w-]{10,}\b|\bsk-[\w-]{20,}\b|"
-            r"\bAIza[\w-]{35}\b|\bglpat-[\w-]{20,}\b|\b[rs]k_(?:live|test)_\w{16,}\b"
+            r"\bgithub_pat_\w{40,}\b|(?<![\w-])xox[abprs]-[\w-]{10,}|(?<![\w-])sk-[\w-]{20,}|"
+            r"\bAIza[\w-]{35}\b|(?<![\w-])glpat-[\w-]{20,}|\b[rs]k_(?:live|test)_\w{16,}\b"
         ),
     ),
-    ("sign-in token", re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")),
+    ("sign-in token", re.compile(r"(?<![\w-])eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")),
+    (
+        "sign-in token",
+        re.compile(
+            r"(?i)\bauthorization[\"']?[ \t]{0,20}[:=][ \t]{0,20}[\"']?"
+            r"(?P<value>[^\s\"'][^\r\n\"']{2,})"
+        ),
+    ),
+    (
+        "sign-in token",
+        re.compile(r"(?i)\b(?:bearer|basic)[ \t]{1,20}(?P<value>(?=[^\s\"']*[\d=])[\w.~+/=-]{8,})"),
+    ),
     ("password in an address", re.compile(r"(?<=://)[^\s:/@]+:[^\s@/]+(?=@)")),
-    # password = "x", "apiKey": "x", TOKEN=x
+    # password = "x", "apiKey": "x"
     (
         "password or key",
         re.compile(
-            rf"""(?ix) \b[\w.-]*{_NAME}[\w-]*["']? \s* (?::=|=>|[:=]) \s*
-            (?P<value> "[^"\n]{{3,}}" | '[^'\n]{{3,}}' | [^\s"',;\[][^\s"',;]{{3,}} )"""
+            rf"""(?i){_KEY}\s{{0,20}}(?::=|=>|[:=])\s{{0,20}}(?P<value>"[^"\n]{{3,}}"|'[^'\n]{{3,}}')"""
         ),
     ),
-    # my password is x, PIN is 1234, otp 123456
+    # a line of settings: the value is the rest of the line, spaces and commas too
+    (
+        "password or key",
+        re.compile(
+            r"(?im)^[ \t]{0,40}(?:export[ ]|set[ ]|-[ ])?[\w.-]{0,64}?"
+            rf"""{_KEY}[ \t]{{0,20}}[:=]"""
+            rf"""[ \t]{{0,20}}(?!{_TYPE})(?P<value>[^\s"'\[|>,;][^\r\n]{{3,}})"""
+        ),
+    ),
+    # connect(password=x)
+    (
+        "password or key",
+        re.compile(
+            rf"""(?i){_KEY}\s{{0,20}}(?::=|=>|[:=])[ \t]{{0,20}}(?!{_TYPE})"""
+            r"""(?P<value>[^\s"',;\[|>](?:[^\s"',;]|,(?=[^\s"'])){3,})"""
+        ),
+    ),
+    # password: |        password:
+    #   x                  x
+    (
+        "password or key",
+        re.compile(
+            rf"(?i){_KEY}[ \t]{{0,20}}:[ \t]{{0,20}}[|>][-+]?[ \t]{{0,20}}\r?\n"
+            r"(?P<value>(?:[ \t]+[^\n]*(?:\n|\Z))+)"
+        ),
+    ),
+    (
+        "password or key",
+        re.compile(
+            rf"(?i){_KEY}[ \t]{{0,20}}:[ \t]{{0,20}}\r?\n[ \t]{{1,40}}"
+            r"(?P<value>(?=[^\s:]*\d)[^\s:]{6,})(?=\s|\Z)"
+        ),
+    ),
+    (
+        "password or key",
+        re.compile(
+            rf"(?i)<[\w:.-]{{0,64}}?{_NAME}[\w:.-]{{0,64}}>\s{{0,20}}(?P<value>[^<\s][^<]{{2,}})"
+        ),
+    ),
+    (
+        "password or key",
+        re.compile(
+            rf"""(?i)\b(?:key|name)[ ]?=[ ]?["'][\w .:-]{{0,64}}?{_NAME}[\w .:-]{{0,64}}["']"""
+            r"""\s{1,20}value[ ]?=[ ]?["'](?P<value>[^"'\n]+)"""
+        ),
+    ),
+    # my password is x, PIN: 1234, otp 123456
     (
         "password or code",
         re.compile(
             r"(?i)\b(?:password|passcode|passphrase|pin|otp|cvv|recovery code|api key|"
-            r"கடவுச்சொல்|பின்)\b(?:\s+(?:number|no|code|is|was|dhaan|than|=|:))*\s+"
-            r"(?P<value>(?=[^\s\[]*\d)[^\s\[]{3,})"
+            r"கடவுச்சொல்|பின்)\b(?:\s{0,9}[:=]|\s{1,9}(?:number|no|code|is|was|dhaan|than)\b)*"
+            r"\s{0,9}(?P<value>(?=[^\s\[]*\d)[^\s\[:=][^\s\[]{2,})"
         ),
     ),
-    # Eva's own recovery code: groups of letters and digits
-    ("recovery code", re.compile(r"\b(?:[A-Z2-9]{4,5}-){4,}[A-Z2-9]{4,5}\b")),
+    # Eva's own recovery code (infra/security/recovery.py), and others written like it
+    (
+        "recovery code",
+        re.compile(r"(?i)(?<![\w-])(?:[0-9A-Z]{5}-){4}[0-9A-Z]{6}(?!\w)"),
+    ),
+    (
+        "recovery code",
+        re.compile(
+            r"(?<![\w-])(?:(?:[0-9A-Z]{5} ){4}[0-9A-Z]{6}|"
+            r"(?:[0-9A-Z]{4,6}-){4,}[0-9A-Z]{4,6})(?!\w)"
+        ),
+    ),
 )
 _CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
 _AADHAAR = re.compile(r"(?<![\d-])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\d-])")
@@ -64,7 +137,10 @@ _PAN = re.compile(r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b")
 # What a person says about a secret without the secret itself being recognisable.
 _TOPIC = re.compile(
     r"(?i)\b(?:password|passcode|passphrase|pin|otp|cvv|recovery code|api key|secret key|"
-    r"access token|private key|seed phrase|account number|card number)\b|கடவுச்சொல்"
+    r"access token|private key|seed phrase|account number|card number|pwd|passwd|"
+    r"pass (?:is|was)|wi-?fi pass|secret (?:is|was)|"
+    r"(?:door|gate|lock|locker|safe|entry|access|alarm) code|code (?:is|was) \S{0,20}\d)\b"
+    r"|கடவுச்சொல்"
 )
 
 _D = (
@@ -128,4 +204,9 @@ def redact(text: str) -> tuple[str, int]:
 
 def is_sensitive(text: str) -> bool:
     """Whether Eva must not remember this: it holds a secret, or is about one."""
-    return bool(find_secrets(text)) or _TOPIC.search(text) is not None
+    return bool(find_secrets(text)) or about_secret(text)
+
+
+def about_secret(text: str) -> bool:
+    """Whether it talks about a password, a PIN or a code, though none may be recognisable."""
+    return _TOPIC.search(text) is not None

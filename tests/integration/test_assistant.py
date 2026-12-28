@@ -427,7 +427,7 @@ def test_personal_memories_and_a_workspace_do_not_mix(core: EvaCore, folder: Fol
     core.save_memory("I like coffee")
     workspace = core.workspaces.add(r"D:\made-up\project")
     core.attach_file(workspace.id, "notes.md")
-    core.save_memory("this project uses tabs")
+    core.save_memory("this project uses tabs", workspace.id)
     asked = prompt(core.submit_text("explain this code"))
     assert "coffee" not in asked
     assert "uses tabs" in asked

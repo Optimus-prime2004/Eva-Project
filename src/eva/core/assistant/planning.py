@@ -1,0 +1,182 @@
+"""Requests about notes, tasks, the calendar, the focus timer and the day, in English, Tamil and
+Tanglish. Rules only: each either matches as a whole or isn't one of these."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+from eva.core.ai.intents import plain_request
+from eva.core.assistant.interpreter import Propose, RuleInterpreter
+from eva.core.assistant.phrases import reminder_in_english
+from eva.core.services.planner import Kind
+from eva.core.timeutil import parse_utc_iso
+
+USUAL_FOCUS = 25
+
+
+@dataclass(frozen=True)
+class Save:
+    """Something to save, if the owner presses Save."""
+
+    kind: Kind
+    text: str
+    at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class NeedTime:
+    text: str
+
+
+@dataclass(frozen=True)
+class Show:
+    kind: Kind
+    about: str = ""
+
+
+@dataclass(frozen=True)
+class Finish:
+    text: str
+
+
+@dataclass(frozen=True)
+class Focus:
+    minutes: int
+
+
+@dataclass(frozen=True)
+class FocusEnd:
+    pass
+
+
+@dataclass(frozen=True)
+class Agenda:
+    pass
+
+
+type Plan = Save | NeedTime | Show | Finish | Focus | FocusEnd | Agenda
+
+
+def _re(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern, re.I | re.S)
+
+
+_NOT = _re(
+    r"^(?:don'?t|do not|never|no need|how|why|what is an?|explain|venaa?m?)(?=\W|$)|\bvenaam?\b"
+)
+_LIST = r"(?:to-?do|task)s?(?:\s*list)?"
+_ADDED = (
+    r"(?:add|podu|sethu|serthuko|sethuko|serthudu)\w*(?:\s+(?:pannu|pannunga|panniko|pannidu))?"
+)
+_THAT = r"(?:\s+(?:nu|nnu|endru|enru|என்று|னு))?"
+_TASKS = (
+    _re(rf"^(?:add|put)\s+(?P<t>.+?)\s+(?:to|in|into|on)\s+(?:my\s+|the\s+)?{_LIST}$"),
+    _re(r"^(?:(?:add|create|make)\s+)?(?:a\s+)?(?:new\s+)?(?:task|to-?do)\s*[:,-]\s*(?:to\s+)?(?P<t>.+)"),
+    _re(r"^(?:(?:add|create)\s+(?:a\s+)?(?:new\s+)?task|to-?do)\s+(?:to\s+|for\s+)?(?P<t>.+)"),
+    _re(rf"^(?P<t>.+?){_THAT}\s+{_LIST}\s*(?:la|le|ku|kku)?\s+{_ADDED}$"),
+    _re(rf"^(?P<t>.+?){_THAT}\s+(?:பணி|வேலை)\s*ப?்?\s*பட்டியல\S*\s+(?:சேர்|போடு|எழுது)\S*$"),
+)  # fmt: skip
+_NOTES = (
+    _re(r"^(?:take|make|add|write|save|create)\s+(?:down\s+)?(?:a\s+|an?other\s+)?(?:new\s+)?note\b\s*[:,-]?\s*(?:that\s+|saying\s+)?(?P<t>.+)"),
+    _re(r"^note(?:\s+down)?(?:\s*[:,-]\s*|\s+that\s+)(?:that\s+)?(?P<t>.+)"),
+    _re(rf"^(?P<t>.+?){_THAT}\s+note\s+(?:pannu|pannunga|panniko|pannidu|eduthuko|edu)$"),
+    _re(rf"^(?P<t>.+?){_THAT}\s+குறிப்பு?\s*(?:எடு|எழுது|சேர்)\S*$"),
+)  # fmt: skip
+_EVENTS = (
+    _re(r"^(?:add|put|create)\s+(?:an?\s+)?(?P<t>.+?)\s+(?:to|in|into|on)\s+(?:my\s+|the\s+)?calendar$"),
+    _re(r"^(?:schedule|set up)\s+(?:an?\s+)?(?P<t>.+)"),
+    _re(r"^(?:add|create)\s+(?:an?\s+)?(?:new\s+)?(?:event|appointment)\s*[:,-]?\s*(?:for\s+)?(?P<t>.+)"),
+    _re(r"^(?P<t>.+?)\s+calendar\s*(?:la|le)?\s+(?:add|podu)\w*(?:\s+pannu\w*)?$"),
+)  # fmt: skip
+_SHOW = r"^(?:show|list|open|read|see|what(?:'s| is| are)(?: on| in)?|check)\s+(?:me\s+)?(?:all\s+)?(?:my\s+|the\s+)?"
+_SHOWS = (
+    (Kind.TASK, _re(rf"{_SHOW}(?:open\s+)?{_LIST}$")),
+    (Kind.TASK, _re(rf"^(?:ennoda\s+|en\s+)?{_LIST}\s+(?:enna|kaattu|kaatu|sollu)\b.*$")),
+    (Kind.NOTE, _re(rf"{_SHOW}notes?(?:\s+(?:about|on|for|with)\s+(?P<a>.+))?$")),
+    (Kind.NOTE, _re(r"^(?:find|search)\s+(?:in\s+)?(?:my\s+)?notes?\s+(?:about|on|for|with)\s+(?P<a>.+)$")),
+    (Kind.NOTE, _re(r"^(?:ennoda\s+|en\s+)?notes?\s+(?:kaattu|kaatu|sollu)\w*$")),
+    (Kind.EVENT, _re(rf"{_SHOW}(?:calendar|appointments|meetings|events)$")),
+)  # fmt: skip
+_FINISH = (
+    _re(r"^(?:mark|tick(?:\s+off)?|check(?:\s+off)?)\s+(?:the\s+task\s+)?(?P<t>.+?)\s+(?:as\s+)?(?:done|complete[d]?|finished)$"),
+    _re(r"^tick\s+off\s+(?P<t>.+)$"),
+    _re(r"^(?:i(?:'ve| have)?\s+)?(?:finish|complete)(?:ed|d)?\s+(?:the\s+|my\s+)?task\s+(?P<t>.+)$"),
+)  # fmt: skip
+_FOCUS = (
+    _re(r"^(?:start|begin|set)\s+(?:an?\s+)?(?:(?P<n>\d{1,3})[\s-]*(?P<u>min(?:ute)?s?|hours?|hrs?)\s+)?(?:focus|pomodoro)(?:\s+(?:timer|session|mode))?(?:\s+(?:for|of)\s+(?P<n2>\d{1,3})\s*(?P<u2>min(?:ute)?s?|hours?|hrs?))?$"),
+    _re(r"^(?:help me\s+)?focus\s+(?:for\s+)?(?P<n>\d{1,3})\s*(?P<u>min(?:ute)?s?|hours?|hrs?)$"),
+)  # fmt: skip
+_FOCUS_END = _re(
+    r"^(?:stop|end|cancel)\s+(?:the\s+|my\s+)?(?:focus|pomodoro)(?:\s+(?:timer|session|mode))?$"
+)
+_AGENDA = (
+    _re(r"^(?:give me\s+)?(?:my\s+|the\s+|a\s+)?(?:daily|morning)\s+(?:briefing|brief|summary)$"),
+    _re(r"^(?:what(?:'s| is)|how(?:'s| is)|how does|what does)\s+my\s+day(?:\s+look)?(?:\s+like)?(?:\s+today)?$"),
+    _re(r"^what(?:'s| is| do i have)\s+(?:on\s+|planned\s+)?(?:for\s+)?today$|^plan my day$|^brief me$"),
+    _re(r"^(?:innai?k+u?i?|inn?iki|today)\s+(?:enna\s+)?(?:velai|plan|schedule)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
+    _re(r"^(?:இன்னைக்கு|இன்று|இன்றைக்கு)\s+(?:எனக்கு\s+)?(?:என்ன\s+)?(?:வேலை|வேலைகள்|திட்டம்)\s*(?:என்ன\s*)?(?:இருக்\S*|உள்ள\S*)?$"),
+)  # fmt: skip
+_AS_ASKED = _re(r"^what")  # "what's on my list" is a request; other questions aren't
+
+
+def _neat(text: str) -> str:
+    text = text.strip().strip("\"'“”‘’ ,-").rstrip(".!")
+    return text[:1].upper() + text[1:]
+
+
+def _event(text: str, now: datetime, zone: str) -> Save | NeedTime:
+    """The reminder rules already know days and times, and never guess one."""
+    form = reminder_in_english(f"remind me to {text}")
+    found = RuleInterpreter().interpret(form or text, now, zone, None)
+    if isinstance(found, Propose):
+        params = found.proposal.params
+        return Save(
+            Kind.EVENT, _neat(str(params["text"])), parse_utc_iso(str(params["due_at_utc"]))
+        )
+    draft = getattr(found, "draft", None)
+    return NeedTime(_neat(draft.what if draft is not None else text))
+
+
+def _minutes(match: re.Match[str]) -> int:
+    groups = match.groupdict()
+    number, unit = groups.get("n") or groups.get("n2"), groups.get("u") or groups.get("u2") or ""
+    if not number:
+        return USUAL_FOCUS
+    return int(number) * (60 if unit.lower().startswith("h") else 1)
+
+
+def planned(text: str, now: datetime, zone: str) -> Plan | None:
+    """What was asked for, or None if it is none of these."""
+    asked = plain_request(text).rstrip(".!? ")
+    lines = plain_request(text.split("\n", 1)[0])
+    if not asked or _NOT.search(asked):
+        return None
+    if any(p.search(asked) for p in _AGENDA):
+        return Agenda()
+    for kind, pattern in _SHOWS:
+        if match := pattern.search(asked):
+            return Show(kind, (match.groupdict().get("a") or "").strip())
+    if _FOCUS_END.search(asked):
+        return FocusEnd()
+    for pattern in _FOCUS:
+        if match := pattern.search(asked):
+            return Focus(_minutes(match))
+    for pattern in _FINISH:
+        if match := pattern.search(asked):
+            return Finish(match.group("t").strip())
+    if _AS_ASKED.search(asked) or re.search(r"\bremind", asked, re.I):
+        return None
+    for pattern in _EVENTS:
+        if match := pattern.search(asked):
+            return _event(match.group("t"), now, zone)
+    for pattern in _TASKS:
+        if match := pattern.search(asked):
+            return Save(Kind.TASK, _neat(match.group("t")))
+    for pattern in _NOTES:
+        if "\n" in text and (match := pattern.search(lines + "\n" + text.split("\n", 1)[1])):
+            return Save(Kind.NOTE, match.group("t").strip())  # a note keeps its lines
+        if match := pattern.search(asked):
+            return Save(Kind.NOTE, _neat(match.group("t")))
+    return None

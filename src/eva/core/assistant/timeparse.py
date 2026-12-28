@@ -10,7 +10,11 @@ from dataclasses import dataclass
 from datetime import date
 
 _TIME = r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s?(?P<mer>am|pm|a\.m\.?|p\.m\.?)?"
-_DAY = r"(?P<day>today|tomorrow|on (?P<date>\d{4}-\d{2}-\d{2}))"
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_DAY = (
+    r"(?P<day>today|tomorrow|on (?P<date>\d{4}-\d{2}-\d{2})|"
+    rf"(?:on |next )?(?:{'|'.join(WEEKDAYS)}))"
+)
 
 _RELATIVE = re.compile(r"in (?P<n>\d{1,6}|an|a|one) (?P<unit>minutes?|mins?|hours?|hrs?)", re.ASCII)
 _CLOCK_DAY_FIRST = re.compile(rf"(?:{_DAY} )?at {_TIME}", re.ASCII)
@@ -21,7 +25,7 @@ _WORD_TIME = re.compile(
 )
 _DAY_ONLY = re.compile(_DAY, re.ASCII)
 
-type DayRef = str | date  # "today", "tomorrow" or a calendar date
+type DayRef = str | date  # "today", "tomorrow", "friday", "next friday" or a calendar date
 
 
 @dataclass(frozen=True)
@@ -64,7 +68,8 @@ def _day(match: re.Match[str]) -> DayRef | BadTime | None:
             return date.fromisoformat(match.group("date"))
         except ValueError:
             return BadTime()
-    return match.group("day")
+    day = match.group("day")
+    return None if day is None else day.removeprefix("on ")
 
 
 def parse_when(text: str) -> When | None:

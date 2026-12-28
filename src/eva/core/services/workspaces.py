@@ -27,6 +27,10 @@ from eva.core.timeutil import parse_utc_iso, utc_iso
 
 WORKSPACES_KEY = "workspaces"
 MAX_WORKSPACES = 10
+NOT_CHANGEABLE = (
+    "That file holds a password or key. Eva takes those out before the AI sees them, so it can't "
+    "change the file safely."
+)
 
 
 class FolderError(ValueError):
@@ -37,6 +41,16 @@ class FolderError(ValueError):
 class FileEntry:
     path: str  # relative to the workspace, with forward slashes
     size: int
+    changed: float = 0.0  # when, in seconds since 1970
+
+
+@dataclass(frozen=True)
+class Match:
+    """A line of a file that holds the words somebody looked for."""
+
+    path: str
+    line: int
+    text: str
 
 
 class FolderReader(Protocol):
@@ -46,6 +60,15 @@ class FolderReader(Protocol):
 
     def files(self, root: str) -> list[FileEntry]: ...
     def read(self, root: str, path: str) -> str: ...
+    def read_exact(self, root: str, path: str) -> str:
+        """The text with plain line ends, or FolderError if it couldn't be written back whole."""
+        ...
+
+    def write(self, root: str, path: str, old: str, new: str) -> None:
+        """Replace the text if it still is ``old``. Either all of it changes or nothing does."""
+        ...
+
+    def search(self, root: str, words: str, canceled: Callable[[], bool]) -> list[Match]: ...
 
 
 @dataclass(frozen=True)
@@ -132,15 +155,52 @@ class WorkspaceService:
         return True
 
     def files(self, workspace_id: str) -> list[FileEntry]:
-        return self._need_reader().files(self._find(workspace_id).root)
+        return self.look(workspace_id)()
+
+    def look(self, workspace_id: str) -> Callable[[], list[FileEntry]]:
+        """Looking through the folder, to be done on any thread: it touches no database."""
+        reader, root = self._need_reader(), self._find(workspace_id).root
+        return lambda: reader.files(root)
+
+    def search(
+        self, workspace_id: str, words: str, canceled: Callable[[], bool]
+    ) -> Callable[[], list[Match]]:
+        """Looking for words inside the files, to be done on any thread."""
+        reader, root = self._need_reader(), self._find(workspace_id).root
+        return lambda: reader.search(root, words, canceled)
+
+    def opener(self, workspace_id: str, path: str, limit: int) -> Callable[[], Attachment]:
+        """Reading a file, to be done on any thread. ``attached`` records it afterwards."""
+        reader, workspace = self._need_reader(), self._find(workspace_id)
+
+        def read() -> Attachment:
+            whole = reader.read(workspace.root, path)
+            text, removed = redact(whole[: limit * 4])  # more than a model will ever see of it
+            cut_short = len(text) > limit or len(whole) > limit * 4
+            return Attachment(workspace.id, path, text[:limit], removed, cut_short)
+
+        return read
+
+    def exact(self, workspace_id: str, path: str) -> tuple[Workspace, str]:
+        """A file's whole text, to compare with or to change. Refused when it holds a secret: the
+        AI never saw that part, so what it wrote would put a note in its place."""
+        workspace = self._find(workspace_id)
+        text = self._need_reader().read_exact(workspace.root, path)
+        if redact(text)[1]:
+            raise FolderError(NOT_CHANGEABLE)
+        return workspace, text
 
     def attach(self, workspace_id: str, path: str, limit: int) -> Attachment:
         """Read one file the owner picked, without its secrets and at most ``limit`` characters."""
-        workspace = self._find(workspace_id)
-        text, removed = redact(self._need_reader().read(workspace.root, path))
+        attachment = self.opener(workspace_id, path, limit)()
+        self.attached(attachment)
+        return attachment
+
+    def attached(self, attachment: Attachment) -> None:
+        """A file was read: that goes in the history. Raises if its folder was closed meanwhile."""
+        self._find(attachment.workspace_id)
         with self._store.transaction() as tx:
             self._record(tx, "workspace.file_read")
-        return Attachment(workspace.id, path, text[:limit], removed, len(text) > limit)
 
     def _find(self, workspace_id: str) -> Workspace:
         for workspace in self.all():
@@ -155,6 +215,10 @@ class WorkspaceService:
 
     def _record(self, tx: Tx, action: str) -> None:
         self._recorder.record(tx, self._clock.now(), "security", action_type=action)
+
+    @staticmethod
+    def read_all(tx: Tx) -> list[Workspace]:
+        return WorkspaceService._read(tx)
 
     @staticmethod
     def _read(tx: Tx) -> list[Workspace]:

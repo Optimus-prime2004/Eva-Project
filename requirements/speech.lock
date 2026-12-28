@@ -1,0 +1,6 @@
+# The speech engine, for Eva's separate speech process only (scripts/get_speech.py).
+# Never installed into Eva's own environment. Hashes from PyPI, read 2026-12-28.
+sherpa-onnx==2.0.4 \
+    --hash=sha256:750c9ebaddfb3de27e27dd78385d8a0dea9f8c333f4678e8aa05f959150983f5
+sherpa-onnx-core==2.0.4 \
+    --hash=sha256:c4ae7a06bedc35b52f1278c2dbddd5d33758ae0573a11357bcf87577c8502574

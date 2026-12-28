@@ -86,7 +86,7 @@ def _combining_runs_short(text: str) -> bool:
     return True
 
 
-def _safe_to_display(text: str) -> bool:
+def safe_to_display(text: str) -> bool:
     return _visible_categories_only(text) and _combining_runs_short(text)
 
 
@@ -98,7 +98,7 @@ def clean_text(raw: object) -> str | Deny:
         return _invalid("Reminder text is empty.")
     if len(text) > MAX_TEXT:
         return _invalid(f"Reminder text is longer than {MAX_TEXT} characters.")
-    if not _safe_to_display(text):
+    if not safe_to_display(text):
         return _invalid("Reminder text contains characters that can't be shown safely.")
     return text
 

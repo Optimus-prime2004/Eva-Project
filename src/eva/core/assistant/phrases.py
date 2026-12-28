@@ -44,7 +44,9 @@ _SET = re.compile(
     re.I | re.S,
 )
 _LABEL = re.compile(r"reminder\s*[:,-]\s*(?P<rest>.+)", re.I | re.S)
-_FORGET = re.compile(r"(?:don'?t|do not) (?:let me )?forget (?:to|about) (?P<rest>.+)", re.I | re.S)
+_FORGET = re.compile(
+    r"(?:remember to|(?:don'?t|do not) (?:let me )?forget (?:to|about)) (?P<rest>.+)", re.I | re.S
+)
 
 
 class _Times:
@@ -78,11 +80,18 @@ class _Times:
                     self.relative = f"in {hour} minutes"
                     return 2 + bool(_AFTER.fullmatch(after[1]))
             said = _MERIDIEM.fullmatch(after[0])
-            if (minute or mer or said or _OCLOCK.fullmatch(after[0])) and not self.clock:
+            plain = i > 0 and words[i - 1].casefold() == "at" and int(hour) <= 12
+            if plain and after[0] and not _Times([after[0]]).found:
+                plain = False  # "look at 8 houses"
+            if (minute or mer or said or plain or _OCLOCK.fullmatch(after[0])) and not self.clock:
                 self.clock = f"{hour}:{minute or '00'}"
                 if mer or said:
                     self.meridiem = (mer or after[0])[0].lower() + "m"
                 return 1 + bool(said or _OCLOCK.fullmatch(after[0]))
+        part_of_day = any(p.fullmatch(word) for p in (_MORNING, _LATER, _NIGHT))
+        if part_of_day and not _beside_a_time(words, i):  # "the morning meeting"
+            self.rest.append(words[i])
+            return 1
         for pattern, name, value in (
             (_TODAY, "day", "today"),
             (_TOMORROW, "day", "tomorrow"),
@@ -111,6 +120,15 @@ class _Times:
         return f"{self.day} {clock}".strip()
 
 
+def _beside_a_time(words: list[str], i: int) -> bool:
+    """Whether "morning" at ``i`` says when: it ends the words, or stands next to a day or time."""
+    near = [w.strip(".,!?\"'“”") for w in words]
+    after = [w for w in near[i + 1 : i + 3] if w.casefold() not in _SKIP][:1]
+    before = [w for w in near[max(0, i - 3) : i] if w.casefold() not in (*_SKIP, "the")][-1:]
+    times = (_CLOCK, _OCLOCK, _TODAY, _TOMORROW, _MERIDIEM)
+    return not after or any(p.fullmatch(w) for p in times for w in (*after, *before))
+
+
 def _squeeze(text: str) -> str:
     return " ".join(text.split())
 
@@ -132,6 +150,15 @@ def reminder_in_english(text: str) -> str | None:
             rest = rest[1:]
         return _form([*rest, *(w for w in head.split() if _is_time(w))])
     return _form(kept)
+
+
+def without_time(text: str) -> tuple[str, str]:
+    """What the words say apart from a day or time, and that day or time as the rules read it."""
+    times = _Times(_squeeze(text).rstrip(".!? ").split())
+    rest = times.rest
+    while times.found and rest and rest[-1].casefold() in _SKIP:
+        rest.pop()
+    return " ".join(rest), times.phrase()
 
 
 def _is_time(word: str) -> bool:

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from eva.core.ai.job import Job
+from eva.core.assistant.finding import Find
 from eva.core.assistant.interpreter import (
     LANGUAGES_REPLY,
     TRANSLATE_HINT,
@@ -23,8 +24,9 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     Unrecognized,
 )
+from eva.core.assistant.planning import Save
 from eva.core.assistant.samples import unknown_phrase_reply
-from eva.core.domain.models import ActionRequest, Origin
+from eva.core.domain.models import ActionProposal, ActionRequest, Origin
 from eva.core.ids import new_id
 from eva.core.policy.decisions import Clarify, PolicyContext
 from eva.core.services.approvals import ApprovalService, Submitted
@@ -43,6 +45,9 @@ class Turn:
     understood: bool = True  # False: the rules don't know this
     job: Job | None = None  # a model has to answer; reply_text is empty until it has
     memory: str | None = None  # something to remember, if the owner presses Save
+    project: str = ""  # the workspace that memory was offered for, or "" for everything
+    plan: Save | None = None  # a note, task or calendar entry, if the owner presses Save
+    find: Find | None = None  # files to look for, on another thread; reply_text says so meanwhile
     forget: bool = False  # what was said is to leave the screen as well
 
 
@@ -95,12 +100,16 @@ class CommandService:
                 self._draft = None
                 return Turn(self._on_control(kind), control=kind)
             case Propose(proposal=proposal):
-                self._draft = None
-                outcome = self._approvals.submit(proposal, ctx, self._session_id)
-                if isinstance(outcome, Submitted):
-                    return Turn(SUBMITTED_REPLY, request=outcome.request)
-                if isinstance(outcome, Clarify):
-                    what = str(proposal.params.get("text", ""))
-                    self._draft = Draft(what, Need.TIME)
-                    return Turn(outcome.question)
-                return Turn(outcome.message)
+                return self.propose(proposal, origin)
+
+    def propose(self, proposal: ActionProposal, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        """Ask the owner to approve one exact action."""
+        self._draft = None
+        ctx = replace(self._context(), origin=origin)
+        outcome = self._approvals.submit(proposal, ctx, self._session_id)
+        if isinstance(outcome, Submitted):
+            return Turn(SUBMITTED_REPLY, request=outcome.request)
+        if isinstance(outcome, Clarify):
+            self._draft = Draft(str(proposal.params.get("text", "")), Need.TIME)
+            return Turn(outcome.question)
+        return Turn(outcome.message)

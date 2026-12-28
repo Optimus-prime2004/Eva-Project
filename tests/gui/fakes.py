@@ -120,9 +120,13 @@ class FakeMicrophone:
         heard: Callable[[bytes], None] = lambda _p: None,
         *,
         device: str = "",
+        opened: Callable[[], None] = lambda: None,
     ) -> bytearray:
+        if not held():
+            raise VoiceError(VoiceProblem.NOTHING_HEARD)
         self.opened += 1
         self.open_now = True
+        opened()
         try:
             while held():
                 if not allowed():

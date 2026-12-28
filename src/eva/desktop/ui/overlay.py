@@ -372,7 +372,7 @@ class Overlay(QWidget):
 
     def check_words(self, text: str) -> None:
         """Eva isn't sure what it heard: the owner checks the words before they are sent."""
-        self.input.setText(text)
+        self.draft.offer(text)
         self._remark("Check what Eva heard, then send it.")
         self.input.setFocus()
 
