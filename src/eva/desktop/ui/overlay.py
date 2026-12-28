@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from eva.core.application import message_length
-from eva.desktop.ui.captions import Captions, Levels, TalkButton
+from eva.desktop.ui.captions import Captions, TalkButton
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
 from eva.desktop.ui.orb import Orb, OrbState
@@ -88,7 +88,6 @@ class Overlay(QWidget):
         self._fade.finished.connect(self._fade_done)
         self._closing = False
         self._asked = False  # the next answer belongs here
-        self._levels = Levels()
 
         self.frame = QFrame()
         self.frame.setObjectName("Floating")
@@ -186,7 +185,7 @@ class Overlay(QWidget):
         controller.note_changed.connect(self._writing)
         controller.voice_problem.connect(self._remark)
         controller.voice.caption.connect(self._caption)
-        controller.voice.loudness.connect(lambda v: self.mark.set_sound(self._levels.add(v)))
+        controller.voice.sound.connect(self.mark.set_sound)
         controller.voice.listening_changed.connect(self._heard)
         self._sync_pause()
 

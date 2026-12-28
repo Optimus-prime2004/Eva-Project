@@ -12,6 +12,9 @@ FRAME = RATE // 50  # 20 ms
 QUIET = 60.0  # a level nobody speaks at
 _MARGIN = 2.5  # speech is this much louder than the room
 _PAD = 10  # frames kept around speech: soft beginnings and endings
+BANDS = 32
+_WINDOW = 256
+_LOWEST, _HIGHEST = 110.0, 4800.0  # Hz
 _SHORTEST = 6  # frames; anything shorter is a click
 
 
@@ -31,10 +34,43 @@ def level(pcm: bytes) -> float:
     return min(1.0, max(0.0, (20 * math.log10(loud / 32768 + 1e-6) + 55) / 45))
 
 
-def envelope(pcm: bytes, rate: int, step: float = 1 / 30) -> list[float]:
-    """The level for each ``step`` seconds, so a picture can move with the sound."""
-    size = max(2, int(rate * step)) * 2
-    return [level(pcm[i : i + size]) for i in range(0, len(pcm), size)]
+class Spectrum:
+    """How loud each part of a voice is, low notes first, so the core's bars show the sound itself.
+    Made for one rate; ``at`` takes about half a millisecond."""
+
+    def __init__(self, rate: int) -> None:
+        self._skip = max(1, round(rate / 11_000))  # nothing above 5 kHz is shown
+        rate_now = rate / self._skip
+        window = [0.5 - 0.5 * math.cos(2 * math.pi * n / _WINDOW) for n in range(_WINDOW)]
+        self._waves = []
+        for i in range(BANDS):
+            turn = 2 * math.pi * _LOWEST * (_HIGHEST / _LOWEST) ** (i / (BANDS - 1)) / rate_now
+            self._waves.append(
+                (
+                    [w * math.cos(turn * n) for n, w in enumerate(window)],
+                    [w * math.sin(turn * n) for n, w in enumerate(window)],
+                )
+            )
+
+    @property
+    def size(self) -> int:
+        """How many samples ``at`` looks at."""
+        return _WINDOW * self._skip
+
+    def at(self, pcm: bytes, sample: int = 0) -> list[float]:
+        """Each band from 0 to 1, at ``sample``."""
+        start = max(0, sample) * 2
+        values = samples(pcm[start : start + self.size * 2])
+        part = [
+            sum(values[i : i + self._skip]) / self._skip for i in range(0, len(values), self._skip)
+        ]
+        part += [0.0] * (_WINDOW - len(part))
+        found = []
+        for i, (cosine, sine) in enumerate(self._waves):
+            size = math.hypot(math.sumprod(part, cosine), math.sumprod(part, sine)) / _WINDOW * 4
+            loud = 20 * math.log10(size / 32768 + 1e-6) + i * 0.35  # high notes carry less
+            found.append(min(1.0, max(0.0, (loud + 62) / 42)))
+        return found
 
 
 def scaled(pcm: bytes, volume: int) -> bytes:

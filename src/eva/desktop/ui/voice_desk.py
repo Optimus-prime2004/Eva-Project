@@ -18,16 +18,16 @@ from PySide6.QtCore import QObject, Signal
 
 from eva.core.voice import (
     PROBLEM_TEXT,
+    RATE,
     Heard,
+    Spectrum,
     Speech,
     SpeechToText,
     TextToSpeech,
     Voice,
     VoiceError,
     VoiceProblem,
-    envelope,
     first_short,
-    level,
     pick_voice,
     pieces,
     scaled,
@@ -38,7 +38,6 @@ from eva.desktop.ui.sounds import clip
 from eva.desktop.ui.worker import Worker
 
 SURE = 0.6  # below this the owner checks the words before they are sent
-_STEP = 1 / 30
 
 
 class Player(Protocol):
@@ -105,7 +104,7 @@ class Caption:
 class VoiceDesk(QObject):
     listening_changed = Signal(bool)
     speaking_changed = Signal(bool)
-    loudness = Signal(float)  # 0 to 1, of whoever is talking
+    sound = Signal(object)  # list[float]: each band of the voice now, 0 to 1
     caption = Signal(object)  # Caption, or None when nothing is being said
     understood = Signal(str, bool)  # the words, and whether they are sure enough to send
     problem = Signal(str)
@@ -224,9 +223,11 @@ class VoiceDesk(QObject):
         def allowed() -> bool:
             return self._turn == turn and self.settings.microphone and self._open
 
+        spectrum = Spectrum(RATE)
+
         def loud(pcm: bytes) -> None:
-            value = level(pcm)
-            self._ears.post(lambda: self._level(value))
+            bands = spectrum.at(pcm)
+            self._ears.post(lambda: self._heard_now(bands))
 
         def opened() -> None:
             self._ears.post(lambda: self._opened(turn, hold))
@@ -289,9 +290,9 @@ class VoiceDesk(QObject):
             self.listening = False
             self.listening_changed.emit(False)
 
-    def _level(self, value: float) -> None:
+    def _heard_now(self, bands: list[float]) -> None:
         if self.listening or self.speaking:
-            self.loudness.emit(value)
+            self.sound.emit(bands)
 
     # -- speaking ---------------------------------------------------------------------------------
 
@@ -359,25 +360,25 @@ class VoiceDesk(QObject):
         self, speakers: Player, speech: Speech, part: str, turn: int, stopped: Callable[[], bool]
     ) -> None:
         """On the voice's thread: play one piece, and tell what is being said."""
-        loud = envelope(speech.pcm, speech.rate, _STEP)
+        spectrum = Spectrum(speech.rate)
         starts = [word.at for word in speech.words]
 
         def at(seconds: float) -> None:
-            index = min(len(loud) - 1, int(seconds / _STEP))
+            bands = spectrum.at(speech.pcm, int(seconds * speech.rate))
             word = bisect_right(starts, seconds) - 1
             now = Caption(part)
             if word >= 0:
                 found = speech.words[word]
                 now = Caption(part, found.start, found.length)
-            self._mouth.post(lambda: self._said(turn, loud[index], now))
+            self._mouth.post(lambda: self._said(turn, bands, now))
 
         sound = scaled(speech.pcm, self.settings.volume)
         device = self.settings.output
         speakers.play(sound, speech.rate, device=device, stopped=stopped, at=at)
 
-    def _said(self, turn: int, loud: float, now: Caption) -> None:
+    def _said(self, turn: int, bands: list[float], now: Caption) -> None:
         if self._turn == turn and self.speaking:
-            self.loudness.emit(loud)
+            self.sound.emit(bands)
             self.caption.emit(now)
 
     def hush(self) -> None:

@@ -26,7 +26,7 @@ from shiboken6 import isValid
 from eva.core.application import RequestView, message_length
 from eva.core.domain.models import ReminderState
 from eva.desktop.ui.brand import mark_pixmap
-from eva.desktop.ui.captions import Captions, Levels, TalkButton
+from eva.desktop.ui.captions import Captions, TalkButton
 from eva.desktop.ui.controller import ChatMessage, DesktopController
 from eva.desktop.ui.diff_view import ChangeDialog
 from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
@@ -241,7 +241,6 @@ class ConversationPage(QWidget):
         self._greeted: tuple[date, int] | None = None
         self._hidden_upto: int | None = None  # rows before this index are hidden (paused)
         self._remark = ""  # about the microphone or a voice, until the next change
-        self._levels = Levels()
         self.show_change: Callable[[Change], None] = self._show_change
 
         # Transcript: a centred reading column inside a scroll area.
@@ -364,7 +363,7 @@ class ConversationPage(QWidget):
         controller.answer_changed.connect(self._answer)
         controller.note_changed.connect(self._answer_note)
         controller.voice.caption.connect(self.captions.show_caption)
-        controller.voice.loudness.connect(self._loud)
+        controller.voice.sound.connect(self._loud)
         controller.voice_problem.connect(self._say_remark)
         controller.controls_changed.connect(self._sync_controls)
         controller.reminders_changed.connect(self._refresh_coming_up)
@@ -555,10 +554,9 @@ class ConversationPage(QWidget):
         if state is OrbState.LISTENING and self._remark:
             self._say_remark("")
 
-    def _loud(self, level: float) -> None:
-        levels = self._levels.add(level)
+    def _loud(self, bands: list[float]) -> None:
         for core in self.cores():
-            core.set_sound(levels)
+            core.set_sound(bands)
 
     def _answer(self, text: str) -> None:
         self.live.show_text(text)

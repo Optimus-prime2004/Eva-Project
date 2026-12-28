@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
+from eva.core.ai.model import BEST_MEASURED
 from eva.core.domain.models import JsonValue
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
@@ -351,9 +352,10 @@ class AssistantSettings(QObject):
         return control
 
     def _models(self) -> list[tuple[str, str]]:
-        found = [
-            (m.name, f"{m.name} ({m.size_bytes / 1e9:.1f} GB)") for m in self._controller.ai.models
-        ]
+        found = []
+        for m in self._controller.ai.models:
+            best = ", recommended" if m.name == BEST_MEASURED else ""
+            found.append((m.name, f"{m.name} ({m.size_bytes / 1e9:.1f} GB{best})"))
         return [("", "Choose a model"), *found]
 
     def _ai_switched(self, on: bool) -> None:

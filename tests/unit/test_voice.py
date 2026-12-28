@@ -4,6 +4,7 @@ recognition against speech that Windows itself makes."""
 from __future__ import annotations
 
 import ctypes
+import math
 import random
 from array import array
 from collections.abc import Callable
@@ -12,7 +13,7 @@ from typing import Any
 import pytest
 
 from eva.core.voice.ports import RATE, Voice, VoiceError, VoiceProblem
-from eva.core.voice.sound import envelope, level, samples, scaled, speech_only
+from eva.core.voice.sound import BANDS, Spectrum, level, samples, scaled, speech_only
 from eva.core.voice.spoken import HIDDEN, pick_voice, pieces, speakable
 from eva.infra.audio.sapi import WindowsRecogniser, WindowsVoices
 from eva.infra.audio.winmm import Header, Microphone, Speakers, forget
@@ -51,11 +52,24 @@ def test_somebody_who_talks_from_start_to_end_is_heard() -> None:
 def test_levels_follow_the_sound() -> None:
     assert level(bytes(800)) == 0
     assert 0 < level(tone(0.1, 300).tobytes()) < level(tone(0.1, 9000).tobytes()) <= 1
-    shape = envelope((room(1, 0) + tone(1, 9000)).tobytes(), RATE)
-    assert len(shape) in (60, 61)
-    assert shape[5] == 0 < shape[50]
     assert max(samples(scaled(tone(0.1, 1000).tobytes(), 50))) == 250
     assert not any(samples(scaled(tone(0.1, 1000).tobytes(), 0)))
+
+
+@pytest.mark.parametrize("rate", [RATE, 22_050, 24_000])
+def test_the_bars_show_which_notes_are_heard(rate: int) -> None:
+    spectrum = Spectrum(rate)
+
+    def note(hertz: float) -> list[float]:
+        wave = (int(9000 * math.sin(2 * math.pi * hertz * n / rate)) for n in range(rate // 4))
+        return spectrum.at(array("h", wave).tobytes(), rate // 10)
+
+    low, high = note(200), note(3000)
+    assert len(low) == len(high) == BANDS
+    assert low.index(max(low)) < 10 < 24 < high.index(max(high)) + 1
+    assert all(0 <= value <= 1 for value in (*low, *high))
+    assert spectrum.at(bytes(4000)) == [0.0] * BANDS
+    assert len(spectrum.at(b"", 99_999)) == BANDS  # past the end: silence
 
 
 # -- what is said aloud ----------------------------------------------------------------------------

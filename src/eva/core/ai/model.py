@@ -39,6 +39,11 @@ class Ask:
     keep_minutes: int = 5
 
 
+# The one that understood most in benchmarks/results/sorting.json. Shown as recommended, never
+# chosen for the owner.
+BEST_MEASURED = "qwen3:4b-q4_K_M"
+
+
 @dataclass(frozen=True)
 class ModelInfo:
     name: str

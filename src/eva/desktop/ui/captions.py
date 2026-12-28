@@ -11,7 +11,6 @@ from eva.desktop.ui.voice_desk import Caption
 from eva.desktop.ui.widgets import IconButton, ink, restyle
 
 LINES = 2
-HISTORY = 24  # how much of the last second the core's bars show
 
 
 class Captions(QWidget):
@@ -117,14 +116,3 @@ class TalkButton(IconButton):
         self.setProperty("kind", "primary" if listening else "icon")
         self.set_icon_name("microphone", "on_accent" if listening else "text_muted")
         restyle(self)
-
-
-class Levels:
-    """The last second of a voice, for the core's bars."""
-
-    def __init__(self) -> None:
-        self._levels = [0.0] * HISTORY
-
-    def add(self, value: float) -> list[float]:
-        self._levels = [value, *self._levels[: HISTORY - 1]]
-        return self._levels

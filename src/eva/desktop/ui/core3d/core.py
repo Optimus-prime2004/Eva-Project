@@ -16,12 +16,12 @@ from dataclasses import dataclass, fields
 
 from PySide6.QtGui import QColor, QImage, QMatrix4x4, QVector3D
 
+from eva.core.voice.sound import BANDS
 from eva.desktop.ui.core3d.renderer import Mesh, Quality, Renderer, Value
 from eva.desktop.ui.core3d.shapes import TAU, TOP, arc, crystal, move, of, plate, rx, ry, rz, size
 from eva.desktop.ui.mark import MARK_PIECES
 from eva.desktop.ui.tokens import CoreColours
 
-BANDS = 32
 START_SECONDS = 2.0
 WAKE_SECONDS = 0.7  # each time after the first
 

@@ -12,6 +12,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QLabel, QPushButton
 from pytestqt.qtbot import QtBot
 
+from eva.core.ai.model import ModelInfo
 from eva.core.application import EvaCore
 from eva.core.clock import ManualClock
 from eva.desktop.ui.captions import Captions
@@ -269,6 +270,17 @@ def test_every_choice_in_settings_is_one_eva_accepts(ui: Ui) -> None:
         ui.window.settings_page.assistant._events[event].click()
     muted = ui.controller.setting("sound.muted")
     assert isinstance(muted, list) and set(muted) == {event for event, _ in EVENTS}
+
+
+def test_the_model_that_measured_best_is_marked(ui: Ui) -> None:
+    ui.controller.ai.models = [
+        ModelInfo("qwen2.5:1.5b", 986_000_000),
+        ModelInfo("qwen3:4b-q4_K_M", 2_620_000_000),
+    ]
+    offered = dict(ui.window.settings_page.assistant._models())
+    assert offered["qwen3:4b-q4_K_M"] == "qwen3:4b-q4_K_M (2.6 GB, recommended)"
+    assert offered["qwen2.5:1.5b"] == "qwen2.5:1.5b (1.0 GB)"
+    assert ui.controller.setting("ai.model") == ""  # marked, never chosen for the owner
 
 
 def test_the_cores_look_follows_settings(ui: Ui) -> None:

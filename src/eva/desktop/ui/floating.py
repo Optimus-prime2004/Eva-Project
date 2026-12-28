@@ -13,7 +13,7 @@ from PySide6.QtCore import QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
-from eva.desktop.ui.captions import Captions, Levels, TalkButton
+from eva.desktop.ui.captions import Captions, TalkButton
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.replies import blocks
@@ -96,7 +96,6 @@ class FloatingAssistant(QWidget):
         )
         self._controller = controller
         self._on_open = on_open
-        self._levels = Levels()
         self._on_left = False  # the card's side
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
@@ -161,7 +160,7 @@ class FloatingAssistant(QWidget):
         controller.answer_changed.connect(self._show_said)
         controller.identity_changed.connect(self.sync)
         controller.voice.caption.connect(self.captions.show_caption)
-        controller.voice.loudness.connect(lambda v: self.core.set_sound(self._levels.add(v)))
+        controller.voice.sound.connect(self.core.set_sound)
         self._presence(controller.presence)
 
     @staticmethod
