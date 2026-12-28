@@ -19,14 +19,17 @@ from eva.core.ai.model import (
     ModelProblem,
     Reply,
 )
+from eva.core.ai.secrets import redact
 from eva.core.assistant.assistant import ATTACHMENT_CHARS, Assistant, SystemReport
 from eva.core.assistant.conversation import CommandService, Turn
+from eva.core.assistant.finding import Find, matching
 from eva.core.assistant.interpreter import (
     MAX_INPUT,
     ControlKind,
     RuleInterpreter,
     message_length,
 )
+from eva.core.assistant.planning import Save, planned
 from eva.core.assistant.plans import PlanAnswers
 from eva.core.assistant.samples import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
 from eva.core.audit.events import ChainResult, MacFn
@@ -43,6 +46,7 @@ from eva.core.domain.states import RequestState
 from eva.core.ids import display_id, new_id
 from eva.core.policy.decisions import Deny, PolicyContext
 from eva.core.policy.engine import PolicyEngine
+from eva.core.policy.files import LINES
 from eva.core.policy.preview import format_when
 from eva.core.policy.registry import default_registry
 from eva.core.ports import (
@@ -111,6 +115,7 @@ from eva.core.services.settings import (
     HOTKEY_CHOICES,
     MICROPHONE,
     RETENTION_CHOICES,
+    SCREEN,
     SOUND_EVENTS,
     TEXT_SCALES,
     THEMES,
@@ -119,10 +124,13 @@ from eva.core.services.settings import (
     valid_hotkey,
 )
 from eva.core.services.workspaces import (
+    SCREEN_ID,
+    SCREEN_NAME,
     Attachment,
     FileEntry,
     FolderError,
     FolderReader,
+    Match,
     Workspace,
     WorkspaceService,
     open_folder,
@@ -400,6 +408,8 @@ class EvaCore:
             verified=self.identity is IdentityState.READY,
             model=self._assistant.model,
             microphone=self._settings.get(MICROPHONE) is True,
+            screen=self._settings.get(SCREEN) is True,
+            programs=self._apps.available,
             workspaces=self._workspaces.available,
         )
 
@@ -929,6 +939,38 @@ class EvaCore:
         self._assistant.attach(attachment)
         return attachment
 
+    def file_opener(self, workspace_id: str, path: str) -> Callable[[], Attachment]:
+        """The same in two steps, for a file that takes a while: read it on another thread..."""
+        return self._workspaces.opener(workspace_id, path, ATTACHMENT_CHARS)
+
+    def file_opened(self, attachment: Attachment) -> None:
+        """...and then use it, if its folder is still open to Eva."""
+        self._workspaces.attached(attachment)
+        self._assistant.interrupt()
+        self._assistant.attach(attachment)
+
+    def attach_screen(self, text: str) -> Attachment | None:
+        """The owner picked a part of the screen and this stood in it: the next messages are about
+        it. The picture is gone already, and the text stays in memory only. None: no text."""
+        self._require_visible()
+        if self._settings.get(SCREEN) is not True:
+            raise SettingError("the screen is switched off")
+        clean, removed = redact(text[: ATTACHMENT_CHARS * 4])
+        if not clean.strip():
+            return None
+        short = clean[:ATTACHMENT_CHARS]
+        attachment = Attachment(SCREEN_ID, SCREEN_NAME, short, removed, len(clean) > len(short))
+        with self._store.transaction() as tx:
+            self._recorder.record(tx, self._clock.now(), "security", action_type="screen.read")
+        self._assistant.interrupt()
+        self._assistant.attach(attachment)
+        return attachment
+
+    def read_event(self, text: str) -> Save | None:
+        """A calendar entry typed as one line, like "dentist tomorrow at 5 pm"."""
+        plan = planned(f"schedule {text}", self._clock.now(), self._zone)
+        return plan if isinstance(plan, Save) and plan.at is not None else None
+
     def detach_file(self) -> None:
         self._assistant.attach(None)
 
@@ -1172,12 +1214,16 @@ __all__ = [
     "HELP_TEXT",
     "HOTKEY_CHOICES",
     "LEAVE_PRIVATE",
+    "LINES",
     "MAX_INPUT",
     "MICROPHONE",
     "NEW_RECOVERY_CODE",
     "PROBLEM_TEXT",
     "RESUME",
     "RETENTION_CHOICES",
+    "SCREEN",
+    "SCREEN_ID",
+    "SCREEN_NAME",
     "SOUND_EVENTS",
     "TEXT_SCALES",
     "THEMES",
@@ -1199,6 +1245,7 @@ __all__ = [
     "EvaCore",
     "FileChange",
     "FileEntry",
+    "Find",
     "FolderError",
     "HelloReply",
     "HelloStatus",
@@ -1209,6 +1256,7 @@ __all__ = [
     "LanguageModel",
     "Launcher",
     "LockedError",
+    "Match",
     "Memory",
     "MemoryRefusedError",
     "ModelError",
@@ -1226,6 +1274,7 @@ __all__ = [
     "RetentionPreview",
     "RetentionResult",
     "RetentionStatus",
+    "Save",
     "SettingError",
     "SetupNeededError",
     "TickReport",
@@ -1233,6 +1282,8 @@ __all__ = [
     "Workspace",
     "add_app",
     "approval_of",
+    "format_when",
+    "matching",
     "message_length",
     "open_folder",
     "setting_change",

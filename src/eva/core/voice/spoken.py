@@ -59,12 +59,25 @@ def language_code(text: str) -> str:
     return "ta" if detect(text) is Language.TAMIL else "en"
 
 
+def first_short(parts: list[str]) -> list[str]:
+    """The same, with a long first piece cut at a comma, so that Eva starts to talk sooner."""
+    cut = re.search(r"(?<=[,;:])\s", parts[0][20:]) if parts and len(parts[0]) > 60 else None
+    if cut:
+        at = 20 + cut.start()
+        return [parts[0][:at], parts[0][at:].strip(), *parts[1:]]
+    return parts
+
+
 def pick_voice(voices: list[Voice], wanted: str, text: str) -> Voice | None:
-    """The owner's voice if it speaks the language of ``text``, else the best that does: a woman's
-    voice, Indian English first. None: no voice here can say it."""
+    """The owner's voice if it speaks the language of ``text``, else the best that does: a trained
+    one, a woman's, Indian English first. None: no voice here can say it."""
     able = [v for v in voices if v.language.casefold().startswith(language_code(text))]
+    if detect(text) is Language.TANGLISH:  # an English voice can't pronounce it
+        able = [v for v in voices if v.tanglish] or able
     for voice in able:
         if voice.id == wanted or voice.name == wanted:
             return voice
-    able.sort(key=lambda v: (not v.female, not v.language.casefold().endswith("-in")))
+    able.sort(
+        key=lambda v: (not v.natural, not v.female, not v.language.casefold().endswith("-in"))
+    )
     return able[0] if able else None

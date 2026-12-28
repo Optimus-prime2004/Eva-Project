@@ -32,10 +32,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eva.core.application import HelloStatus, RequestView
+from eva.core.application import LINES, HelloStatus, RequestView
 from eva.core.domain.states import RequestState
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.controller import BUSY, NOT_VERIFIED, WAITING, problem_text
+from eva.desktop.ui.diff_view import DiffView
 from eva.desktop.ui.widgets import (
     IconLabel,
     button,
@@ -59,10 +60,11 @@ CLOSED_TEXT = {
     RequestState.DENIED: "You denied this request. Nothing was changed.",
     RequestState.AUTHORIZED: "Approved once.",
     RequestState.COMPLETED: "Approved once. Done.",
-    RequestState.FAILED: "This request could not be completed. Nothing was changed.",
+    RequestState.FAILED: "This request could not be completed. Home says why.",
 }
-EXACT_ROWS = frozenset({"Reminder"})  # shown verbatim, in the mono face
-PRIMARY_ROWS = frozenset({"Reminder", "When", "Effect"})  # what approving does
+EXACT_ROWS = frozenset({"Reminder", "File"})  # shown verbatim, in the mono face
+# What approving does:
+PRIMARY_ROWS = frozenset({"Reminder", "When", "Effect", "Program", "File", LINES})
 URGENT_SECONDS = 30
 ASKING_TEXT = (
     "Answer the Windows Hello prompt to approve this request. It may be behind this window. "
@@ -82,6 +84,9 @@ ROW_ICONS = {
     "Data shared": "shield",
     "Cost": "info",
     "Requested from": "keyboard",
+    "Workspace": "folder",
+    "Change": "file",
+    "Passed to it": "send",
 }
 
 
@@ -169,6 +174,7 @@ class ApprovalWindow(QWidget):
         # What will happen comes first and largest; everything else about the request follows,
         # quieter but complete.
         self._values: dict[str, QLabel] = {}
+        self.lines: DiffView | None = None  # every changed line of a file
         self._primary = [name for name, _ in view.rows if name in PRIMARY_ROWS]
         first = QFrame()
         first.setProperty("exact", True)
@@ -279,7 +285,12 @@ class ApprovalWindow(QWidget):
 
     def shown_rows(self) -> list[tuple[str, str]]:
         """Every detail as shown, in the order the core sent them."""
-        return [(name, self._values[name].text()) for name, _ in self._view.rows]
+        return [
+            (name, self.lines.toPlainText())
+            if name == LINES and self.lines is not None
+            else (name, self._values[name].text())
+            for name, _ in self._view.rows
+        ]
 
     def primary_names(self) -> list[str]:
         return list(self._primary)
@@ -291,6 +302,11 @@ class ApprovalWindow(QWidget):
         row = QVBoxLayout()
         row.setSpacing(2)
         row.addWidget(label(name, role="field"))
+        if name == LINES:
+            self.lines = DiffView(value)
+            row.addWidget(self.lines)
+            self._first.addLayout(row)
+            return
         shown = wrapped(value, role="exact" if name in EXACT_ROWS else "value")
         exact = ", exact text" if name in EXACT_ROWS else ""
         shown.setAccessibleDescription(f"{name}{exact}")

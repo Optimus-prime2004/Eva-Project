@@ -277,7 +277,7 @@ class FloatingAssistant(QWidget):
     def _show_said(self, *_: object) -> None:
         """The answer being written, or the last one. Nothing while locked, paused or private."""
         c = self._controller
-        text = c.answer or next((m.text for m in reversed(c.messages) if m.author == "eva"), "")
+        text = c.answer or next((m.plain for m in reversed(c.messages) if m.author == "eva"), "")
         if c.locked or c.paused or c.private:
             text = ""
         parts = (part if kind is None else CODE for kind, part in blocks(text))

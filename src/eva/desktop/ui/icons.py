@@ -213,6 +213,18 @@ def _clock() -> _Shape:
     return _Shape().circle(12, 12, 9).line(12, 7, 12, 12, 15.5, 14)
 
 
+def _calendar() -> _Shape:
+    shape = _Shape().closed(4, 6, 20, 6, 20, 20, 4, 20)
+    return shape.line(4, 10.5, 20, 10.5).line(8.5, 3.5, 8.5, 7.5).line(15.5, 3.5, 15.5, 7.5)
+
+
+def _pick() -> _Shape:
+    """The corners of a frame around a line of text."""
+    shape = _Shape().line(4, 8.5, 4, 4, 8.5, 4).line(15.5, 4, 20, 4, 20, 8.5)
+    shape.line(20, 15.5, 20, 20, 15.5, 20).line(8.5, 20, 4, 20, 4, 15.5)
+    return shape.line(8, 10, 16, 10).line(8, 14, 13, 14)
+
+
 def _chevron_left() -> _Shape:
     return _Shape().line(14.5, 6, 8.5, 12, 14.5, 18)
 
@@ -403,6 +415,8 @@ _ICONS: dict[str, Callable[[], _Shape]] = {
     "alert": _alert,
     "info": _info,
     "clock": _clock,
+    "calendar": _calendar,
+    "pick": _pick,
     "chevron_left": _chevron_left,
     "chevron_right": _chevron_right,
     "chevron_down": _chevron_down,

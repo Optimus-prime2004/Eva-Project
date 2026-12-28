@@ -10,6 +10,7 @@ from __future__ import annotations
 import threading
 from bisect import bisect_right
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -18,13 +19,14 @@ from PySide6.QtCore import QObject, Signal
 from eva.core.voice import (
     PROBLEM_TEXT,
     Heard,
+    Speech,
     SpeechToText,
     TextToSpeech,
     Voice,
     VoiceError,
     VoiceProblem,
-    Word,
     envelope,
+    first_short,
     level,
     pick_voice,
     pieces,
@@ -88,6 +90,7 @@ class VoiceSettings:
     sound_set: str = "minimal"
     start_set: str = "cinematic"
     muted: tuple[str, ...] = ()
+    language: str = "auto"  # what the owner speaks
 
 
 @dataclass(frozen=True)
@@ -145,6 +148,11 @@ class VoiceDesk(QObject):
     def languages(self) -> tuple[str, ...]:
         return self._kit.recogniser.languages if self._kit.recogniser else ()
 
+    @property
+    def natural(self) -> bool:
+        """Eva has trained voices, not only those of Windows."""
+        return any(voice.natural for voice in self.voices)
+
     def inputs(self) -> list[str]:
         """Their names only; asking doesn't open a microphone."""
         return self._kit.microphone.devices() if self._kit.microphone else []
@@ -167,9 +175,11 @@ class VoiceDesk(QObject):
     # -- what is allowed --------------------------------------------------------------------------
 
     def set_open(self, is_open: bool) -> None:
-        self._open = is_open
+        was, self._open = self._open, is_open
         if not is_open:
             self.silence()
+            if was:
+                self._release()  # what was said or heard leaves the memory of the engines too
 
     def configure(self, settings: VoiceSettings) -> None:
         was, self.settings = self.settings, settings
@@ -179,6 +189,11 @@ class VoiceDesk(QObject):
             self.hush()
         if was.sounds and not settings.sounds:
             self._chime += 1
+
+    def _release(self) -> None:
+        for engine in (self._kit.recogniser, self._kit.voices):
+            if engine is not None:
+                engine.release()
 
     def silence(self) -> None:
         """Lock, Pause and Stop: nothing is recorded or heard from now on."""
@@ -204,7 +219,7 @@ class VoiceDesk(QObject):
         turn, hold = self._turn, self._hold
         held = self._held = threading.Event()
         held.set()
-        device = self.settings.input
+        device, language = self.settings.input, self.settings.language
 
         def allowed() -> bool:
             return self._turn == turn and self.settings.microphone and self._open
@@ -231,7 +246,9 @@ class VoiceDesk(QObject):
             elif not speech:
                 done(None, VoiceError(VoiceProblem.NOTHING_HEARD))
             elif self._turn == turn:
-                self._mind.submit(lambda: recogniser.hear(speech, lambda: not allowed()), done)
+                self._mind.submit(
+                    lambda: recogniser.hear(speech, lambda: not allowed(), language), done
+                )
 
         def done(heard: Heard | None, problem: Exception | None) -> None:
             if self._turn != turn:
@@ -290,7 +307,7 @@ class VoiceDesk(QObject):
         if not (settings.speak or trial):
             return
         self.hush()
-        turn, parts = self._turn, pieces(speakable(text))
+        turn, parts = self._turn, first_short(pieces(speakable(text)))
         if not parts:
             return
         self._set_speaking(True)
@@ -300,35 +317,23 @@ class VoiceDesk(QObject):
 
         def work() -> None:
             known = self.voices or engine.voices()
-            missing = False
-            for part in parts:
-                if stopped():
-                    return
-                voice = pick_voice(known, settings.voice, part)
-                if voice is None:
-                    missing = True
-                    continue
-                speech = engine.say(part, voice.id, settings.speed)
-                loud = envelope(speech.pcm, speech.rate, _STEP)
-                starts = [word.at for word in speech.words]
-
-                def at(
-                    seconds: float,
-                    part: str = part,
-                    loud: list[float] = loud,
-                    starts: list[float] = starts,
-                    words: tuple[Word, ...] = speech.words,
-                ) -> None:
-                    index = min(len(loud) - 1, int(seconds / _STEP))
-                    word = bisect_right(starts, seconds) - 1
-                    now = Caption(part)
-                    if word >= 0:
-                        found = words[word]
-                        now = Caption(part, found.start, found.length)
-                    self._mouth.post(lambda: self._said(turn, loud[index], now))
-
-                sound = scaled(speech.pcm, settings.volume)
-                speakers.play(sound, speech.rate, device=settings.output, stopped=stopped, at=at)
+            ready = [(part, v) for part in parts if (v := pick_voice(known, settings.voice, part))]
+            missing = len(ready) < len(parts)
+            # The next piece is made while this one is heard, so that there is no gap between them.
+            ahead = ThreadPoolExecutor(1, "eva-voice-ahead")
+            try:
+                made: Future[Speech] | None = None
+                for i, (part, voice) in enumerate(ready):
+                    if stopped():
+                        return
+                    speech = made.result() if made else engine.say(part, voice.id, settings.speed)
+                    if i + 1 < len(ready):
+                        after, its_voice = ready[i + 1]
+                        made = ahead.submit(engine.say, after, its_voice.id, settings.speed)
+                    if speech.pcm:
+                        self._play(speakers, speech, part, turn, stopped)
+            finally:
+                ahead.shutdown(wait=False, cancel_futures=True)
             if missing and not stopped():
                 raise VoiceError(VoiceProblem.NO_VOICE)
 
@@ -343,6 +348,26 @@ class VoiceDesk(QObject):
                 raise problem  # for the log
 
         self._mouth.submit(work, done)
+
+    def _play(
+        self, speakers: Player, speech: Speech, part: str, turn: int, stopped: Callable[[], bool]
+    ) -> None:
+        """On the voice's thread: play one piece, and tell what is being said."""
+        loud = envelope(speech.pcm, speech.rate, _STEP)
+        starts = [word.at for word in speech.words]
+
+        def at(seconds: float) -> None:
+            index = min(len(loud) - 1, int(seconds / _STEP))
+            word = bisect_right(starts, seconds) - 1
+            now = Caption(part)
+            if word >= 0:
+                found = speech.words[word]
+                now = Caption(part, found.start, found.length)
+            self._mouth.post(lambda: self._said(turn, loud[index], now))
+
+        sound = scaled(speech.pcm, self.settings.volume)
+        device = self.settings.output
+        speakers.play(sound, speech.rate, device=device, stopped=stopped, at=at)
 
     def _said(self, turn: int, loud: float, now: Caption) -> None:
         if self._turn == turn and self.speaking:
@@ -394,5 +419,6 @@ class VoiceDesk(QObject):
             self.chime("shutdown")
             self._bell.close(1.5)
         self._chime += 1
+        self._release()
         for worker in (self._ears, self._mind, self._mouth, self._bell):
             worker.close()

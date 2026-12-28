@@ -3,8 +3,8 @@
     .venv\\Scripts\\python.exe scripts\\get_speech.py [--dir D:\\eva-speech]
 
 Nothing goes into Windows, Eva's own environment or Git. Every file is pinned by revision, size and
-SHA-256 (requirements/speech-models.json, requirements/speech.lock). A file that is already there and
-right is not fetched again; one that is wrong is refused, never used. No downloaded code is run:
+SHA-256 (requirements/speech-models.json, requirements/speech.lock). A file that is already there
+and right is not fetched again; one that is wrong is refused, never used. No downloaded code is run:
 the models are data, and the engine is the published wheel. To undo all of it, delete the folder.
 """
 
@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HOST = "https://huggingface.co"
 BUDGET = 1_000_000_000
+PIPER = "ta_IN-rasa_female-medium"
 
 
 def digest(path: Path) -> str:
@@ -62,10 +63,48 @@ def engine(home: Path) -> None:
         subprocess.run([sys.executable, "-m", "venv", str(home / "venv")], check=True)
     lock = ROOT / "requirements" / "speech.lock"
     subprocess.run(
-        [str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
-        + ["--require-hashes", "--only-binary=:all:", "--no-deps", "-r", str(lock)],
+        [
+            str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+            "--require-hashes", "--only-binary=:all:", "--no-deps", "-r", str(lock),
+        ],
         check=True,
+    )  # fmt: skip
+
+
+def _number(value: int) -> bytes:
+    out = b""
+    while value > 127:
+        out, value = out + bytes([value & 127 | 128]), value >> 7
+    return out + bytes([value])
+
+
+def _field(number: int, body: bytes) -> bytes:
+    return _number(number << 3 | 2) + _number(len(body)) + body
+
+
+def prepare(models: Path) -> None:
+    """Two small steps the engine needs, done on this PC. Nothing in a model is changed."""
+    # The Tamil voice comes without the notes about itself that the engine reads: add them.
+    piper = models / "piper-ta"
+    config = json.loads((piper / f"{PIPER}.onnx.json").read_text(encoding="utf-8"))
+    notes = {
+        "model_type": "vits", "comment": "piper", "language": "Tamil", "voice": "ta",
+        "has_espeak": "1", "n_speakers": "1", "sample_rate": str(config["audio"]["sample_rate"]),
+    }  # fmt: skip
+    added = b"".join(
+        _field(14, _field(1, k.encode()) + _field(2, v.encode())) for k, v in notes.items()
     )
+    (piper / "eva-ta.onnx").write_bytes((piper / f"{PIPER}.onnx").read_bytes() + added)
+    symbols = "".join(f"{s} {ids[0]}\n" for s, ids in config["phoneme_id_map"].items())
+    (piper / "tokens.txt").write_text(symbols, encoding="utf-8", newline="\n")
+    # The word list in order, so that Eva can look a word up without loading all of it.
+    kokoro = models / "kokoro"
+    words: dict[bytes, bytes] = {}
+    for line in (kokoro / "lexicon-us-en.txt").read_bytes().splitlines():
+        word, _, said = line.partition(b" ")
+        words.setdefault(word, said.replace(b" ", b""))
+    lines = [word + b" " + said for word, said in sorted(words.items())]
+    (kokoro / "words.txt").write_bytes(b"\n".join(lines) + b"\n")
 
 
 def main() -> None:
@@ -88,6 +127,7 @@ def main() -> None:
         for line in pool.map(lambda job: fetch(*job), jobs):
             print(line)
     engine(home)
+    prepare(home / "models")
     print("Ready.")
 
 

@@ -25,6 +25,7 @@ from eva.desktop.ui.widgets import IconButton, ink, label
 NAV = (
     ("home", "Home"),
     ("bell", "Reminders"),
+    ("calendar", "Planner"),
     ("bookmark", "Memory"),
     ("folder", "Workspaces"),
     ("activity", "Activity"),

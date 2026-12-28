@@ -24,6 +24,20 @@ class Find:
     inside: str = ""  # in the file's text
 
 
+def matching(paths: list[tuple[str, float]], find: Find) -> list[str]:
+    """Of (path, when it was changed): those that fit, the best first and then the newest."""
+    wanted = [w for w in re.split(r"[\s_.\-]+", find.words.casefold()) if w]
+    found: list[tuple[bool, float, str]] = []
+    for path, changed in paths:
+        low = path.casefold()
+        if find.kinds and not low.endswith(find.kinds):
+            continue
+        if all(word in low for word in wanted):
+            name = low.replace("\\", "/").rsplit("/", 1)[-1]
+            found.append((not all(word in name for word in wanted), -changed, path))
+    return [path for _, _, path in sorted(found)]
+
+
 _KIND = r"(?P<k>pdf|word|docx|document|python|java|javascript|typescript|sql|text|markdown|csv|json|config)"
 _FILE = r"(?:files?|documents?|pdfs?)"
 _VERB = r"(?:find|search(?:\s+for)?|look\s+for|locate|show(?:\s+me)?|open|get|which\s+is|what(?:'s|\s+is))"

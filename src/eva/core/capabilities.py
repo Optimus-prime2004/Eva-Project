@@ -52,6 +52,8 @@ def capabilities(
     model: str | None = None,
     microphone: bool = False,
     workspaces: bool = False,
+    screen: bool = False,
+    programs: bool = False,
 ) -> tuple[Capability, ...]:
     """``model``: the local AI model the owner chose, if any."""
     now = {"approvals": DEMO_CHECK if demo else HELLO_CHECK if verified else HELLO_MISSING}
@@ -71,7 +73,19 @@ def capabilities(
             "files",
             "Workspace files",
             _ON,
-            "Read only, one file at a time, in folders you opened to Eva.",
+            "In folders you opened to Eva. It reads the files you choose, and changes one only "
+            "when you approve every changed line.",
+        )
+    if screen:
+        now["screen"] = Capability(
+            "screen",
+            "Reading the screen",
+            _ON,
+            "Only the part you pick, each time you pick it. The picture is never kept.",
+        )
+    if programs:
+        now["apps"] = Capability(
+            "apps", "Opening programs", _ON, "Only programs on Eva's list, each time you approve."
         )
     return tuple(now.get(c.key, c) for c in _CAPABILITIES)
 

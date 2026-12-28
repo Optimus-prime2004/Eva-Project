@@ -52,7 +52,7 @@ from eva.core.policy.preview import clock_text
 from eva.core.services.apps import AppService
 from eva.core.services.controls import LockedError
 from eva.core.services.memory import MemoryRefusedError, MemoryService, check_memory
-from eva.core.services.workspaces import Attachment
+from eva.core.services.workspaces import SCREEN_ID, Attachment
 
 MAX_TALK = 6000  # characters a message may have when a model can read it
 OFF = "off"
@@ -373,8 +373,9 @@ class Assistant:
             fact = check_memory(fact[:1].upper() + fact[1:])
         except MemoryRefusedError as refused:
             return Turn(str(refused))
-        question = ASK_TO_SAVE_HERE if self._about else ASK_TO_SAVE
-        return Turn(question, memory=fact, project=self._about)
+        project = "" if self._about == SCREEN_ID else self._about
+        question = ASK_TO_SAVE_HERE if project else ASK_TO_SAVE
+        return Turn(question, memory=fact, project=project)
 
     # -- what a model answered ------------------------------------------------------------------
 

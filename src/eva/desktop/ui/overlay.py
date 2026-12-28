@@ -362,7 +362,7 @@ class Overlay(QWidget):
     def _answered(self) -> None:
         messages = self._controller.messages
         if self._asked and messages and messages[-1].author == "eva":
-            self._show_answer(messages[-1].text)
+            self._show_answer(messages[-1].plain)
 
     def _caption(self, now: Caption | None) -> None:
         showed = self.captions.isVisible()

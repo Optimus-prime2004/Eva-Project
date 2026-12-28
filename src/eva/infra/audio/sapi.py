@@ -166,6 +166,9 @@ class WindowsVoices:
                 found.setdefault(name, voice)  # the newer kind comes first
         return list(found.values())
 
+    def release(self) -> None:
+        pass  # nothing stays between two calls
+
     def say(self, text: str, voice: str, speed: int) -> Speech:
         try:
             with com() as scope:
@@ -209,7 +212,7 @@ class WindowsRecogniser:
     def release(self) -> None:
         pass  # it is made for each recording and gone after it
 
-    def hear(self, pcm: bytes, canceled: Callable[[], bool]) -> Heard:
+    def hear(self, pcm: bytes, canceled: Callable[[], bool], language: str = "auto") -> Heard:
         if self._path is None:
             raise VoiceError(VoiceProblem.NO_ENGINE)
         try:

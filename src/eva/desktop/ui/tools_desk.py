@@ -1,0 +1,425 @@
+"""What Eva can do besides reminders: the planner, the focus timer, programs, finding and changing
+files, and reading a part of the screen. The controller owns one; pages talk to it."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QObject, Signal
+
+from eva.core.application import (
+    SCREEN_ID,
+    App,
+    AppError,
+    Attachment,
+    EvaCore,
+    FileChange,
+    FileEntry,
+    Find,
+    FolderError,
+    Item,
+    Kind,
+    LockedError,
+    Match,
+    PlannerError,
+    Save,
+    SetupNeededError,
+    Turn,
+    Workspace,
+    add_app,
+    matching,
+)
+from eva.core.code.changes import compare, put_back
+from eva.desktop.ui.screen_desk import ScreenDesk
+from eva.desktop.ui.worker import Worker
+
+if TYPE_CHECKING:
+    from eva.desktop.ui.controller import DesktopController
+
+CLOSED = "Eva can't do that now. Unlock and resume it first."
+SETUP = "Set up Windows Hello first."
+NO_WORKSPACE = "Eva can look only in folders you open to it. Add one under Workspaces."
+NOT_FOUND = "I found no file like that in your workspaces."
+FOCUS_OVER = "Your focus time is over. Take a break."
+NO_TEXT = "I found no text in that part of the screen."
+SCREEN_READ = (
+    "I read the text in the part you picked, and the picture is gone. Ask me about it: what it "
+    "says, what an error means, or for the code in it. Reading a screen can get letters wrong."
+)
+UNSURE = (
+    "I can't tell which part of the file this belongs to, so I won't guess. Copy it, or ask for "
+    "the whole function or file."
+)
+MOST_FOUND = 8
+
+
+@dataclass(frozen=True)
+class Found:
+    workspace_id: str
+    workspace: str
+    path: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Change:
+    """A corrected piece of code, put into the file it is about."""
+
+    workspace_id: str
+    path: str
+    old: str
+    new: str
+    summary: str
+    lines: str
+
+
+class ToolsDesk(QObject):
+    planner_changed = Signal()
+    programs_changed = Signal()
+    focus_changed = Signal()
+    focus_over = Signal()
+    busy_changed = Signal()
+
+    def __init__(self, controller: DesktopController, core: EvaCore, screen: ScreenDesk) -> None:
+        super().__init__(controller)
+        self._controller = controller
+        self._core = core
+        self._worker = Worker("eva-finding", self)
+        self._round = 0
+        self._opening = 0
+        self._finds = self._opens = False
+        self.screen = screen
+        screen.changed.connect(self.busy_changed)
+
+    @property
+    def busy(self) -> bool:
+        return self._finds or self._opens or self.screen.reading
+
+    def _now_busy(self, *, finds: bool | None = None, opens: bool | None = None) -> None:
+        before = self.busy
+        self._finds = self._finds if finds is None else finds
+        self._opens = self._opens if opens is None else opens
+        if self.busy != before:
+            self.busy_changed.emit()
+
+    # -- the planner ------------------------------------------------------------------------------
+
+    def items(self, kind: Kind) -> list[Item] | None:
+        """None while they are closed."""
+        try:
+            return self._core.planner.all(kind)
+        except LockedError:
+            return None
+
+    def save(self, plan: Save) -> tuple[bool, str]:
+        """The owner pressed Save. What happened, in words."""
+        return self._change(
+            lambda: self._core.planner.add(plan.kind, plan.text, plan.at),
+            "Saved. It is on the Planner page.",
+        )
+
+    def add(self, kind: Kind, text: str) -> tuple[bool, str]:
+        """From the Planner page. A calendar entry says its day and time in the same line."""
+        plan: Save | None = Save(kind, text)
+        if kind is Kind.EVENT:
+            plan = self._core.read_event(text)
+            if plan is None:
+                return False, "Say when, for example: dentist tomorrow at 5 pm."
+            if plan.at is not None and plan.at <= self._core.now():
+                return False, "That time has already passed."
+        return self.save(plan) if plan else (False, "")
+
+    def edit(self, item_id: str, text: str) -> tuple[bool, str]:
+        return self._change(lambda: self._core.planner.edit(item_id, text), "Changed.")
+
+    def set_done(self, item_id: str, done: bool) -> tuple[bool, str]:
+        said = "Done." if done else "Open again."
+        return self._change(lambda: self._core.planner.set_done(item_id, done), said)
+
+    def delete(self, item_id: str) -> tuple[bool, str]:
+        return self._change(lambda: self._core.planner.delete(item_id), "Deleted.")
+
+    def delete_done(self) -> tuple[bool, str]:
+        return self._change(self._core.planner.delete_done, "Deleted.")
+
+    def _change(self, change: Callable[[], object], said: str) -> tuple[bool, str]:
+        try:
+            result = change()
+        except SetupNeededError:
+            return False, SETUP
+        except LockedError:
+            return False, CLOSED
+        except PlannerError as refused:
+            return False, str(refused)
+        self.planner_changed.emit()
+        self._controller.activity_changed.emit()
+        return (True, said) if result is not False else (False, "It isn't there any more.")
+
+    def remind(self, text: str, at: datetime) -> None:
+        self._ask(lambda: self._core.request_reminder(text, at))
+
+    # -- the focus timer --------------------------------------------------------------------------
+
+    def focus_left(self) -> int | None:
+        """Whole minutes, rounded up. None when it isn't running."""
+        left = self._core.focus.left(self._core.now())
+        return None if left is None else -int(-left.total_seconds() // 60)
+
+    def start_focus(self, minutes: int) -> None:
+        self._core.focus.start(minutes, self._core.now())
+        self._focus_moved()
+
+    def stop_focus(self) -> None:
+        self._core.focus.stop()
+        self._focus_moved()
+
+    def _focus_moved(self) -> None:
+        self.focus_changed.emit()
+        self._controller.reminders_changed.emit()  # the next wake-up may be another one
+
+    def tick(self) -> None:
+        if self._core.focus.ended(self._core.now()):
+            self._controller.say(FOCUS_OVER)
+            self._controller.voice.chime("reminder")
+            self.focus_changed.emit()
+            self.focus_over.emit()
+        elif self._core.focus.running:
+            self.focus_changed.emit()
+
+    # -- programs ---------------------------------------------------------------------------------
+
+    def programs(self) -> list[App] | None:
+        try:
+            return self._core.apps.all()
+        except LockedError:
+            return None
+
+    def add_program(self, path: str, done: Callable[[App | None, str], None]) -> None:
+        try:
+            program = self._core.apps.check(path)
+        except AppError as refused:
+            done(None, str(refused))
+            return
+        except LockedError:
+            done(None, CLOSED)
+            return
+
+        def added(app: App | None, problem: str) -> None:
+            self.programs_changed.emit()
+            self._controller.activity_changed.emit()
+            done(app, problem)
+
+        self._controller.with_owner(
+            add_app(program), lambda proof: self._core.apps.add(program, proof), added
+        )
+
+    def remove_program(self, app_id: str) -> None:
+        try:
+            self._core.apps.remove(app_id)
+        except LockedError:
+            return
+        self.programs_changed.emit()
+        self._controller.activity_changed.emit()
+
+    def open_program(self, app_id: str) -> None:
+        self._ask(lambda: self._core.request_app(app_id))
+
+    def _ask(self, request: Callable[[], Turn]) -> None:
+        """From a button: show the approval, or why there is none."""
+        try:
+            turn = request()
+        except SetupNeededError:
+            turn = Turn(SETUP)
+        except LockedError:
+            turn = Turn(CLOSED)
+        self._controller.take(turn)
+
+    # -- finding files ----------------------------------------------------------------------------
+
+    def find(self, wanted: Find) -> None:
+        """Look on another thread. Only the owner sees the names; no model does."""
+        self._round += 1
+        now = self._round
+        try:
+            places = self._places()
+            looks = [
+                (
+                    place,
+                    self._core.workspaces.look(place.id),
+                    self._core.workspaces.search(
+                        place.id, wanted.inside, lambda: self._round != now
+                    ),
+                )
+                for place in places
+            ]
+        except (FolderError, LockedError) as refused:
+            self._controller.say(str(refused) if isinstance(refused, FolderError) else CLOSED)
+            return
+        if not places:
+            self._controller.say(NO_WORKSPACE)
+            return
+
+        def look() -> list[Found]:
+            found: list[Found] = []
+            for place, files, inside in looks:
+                if self._round != now:
+                    break
+                try:
+                    found += _named(place, files(), wanted) if not wanted.inside else _holding(
+                        place, inside(), wanted
+                    )  # fmt: skip
+                except FolderError:
+                    continue
+            return found
+
+        def done(found: list[Found] | None, problem: Exception | None) -> None:
+            if self._round != now:
+                return
+            self._controller.show_note("")
+            self._now_busy(finds=False)
+            if problem is not None:
+                self._controller.say("Something went wrong while I looked.")
+                raise problem  # for the log
+            files = found or []
+            if not files:
+                self._controller.say(NOT_FOUND)
+                return
+            shown = tuple(files[: 1 if wanted.newest and len(places) == 1 else MOST_FOUND])
+            count = "1 file" if len(files) == 1 else f"{len(files)} files"
+            head = "The newest one:" if wanted.newest else f"I found {count}:"
+            self._controller.say(head, found=shown)
+
+        self._controller.show_note("Looking through your workspaces")
+        self._now_busy(finds=True)
+        self._worker.submit(look, done)
+
+    def _places(self) -> list[Workspace]:
+        """While a conversation is about one workspace, only that one."""
+        attached = self._controller.attached
+        every = self._core.workspaces.all()
+        if attached is None or attached.workspace_id == SCREEN_ID:
+            return every
+        return [w for w in every if w.id == attached.workspace_id]
+
+    def open_file(
+        self, workspace_id: str, path: str, done: Callable[[Attachment | None, str], None]
+    ) -> None:
+        """Read a file on another thread: a PDF may take a while."""
+        self._opening += 1
+        now = self._opening
+        try:
+            read = self._core.file_opener(workspace_id, path)
+        except (FolderError, LockedError) as refused:
+            done(None, str(refused) if isinstance(refused, FolderError) else CLOSED)
+            return
+
+        def opened(attachment: Attachment | None, problem: Exception | None) -> None:
+            if self._opening != now:
+                return
+            self._now_busy(opens=False)
+            if isinstance(problem, FolderError):
+                done(None, str(problem))
+            elif problem is not None:
+                done(None, "Eva couldn't read that file.")
+                raise problem  # for the log
+            else:
+                done(attachment, "")
+
+        self._now_busy(opens=True)
+        self._worker.submit(read, opened)
+
+    def stop_finding(self) -> None:
+        self._round += 1
+        self._now_busy(finds=False)
+
+    def cancel(self) -> None:
+        """Lock, Pause, Stop, a new conversation: whatever is still under way no longer counts."""
+        self.stop_finding()
+        self._opening += 1
+        self._now_busy(opens=False)
+        self.screen.cancel()
+
+    # -- changing a file --------------------------------------------------------------------------
+
+    def prepare(self, code: str, workspace_id: str, path: str) -> Change | str:
+        """What the file would look like with ``code`` in it, or why Eva can't tell."""
+        try:
+            _, old = self._core.workspaces.exact(workspace_id, path)
+        except FolderError as refused:
+            return str(refused)
+        except LockedError:
+            return CLOSED
+        new = put_back(old, code)
+        if new is None:
+            return UNSURE
+        if new == old:
+            return "The file already says exactly this."
+        difference = compare(old, new)
+        lines = "\n".join(difference.lines)
+        return Change(workspace_id, path, old, new, difference.summary, lines)
+
+    def ask_change(self, change: Change) -> None:
+        self._ask(
+            lambda: self._core.request_file_change(
+                change.workspace_id, change.path, change.old, change.new
+            )
+        )
+
+    def file_changes(self, workspace_id: str) -> list[FileChange]:
+        try:
+            return self._core.file_changes(workspace_id)
+        except LockedError:
+            return []
+
+    def undo(self, change_id: str) -> None:
+        self._ask(lambda: self._core.request_undo(change_id))
+
+    # -- the screen -------------------------------------------------------------------------------
+
+    @property
+    def may_read_screen(self) -> bool:
+        return self.screen.available and self._controller.setting("screen.on") is True
+
+    def read_screen(self) -> None:
+        """The owner pressed the button: let them pick a part. Never from a message."""
+        controller = self._controller
+        if not self.may_read_screen or controller.locked or controller.paused:
+            return
+
+        def done(text: str | None, problem: str) -> None:
+            if text is None:
+                if problem:
+                    controller.say(problem)
+                return
+            try:
+                attachment = self._core.attach_screen(text)
+            except LockedError:
+                return
+            if attachment is None:
+                controller.say(NO_TEXT)
+            else:
+                controller.opened(SCREEN_READ)
+
+        self.screen.pick(done)
+
+    def close(self) -> None:
+        self.cancel()
+        self._worker.close()
+        self.screen.close()
+
+
+def _named(place: Workspace, files: list[FileEntry], wanted: Find) -> list[Found]:
+    paths = matching([(f.path, f.changed) for f in files], wanted)
+    return [Found(place.id, place.name, path) for path in paths]
+
+
+def _holding(place: Workspace, matches: list[Match], wanted: Find) -> list[Found]:
+    found: dict[str, Found] = {}
+    for match in matches:
+        if not wanted.kinds or match.path.casefold().endswith(wanted.kinds):
+            note = f"line {match.line}"
+            found.setdefault(match.path, Found(place.id, place.name, match.path, note))
+    return list(found.values())

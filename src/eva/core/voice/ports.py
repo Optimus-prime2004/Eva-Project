@@ -43,7 +43,11 @@ class SpeechToText(Protocol):
         """Languages it understands, such as ("en",). Never more than it really does."""
         ...
 
-    def hear(self, pcm: bytes, canceled: Callable[[], bool]) -> Heard: ...
+    def hear(self, pcm: bytes, canceled: Callable[[], bool], language: str = "auto") -> Heard:
+        """``language``: "auto", or what the owner says they speak: "english", "tamil" or
+        "tanglish". The words as they were said, never a translation."""
+        ...
+
     def release(self) -> None: ...
 
 
@@ -53,6 +57,8 @@ class Voice:
     name: str
     language: str  # "en-IN"
     female: bool
+    natural: bool = False  # a trained voice, not the one that comes with Windows
+    tanglish: bool = False  # can read Tamil in English letters, and English words in Tamil
 
 
 @dataclass(frozen=True)
@@ -79,6 +85,10 @@ class TextToSpeech(Protocol):
     def voices(self) -> list[Voice]: ...
     def say(self, text: str, voice: str, speed: int) -> Speech:
         """``speed``: -5 slow to 5 fast."""
+        ...
+
+    def release(self) -> None:
+        """Stop what is being made, and give the memory back."""
         ...
 
 

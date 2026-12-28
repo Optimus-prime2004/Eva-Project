@@ -40,7 +40,8 @@ from eva.desktop.ui.widgets import (
 INTRO = (
     "A workspace is one folder that Eva may read. Eva opens a file only when you choose it, takes "
     "out passwords and keys it recognises, and gives the text only to an AI model on this PC. It "
-    "never changes, runs or uploads a file, and nothing a file says can give Eva a permission."
+    "never runs or uploads a file, changes one only when you approve every changed line, and "
+    "nothing a file says can give Eva a permission."
 )
 EMPTY_TITLE = "No workspaces"
 EMPTY_BODY = "Add a folder to ask Eva about its documents or code. Windows Hello confirms it."
@@ -75,6 +76,12 @@ class WorkspaceView(QWidget):
         self._rows.setContentsMargins(0, 0, 0, 0)
         self._rows.setSpacing(10)
         self._box.addWidget(holder)
+        undo = QWidget()
+        self._undo = QVBoxLayout(undo)
+        self._undo.setContentsMargins(0, 0, 0, 0)
+        self._undo.setSpacing(10)
+        self._box.addWidget(undo)
+        controller.approvals_changed.connect(self._show_changes)
         controller.workspace_changed.connect(self.refresh)
         controller.files.changed.connect(self.refresh)
         controller.controls_changed.connect(self.refresh)
@@ -88,6 +95,7 @@ class WorkspaceView(QWidget):
 
     def refresh(self) -> None:
         clear_layout(self._rows)
+        clear_layout(self._undo)
         self.files: QListWidget | None = None
         c = self._controller
         if c.needs_setup or c.locked or c.paused:
@@ -105,6 +113,7 @@ class WorkspaceView(QWidget):
                 empty.add_action(set_up)
             self._rows.addWidget(empty)
             return
+        self._show_attached()
         found = c.workspaces()
         self.add_button = button("Add a folder", kind=None if found else "primary")
         self.add_button.clicked.connect(self._add)
@@ -119,13 +128,13 @@ class WorkspaceView(QWidget):
             return
         if self._chosen not in {w.id for w in found}:
             self._chosen = found[0].id
-        self._show_attached()
         panel = Panel()
         for workspace in found:
             panel.add_row(self._workspace_row(workspace))
         self._rows.addWidget(panel)
         self._rows.addWidget(self.add_button, 0, Qt.AlignmentFlag.AlignLeft)
         self._show_files()
+        self._show_changes()
 
     def _show_attached(self) -> None:
         attached = self._controller.attached
@@ -225,6 +234,29 @@ class WorkspaceView(QWidget):
             else "Double-click a file, or press Enter, to ask about it."
         )  # fmt: skip
 
+    def _show_changes(self) -> None:
+        """What Eva changed in this folder, each with a way back."""
+        clear_layout(self._undo)
+        c = self._controller
+        if self._beside or self._chosen is None or c.needs_setup or c.locked or c.paused:
+            return
+        changes = c.tools.file_changes(self._chosen)
+        if not changes:
+            return
+        self._undo.addWidget(label("Files Eva changed", role="section"))
+        panel = Panel()
+        for change in changes:
+            holder = QWidget()
+            row = QHBoxLayout(holder)
+            row.setContentsMargins(14, 6, 6, 6)
+            row.addWidget(ElidedLabel(change.path), 1)
+            row.addWidget(label(c.when_text(change.at), role="small"))
+            undo = button("Undo", name=f"Ask to undo the change to {change.path}", kind="ghost")
+            undo.clicked.connect(lambda _=False, i=change.id: c.tools.undo(i))
+            row.addWidget(undo)
+            panel.add_row(holder)
+        self._undo.addWidget(panel)
+
     # -- changes ----------------------------------------------------------------------------------
 
     def _choose(self, workspace_id: str) -> None:
@@ -234,7 +266,10 @@ class WorkspaceView(QWidget):
     def _attach(self, item: QListWidgetItem) -> None:
         if self._chosen is None:
             return
-        problem = self._controller.attach(self._chosen, item.text())
+        self._say("Reading the file...")
+        self._controller.attach(self._chosen, item.text(), self._attached)
+
+    def _attached(self, problem: str) -> None:
         self._say(problem)
         if not problem:
             self.ask_requested.emit()

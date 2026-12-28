@@ -32,6 +32,8 @@ SOUND_EVENTS = (
 )  # fmt: skip
 AI_PROVIDERS = ("off", "ollama")
 MICROPHONE = "voice.microphone"
+SCREEN = "screen.on"
+SENSES = (MICROPHONE, SCREEN)  # switching one on needs the owner
 _MODEL = re.compile(r"[A-Za-z0-9][\w.\-/]{0,80}(?::[\w.\-]{1,60})?")
 _DEVICE = re.compile(r"[^\x00-\x1f]{0,64}")
 # Appearance and behaviour that say nothing about the owner: only a lock keeps them from changing.
@@ -125,6 +127,7 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "ai.style": _choice(STYLES),
     "ai.use_memory": _bool,
     MICROPHONE: _bool,
+    SCREEN: _bool,
     "voice.input": _text(_DEVICE),
     "voice.output": _text(_DEVICE),
     "voice.language": _choice(LANGUAGES),
@@ -164,6 +167,7 @@ DEFAULTS: dict[str, JsonValue] = {
     "ai.style": "friendly",
     "ai.use_memory": True,
     MICROPHONE: False,
+    SCREEN: False,
     "voice.input": "",  # empty: the one Windows uses
     "voice.output": "",
     "voice.language": "auto",
@@ -207,6 +211,8 @@ def _history(key: str, value: JsonValue) -> str:
     """The history entry for this change, or "" for the many that don't matter there."""
     if key == MICROPHONE:
         return "voice.microphone_on" if value is True else "voice.microphone_off"
+    if key == SCREEN:
+        return "screen.on" if value is True else "screen.off"
     if key == "ai.provider":
         return "ai.off" if value == "off" else "ai.local_on"
     return ""
@@ -241,7 +247,7 @@ class SettingsService:
         """Keeping things for a shorter time deletes them sooner, and an open microphone hears the
         room: both need the owner."""
         current = self.get(key)
-        if key == MICROPHONE:
+        if key in SENSES:
             return value is True and current is not True
         if not key.startswith("retention."):
             return False
@@ -255,7 +261,7 @@ class SettingsService:
             raise SettingError(f"unknown setting {key!r}")
         if not validator(value):
             raise SettingError(f"invalid value for {key!r}")
-        (self._guard if key.startswith(_OPEN) and key != MICROPHONE else self._private_guard)()
+        (self._guard if key.startswith(_OPEN) and key not in SENSES else self._private_guard)()
         if self.is_sensitive(key, value):
             self._authorize(key, value, proof)
         changed = value != self.get(key)

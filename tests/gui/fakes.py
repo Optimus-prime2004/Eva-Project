@@ -145,22 +145,33 @@ class FakeRecogniser:
     confidence: float = 0.9
     name: str = "a test recogniser"
     languages: tuple[str, ...] = ("English",)
+    asked: list[str] = field(default_factory=list)
 
-    def hear(self, pcm: bytes, canceled: Callable[[], bool]) -> Heard:
+    def hear(self, pcm: bytes, canceled: Callable[[], bool], language: str = "auto") -> Heard:
+        self.asked.append(language)
         return Heard(self.text, self.confidence)
 
-    def release(self) -> None: ...
+    released: int = 0
+
+    def release(self) -> None:
+        self.released += 1
 
 
 @dataclass
 class FakeVoices:
     said: list[str] = field(default_factory=list)
+    asked: list[str] = field(default_factory=list)
+    released: int = 0
+
+    def release(self) -> None:
+        self.released += 1
 
     def voices(self) -> list[Voice]:
         return [Voice("test-voice", "Test", "en-IN", True)]
 
     def say(self, text: str, voice: str, speed: int) -> Speech:
         self.said.append(text)
+        self.asked.append(voice)
         return Speech(LOUD * 200, RATE, (Word(0.0, 0, len(text.split()[0])),))
 
 

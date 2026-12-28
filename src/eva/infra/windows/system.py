@@ -16,6 +16,8 @@ SPI_GETHIGHCONTRAST = 0x0042
 SPI_GETCLIENTAREAANIMATION = 0x1042
 HCF_HIGHCONTRASTON = 0x0001
 WDA_EXCLUDEFROMCAPTURE = 0x11
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
+DWMWA_CLOAKED = 14
 
 # Older IANA names that Windows-to-IANA mappings still return.
 _ALIASES = {
@@ -111,6 +113,30 @@ def hide_from_capture(window: int) -> bool:
     user32.SetWindowDisplayAffinity.argtypes = (wintypes.HWND, wintypes.DWORD)
     user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
     return bool(user32.SetWindowDisplayAffinity(wintypes.HWND(window), WDA_EXCLUDEFROMCAPTURE))
+
+
+def window_areas() -> list[tuple[int, int, int, int]]:
+    """Left, top, width and height of every window on show, the one in front first. Only where
+    they are: no titles, and nothing of what is in them."""
+    user32, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
+    found: list[tuple[int, int, int, int]] = []
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def look(window: int, _extra: int) -> bool:
+        handle, hidden, area = wintypes.HWND(window), wintypes.DWORD(), wintypes.RECT()
+        if not user32.IsWindowVisible(handle) or user32.IsIconic(handle):
+            return True
+        dwm.DwmGetWindowAttribute(handle, DWMWA_CLOAKED, ctypes.byref(hidden), 4)
+        failed = dwm.DwmGetWindowAttribute(
+            handle, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(area), ctypes.sizeof(area)
+        )
+        width, height = area.right - area.left, area.bottom - area.top
+        if not hidden.value and not failed and width > 0 and height > 0:
+            found.append((area.left, area.top, width, height))
+        return True
+
+    user32.EnumWindows(kind(look), 0)
+    return found
 
 
 def normalise_zone(raw: str) -> str:

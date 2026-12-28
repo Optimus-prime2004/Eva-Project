@@ -43,11 +43,15 @@ def docx_text(data: bytes) -> str:
         raise DocumentError("Eva can't read that Word document.") from None
     if len(raw) > MAX_UNPACKED:
         raise DocumentError("That Word document is too large.")
-    if b"<!DOCTYPE" in raw[:4000] or b"<!ENTITY" in raw:
-        raise DocumentError("Eva can't read that Word document.")
     try:
-        root = ElementTree.fromstring(raw)  # noqa: S314 - no document type or entities, see above
-    except ElementTree.ParseError:
+        # Word writes UTF-8. Another encoding could hide a document type, whose entities can grow
+        # without end or name other files; so could a declared one, which the parser then ignores.
+        text = raw.decode("utf-8-sig")
+        if any(sign in text for sign in ("\0", "<!DOCTYPE", "<!ENTITY")):
+            raise DocumentError("Eva can't read that Word document.")
+        parser = ElementTree.XMLParser(encoding="utf-8")  # noqa: S314 - see above
+        root = ElementTree.fromstring(text.encode(), parser=parser)  # noqa: S314
+    except UnicodeDecodeError, ElementTree.ParseError:
         raise DocumentError("Eva can't read that Word document.") from None
     lines: list[str] = []
     for paragraph in root.iter(f"{_W}p"):

@@ -14,6 +14,7 @@ from eva.core.application import DISPLAY_NAME_MAX, HOTKEY_CHOICES, valid_hotkey
 from eva.desktop.ui.controller import SETUP_PROBLEM, DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.pages.settings_ai import AssistantSettings
+from eva.desktop.ui.pages.settings_tools import ToolSettings
 from eva.desktop.ui.widgets import (
     Panel,
     PathField,
@@ -142,6 +143,8 @@ class SettingsPage(QWidget):
 
         self._page = page
         self.assistant = AssistantSettings(page, controller)
+        self.tools = ToolSettings(page, controller)
+        self.tools.load()
 
         page.section("Your name")
         personal = Panel()
@@ -245,6 +248,7 @@ class SettingsPage(QWidget):
     def load(self) -> None:
         c = self._controller
         self.assistant.load()
+        self.tools.load()
         theme = c.setting("ui.theme")
         self.theme_control.set_value(theme if isinstance(theme, str) else "system")
         scale = c.setting("ui.text_scale")

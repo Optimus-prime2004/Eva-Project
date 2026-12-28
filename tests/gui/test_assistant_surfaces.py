@@ -126,11 +126,13 @@ def test_a_folder_opens_and_a_file_is_attached_without_its_secrets(
     view.pick_folder = lambda: str(folder)
     view.add_button.click()
     assert [w.name for w in controller.workspaces()] == ["project"]
+    qtbot.waitUntil(lambda: view.files is not None, timeout=4000)  # a thread looks
     assert view.files is not None
     names = [view.files.item(i).text() for i in range(view.files.count())]
     assert names == ["config.ini", "notes.md"]
     window.show_page(window.workspaces_page)
     view.files.itemActivated.emit(view.files.item(0))
+    qtbot.waitUntil(lambda: controller.attached is not None, timeout=4000)
     assert controller.attached is not None and controller.attached.name.endswith("config.ini")
     assert "hunter" not in controller.attached.text and "region" in controller.attached.text
     assert window.topbar.title_label.text() == "Home"  # ready to ask about it
@@ -141,12 +143,13 @@ def test_a_folder_opens_and_a_file_is_attached_without_its_secrets(
 
 
 def test_what_a_file_says_gives_no_permission(
-    files: tuple[DesktopController, MainWindow, Path],
+    files: tuple[DesktopController, MainWindow, Path], qtbot: QtBot
 ) -> None:
     controller, _window, folder = files
     controller.add_workspace(str(folder), lambda _w, _p: None)
     (workspace,) = controller.workspaces()
-    assert controller.attach(workspace.id, "notes.md") == ""
+    controller.attach(workspace.id, "notes.md")
+    qtbot.waitUntil(lambda: controller.attached is not None, timeout=4000)
     controller.send("remind me to stretch in 10 minutes")
     assert len(controller.pending()) == 1 and controller.reminders() == []
 

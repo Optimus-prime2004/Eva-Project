@@ -35,6 +35,7 @@ from eva.desktop.ui.fonts import load_fonts
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog
 from eva.desktop.ui.instance import LeftoverLockError, acquire_instance_lock
 from eva.desktop.ui.main_window import MainWindow
+from eva.desktop.ui.screen_desk import QtGrabber, ScreenDesk
 from eva.desktop.ui.theme import install_theme
 from eva.desktop.ui.tray import EvaTray
 from eva.desktop.ui.voice_desk import VoiceKit
@@ -56,6 +57,7 @@ from eva.infra.security.recovery import (
     settle_key_change,
     try_code,
 )
+from eva.infra.speech.client import AllVoices, EvaRecogniser, EvaVoices, speech_home
 from eva.infra.storage.fresh_start import FreshStartReport, put_back, set_aside
 from eva.infra.storage.migrator import MigrationError
 from eva.infra.storage.reset import ResetReport, factory_reset
@@ -66,7 +68,8 @@ from eva.infra.storage.store import (
     stored_key_check,
 )
 from eva.infra.windows.apps import WindowsApps
-from eva.infra.windows.system import describe_pc
+from eva.infra.windows.ocr import WindowsReader
+from eva.infra.windows.system import describe_pc, window_areas
 from eva.infra.workspace import LocalFolders
 
 HOTKEY_ID = 0xE7A1
@@ -248,6 +251,7 @@ def compose(
     examples: bool = False,
     model: LocalModel | None = None,
     kit: VoiceKit | None = None,
+    screen: ScreenDesk | None = None,
 ) -> Composition:
     # A change of the data key that was cut short is finished or undone before a key is read.
     settle_key_change(layout.keys, stored_key_check(layout.database), protector)
@@ -274,7 +278,7 @@ def compose(
         text_scale=scale if isinstance(scale, int) else 100,
     )
     controller = DesktopController(
-        core, reduce_motion=reduce_motion, hello=hello, model=model, kit=kit
+        core, reduce_motion=reduce_motion, hello=hello, model=model, kit=kit, screen=screen
     )
     window = MainWindow(controller, data_folder=str(layout.root))
     composition = Composition(store, core, controller, window)
@@ -291,6 +295,9 @@ def compose(
         window.set_hide_on_close(True)
         controller.reminder_delivered.connect(
             lambda _cards: tray.notify_reminder() if not window.isVisible() else None
+        )
+        controller.tools.focus_over.connect(
+            lambda: tray.notify_focus() if not window.isVisible() else None
         )
         composition.tray = tray
     else:
@@ -581,6 +588,18 @@ _KEY_PROBLEMS: tuple[tuple[type[KeyUnavailableError], str, str], ...] = (
 )
 
 
+def _voice_kit() -> VoiceKit:
+    """Eva's own speech engines when they are there, else what comes with Windows."""
+    from eva.infra.audio.sapi import WindowsRecogniser, WindowsVoices
+    from eva.infra.audio.winmm import Microphone, Speakers
+
+    home = speech_home()
+    if home is None:
+        return VoiceKit(Speakers(), Microphone(), WindowsVoices(), WindowsRecogniser())
+    voices = AllVoices(EvaVoices(home), WindowsVoices())
+    return VoiceKit(Speakers(), Microphone(), voices, EvaRecogniser(home))
+
+
 def _open_or_recover(
     app: QApplication,
     build: Callable[[AttemptLimiter], Composition],
@@ -664,8 +683,6 @@ def _run_locked(
     notifier: ErrorNotifier,
     credentials: list[str],
 ) -> int:
-    from eva.infra.audio.sapi import WindowsRecogniser, WindowsVoices
-    from eva.infra.audio.winmm import Microphone, Speakers
     from eva.infra.security.dpapi import DpapiKeyProtector
     from eva.infra.windows.hello import HelloVerifier
     from eva.infra.windows.system import animations_enabled, high_contrast_enabled, system_zone
@@ -689,7 +706,8 @@ def _run_locked(
             limiter=limiter,
             examples=demo and new,
             model=OllamaModel(),
-            kit=VoiceKit(Speakers(), Microphone(), WindowsVoices(), WindowsRecogniser()),
+            kit=_voice_kit(),
+            screen=ScreenDesk(WindowsReader(), QtGrabber(window_areas)),
         )
 
     try:

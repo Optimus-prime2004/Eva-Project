@@ -49,6 +49,7 @@ def test_sidebar_has_the_briefed_destinations(ui: Ui) -> None:
     assert [b.accessibleName() for b in sidebar.nav_buttons()] == [
         "Home",
         "Reminders",
+        "Planner",
         "Memory",
         "Workspaces",
         "Activity",

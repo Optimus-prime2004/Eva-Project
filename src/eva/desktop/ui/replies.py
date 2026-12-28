@@ -90,7 +90,9 @@ def blocks(text: str) -> list[tuple[str | None, str]]:
 class CodeBlock(QFrame):
     """Code to read and copy. Eva never runs it."""
 
-    def __init__(self, language: str, code: str) -> None:
+    compare_requested = Signal(str)
+
+    def __init__(self, language: str, code: str, *, compare: bool = False) -> None:
         super().__init__()
         self.setProperty("commands", True)
         self._code = code
@@ -102,6 +104,12 @@ class CodeBlock(QFrame):
         head.addWidget(label(language or "Code", role="small"), 1)
         self.copy_button = button("Copy", name="Copy this code", kind="ghost")
         self.copy_button.clicked.connect(self._copy)
+        if compare:  # the answer was about a file: what would change in it?
+            self.compare_button = button(
+                "Compare", name="Compare this code with the file", kind="ghost"
+            )
+            self.compare_button.clicked.connect(lambda: self.compare_requested.emit(code))
+            head.addWidget(self.compare_button)
         head.addWidget(self.copy_button)
         box.addLayout(head)
         self.view = QPlainTextEdit(code)
@@ -124,9 +132,12 @@ class CodeBlock(QFrame):
 
 class ReplyView(QWidget):
     command_chosen = Signal(str)
+    compare_requested = Signal(str)
 
-    def __init__(self, text: str = "", *, name: str = "Eva said") -> None:
+    def __init__(self, text: str = "", *, name: str = "Eva said", compare: bool = False) -> None:
+        """``compare``: offer to compare its code with the file it is about."""
         super().__init__()
+        self._compare = compare
         self._name = name
         self._text = ""
         self._box = QVBoxLayout(self)
@@ -154,7 +165,9 @@ class ReplyView(QWidget):
             if language is None:
                 self._add_paragraph(block)
             else:
-                self._box.addWidget(CodeBlock(language, block))
+                code = CodeBlock(language, block, compare=self._compare)
+                code.compare_requested.connect(self.compare_requested)
+                self._box.addWidget(code)
 
     def _add_paragraph(self, text: str) -> None:
         paragraph = wrapped(text)

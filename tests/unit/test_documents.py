@@ -55,6 +55,19 @@ def test_word_documents_that_are_refused() -> None:
             docx_text(data)
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16", "utf-16-le", "utf-7"])
+def test_no_document_type_gets_through_in_any_spelling(encoding: str) -> None:
+    """A document type can define text that grows without end, or point at other files."""
+    kind = '<!DOCTYPE x [<!ENTITY a "SMUGGLED">]>'
+    xml = f"""<?xml version="1.0" encoding="{encoding}"?><!--{"x" * 5000}-->{kind}
+        <w:document {_NS}><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>"""
+    box = io.BytesIO()
+    with zipfile.ZipFile(box, "w") as out:
+        out.writestr("word/document.xml", xml.encode(encoding))
+    with pytest.raises(DocumentError):
+        docx_text(box.getvalue())
+
+
 def test_a_simple_pdf() -> None:
     text = pdf_text(
         make_pdf(rb"BT /F1 12 Tf 72 700 Td (Invoice \(42\)) Tj 0 -14 Td (Total 100) Tj ET")

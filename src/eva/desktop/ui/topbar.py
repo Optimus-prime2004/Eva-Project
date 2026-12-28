@@ -39,6 +39,14 @@ NETWORK_TIP = (
 MIC_OFF = ("Mic off", "The microphone is off. You can switch on push to talk in Settings.")
 MIC_READY = ("Push to talk", "The microphone is open only while you hold Talk.")
 MIC_OPEN = ("Listening", "The microphone is open now, until you let go of Talk.")
+SCREEN_READY = (
+    "Screen by choice",
+    "Eva can read only the part of the screen you pick, when you pick it.",
+)
+SCREEN_ACTIVE = (
+    "Reading the screen",
+    "You are picking a part of the screen, or Eva is reading it.",
+)
 HEIGHT = 60
 SHORT = 42  # in a short window the page needs the room more
 
@@ -76,6 +84,9 @@ class TopBar(QWidget):
         row.addWidget(self.local_chip)
         row.addWidget(self.network_chip)
         row.addWidget(self.microphone_chip)
+        self.screen_chip = Chip("pick", *SCREEN_READY)
+        self._screen = False
+        row.addWidget(self.screen_chip)
         row.addSpacing(4)
 
         self.theme_button = IconButton("monitor", "Theme")
@@ -114,7 +125,9 @@ class TopBar(QWidget):
         self.setFixedHeight(SHORT if short else HEIGHT)
 
     def chips(self) -> list[Chip]:
-        return [self.local_chip, self.network_chip, self.microphone_chip]
+        """Those that say something now: the screen has none until it is allowed."""
+        chips = [self.local_chip, self.network_chip, self.microphone_chip]
+        return [*chips, self.screen_chip] if self._screen else chips
 
     def set_model(self, model: str | None) -> None:
         """Who answers: Eva's own rules, or the model the owner chose."""
@@ -125,6 +138,12 @@ class TopBar(QWidget):
         self.microphone_chip.set_words(
             *(MIC_OPEN if listening else MIC_READY if allowed else MIC_OFF)
         )
+        self.fit()
+
+    def set_screen(self, *, allowed: bool, active: bool) -> None:
+        self._screen = allowed or active
+        self.screen_chip.setVisible(self._screen)
+        self.screen_chip.set_words(*(SCREEN_ACTIVE if active else SCREEN_READY))
         self.fit()
 
     def choose_theme(self, mode: str) -> None:

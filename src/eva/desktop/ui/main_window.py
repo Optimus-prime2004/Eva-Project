@@ -36,6 +36,7 @@ from eva.desktop.ui.pages.activity import ActivityPage
 from eva.desktop.ui.pages.home import ConversationPage
 from eva.desktop.ui.pages.lock import LockPage
 from eva.desktop.ui.pages.memory import MemoryPage
+from eva.desktop.ui.pages.planner import PlannerPage
 from eva.desktop.ui.pages.privacy import PrivacyPage
 from eva.desktop.ui.pages.reminders import RemindersPage
 from eva.desktop.ui.pages.settings import SettingsPage
@@ -134,6 +135,7 @@ class MainWindow(QMainWindow):
 
         self.home = ConversationPage(controller)
         self.reminders_page = RemindersPage(controller)
+        self.planner_page = PlannerPage(controller)
         self.memory_page = MemoryPage(controller)
         self.workspaces_page = WorkspacesPage(controller)
         self.activity_page = ActivityPage(controller)
@@ -142,8 +144,8 @@ class MainWindow(QMainWindow):
         self._lock_page = self.lock_page = LockPage(controller)
         self._stack = QStackedWidget()
         self._pages: list[QWidget] = [
-            self.home, self.reminders_page, self.memory_page, self.workspaces_page,
-            self.activity_page, self.privacy_page, self.settings_page,
+            self.home, self.reminders_page, self.planner_page, self.memory_page,
+            self.workspaces_page, self.activity_page, self.privacy_page, self.settings_page,
         ]  # fmt: skip
         for page in (*self._pages, self._lock_page):
             self._stack.addWidget(page)
@@ -208,6 +210,9 @@ class MainWindow(QMainWindow):
         self.home.voice_setup_requested.connect(self.show_voice_settings)
         self.overlay.talk_button.set_up.connect(self.show_voice_settings)
         self.memory_page.setup_requested.connect(self.show_setup)
+        self.planner_page.setup_requested.connect(self.show_setup)
+        self.home.opened_file.connect(self._ask_about_file)
+        c.tools.busy_changed.connect(self._show_senses)
         self.workspaces_page.view.setup_requested.connect(self.show_setup)
         for view in (self.workspaces_page.view, self.side_panel.view):
             view.ask_requested.connect(self._ask_about_file)
@@ -389,6 +394,7 @@ class MainWindow(QMainWindow):
         model = c.setting("ai.model") if c.setting("ai.provider") != "off" else None
         self.topbar.set_model(model if isinstance(model, str) and model else None)
         self.topbar.set_microphone(allowed=c.voice.settings.microphone, listening=c.voice.listening)
+        self.topbar.set_screen(allowed=c.tools.may_read_screen, active=c.tools.screen.active)
 
     def _show_panel(self) -> None:
         self.side_panel.setVisible(
@@ -699,6 +705,7 @@ class MainWindow(QMainWindow):
         self.overlay.hide()
         self.settings_page.forget()
         self.memory_page.forget()
+        self.planner_page.forget()
         if not self._controller.locked:
             self.show_page(self.home)
 

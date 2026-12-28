@@ -46,6 +46,18 @@ PLACEHOLDER_VOICE = (
     "These are Windows' own voices, for now. None is Eva's final voice, and Windows has no Tamil "
     "voice on this PC unless you add one, so Tamil replies are shown but not spoken."
 )
+EVA_VOICES = (
+    "Automatic reads English with Heart, and Tamil and Tanglish with the Tamil voice. The voices "
+    "are made on this PC and nothing is sent anywhere. Try each one: none is final."
+)
+SPOKEN = (
+    ("auto", "Automatic"),
+    ("english", "English"),
+    ("tamil", "Tamil"),
+    ("tanglish", "Tanglish"),
+)
+HELLO = "Hello, I'm Eva. This is how your replies will sound."
+HELLO_TAMIL = "வணக்கம், நான் ஈவா. என் பதில்கள் இப்படித்தான் கேட்கும்."
 EVENTS = (
     ("startup", "Eva starts"), ("activate", "Quick ask opens"), ("listen", "Listening starts"),
     ("listened", "Listening ends"), ("recognised", "Words understood"),
@@ -197,6 +209,7 @@ class AssistantSettings(QObject):
             if languages
             else "There is no speech recognition on this PC that Eva can use yet."
         )
+        self.voice_row.detail_label.setText(EVA_VOICES if c.voice.natural else PLACEHOLDER_VOICE)
         muted = c.setting("sound.muted")
         off = muted if isinstance(muted, list) else []
         for event, box in self._events.items():
@@ -344,6 +357,13 @@ class AssistantSettings(QObject):
         panel.add_row(
             SettingRow("Microphone", "", b.pick("voice.input", "Microphone", self._inputs))
         )
+        panel.add_row(
+            SettingRow(
+                "You speak",
+                "Automatic listens for the language. Choosing one is surer.",
+                b.pick("voice.language", "The language you speak", lambda: list(SPOKEN)),
+            )
+        )
         speak = b.toggle("voice.speak", "Speak replies")
         panel.add_row(
             SettingRow("Speak replies", "Never in Private mode, while paused or locked.", speak)
@@ -355,7 +375,7 @@ class AssistantSettings(QObject):
         self.preview = button("Preview", name="Hear this voice")
         self.preview.clicked.connect(self._hear)
         row.addWidget(self.preview)
-        panel.add_row(SettingRow("Voice", PLACEHOLDER_VOICE, picker))
+        self.voice_row = panel.add_row(SettingRow("Voice", PLACEHOLDER_VOICE, picker))
         panel.add_row(SettingRow("Speed", "", b.slide("voice.speed", "Voice speed", -5, 5)))
         panel.add_row(
             SettingRow("Volume", "", b.slide("voice.volume", "Voice volume", 0, 100, "%"))
@@ -376,9 +396,10 @@ class AssistantSettings(QObject):
         return [("", "Automatic"), *((v.id, f"{v.name} ({v.language})") for v in voices)]
 
     def _hear(self) -> None:
-        self._controller.voice.speak(
-            "Hello, I'm Eva. This is how your replies will sound.", trial=True
-        )
+        voice = self._controller.voice
+        chosen = next((v for v in voice.voices if v.id == voice.settings.voice), None)
+        tamil = chosen is not None and chosen.language.startswith("ta")
+        voice.speak(HELLO_TAMIL if tamil else HELLO, trial=True)
 
     def _sounds(self, page: PageColumn, b: Bound) -> None:
         page.section("Sounds")

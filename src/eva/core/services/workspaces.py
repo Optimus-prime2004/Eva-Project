@@ -27,6 +27,8 @@ from eva.core.timeutil import parse_utc_iso, utc_iso
 
 WORKSPACES_KEY = "workspaces"
 MAX_WORKSPACES = 10
+SCREEN_ID = "screen"  # in place of a workspace: text read from the screen
+SCREEN_NAME = "Text from your screen"
 NOT_CHANGEABLE = (
     "That file holds a password or key. Eva takes those out before the AI sees them, so it can't "
     "change the file safely."

@@ -38,6 +38,10 @@ _TANGLISH = frozenset(
 _WEAK = frozenset({"da", "di", "po", "amma", "appa", "anna", "kooda", "mani", "macha", "machan"})
 
 
+def is_tanglish_word(word: str) -> bool:
+    return word in _TANGLISH
+
+
 def detect(text: str) -> Language | None:
     """None when there is nothing to go by, like numbers or a single name."""
     letters = [c for c in text if c.isalpha() or unicodedata.category(c).startswith("M")]

@@ -2,7 +2,7 @@
 
 Views never call the core directly, and the controller never builds widgets.
 
-Whatever needs the owner goes through ``_with_owner``: it asks the core what to sign, asks
+Whatever needs the owner goes through ``with_owner``: it asks the core what to sign, asks
 Windows Hello, and hands the answer back to the core, which decides. The answer comes later, so
 those methods report through ``done(result, problem)``: a result, or None and what to tell the
 owner. In a demo folder nothing is asked, and the result is also returned at once.
@@ -14,6 +14,7 @@ import math
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
@@ -27,6 +28,7 @@ from eva.core.application import (
     LEAVE_PRIVATE,
     NEW_RECOVERY_CODE,
     RESUME,
+    SCREEN_ID,
     ActivityEntry,
     ApproveOutcome,
     Attachment,
@@ -56,11 +58,13 @@ from eva.core.application import (
     RetentionPreview,
     RetentionResult,
     RetentionStatus,
+    Save,
     SettingError,
     SetupNeededError,
     Turn,
     Workspace,
     approval_of,
+    format_when,
     open_folder,
     setting_change,
 )
@@ -69,6 +73,8 @@ from eva.core.domain.states import RequestState
 from eva.desktop.ui.ai_desk import AiDesk, LocalModel
 from eva.desktop.ui.file_desk import FileDesk
 from eva.desktop.ui.orb import Look, Orb, OrbState
+from eva.desktop.ui.screen_desk import ScreenDesk
+from eva.desktop.ui.tools_desk import Found, ToolsDesk
 from eva.desktop.ui.voice_desk import VoiceDesk, VoiceKit, VoiceSettings
 
 FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
@@ -90,7 +96,10 @@ _FAILURE_TEXT = {
         "The reminder time passed before approval, so nothing was created. "
         "Ask again with a new time."
     ),
-    "resource_changed": "The reminder changed before the cancel ran, so nothing was canceled.",
+    "resource_changed": "What it was about changed after you were asked, so nothing was done.",
+    "outcome_unknown": (
+        "That was started, but Eva can't tell how it ended. Look for yourself before you ask again."
+    ),
     "execution_error": "Something went wrong while doing that. Nothing was changed.",
     "not_verified": "Eva could not verify that it was you, so nothing was changed.",
     "verification_expired": (
@@ -189,6 +198,14 @@ class ChatMessage:
     done: bool = False  # Eva carried out something you approved
     memory: str | None = None  # a fact Eva saves only when the owner presses Save
     project: str = ""  # the workspace it would be saved for
+    plan: Save | None = None  # a note, task or calendar entry, saved the same way
+    found: tuple[Found, ...] = ()
+    file: tuple[str, str] | None = None  # workspace and path of the file an answer was about
+
+    @property
+    def plain(self) -> str:
+        """For places without buttons."""
+        return "\n".join([self.text, *(f.path for f in self.found)])
 
 
 class DesktopController(QObject):
@@ -228,6 +245,7 @@ class DesktopController(QObject):
         hello: OwnerVerifier | None = None,
         model: LocalModel | None = None,
         kit: VoiceKit | None = None,
+        screen: ScreenDesk | None = None,
     ) -> None:
         """``reduce_motion`` is what Windows asks for: a value, or a way to read it again. The
         owner's own choice in Settings comes first."""
@@ -244,8 +262,11 @@ class DesktopController(QObject):
         self._before_mute = (False, True)  # speech, sounds
         self.ai = AiDesk(model, self)
         self.ai.writing.connect(self._writing)
-        self.ai.note.connect(self._noted)
+        self.ai.note.connect(self.show_note)
         self.files = FileDesk(self)
+        self.tools = ToolsDesk(self, core, screen or ScreenDesk(None, None))
+        self.tools.busy_changed.connect(self._refresh_presence)
+        self.ticked.connect(self.tools.tick)
         self.voice = VoiceDesk(kit or VoiceKit(), self)
         self.voice.listening_changed.connect(self._listening)
         self.voice.speaking_changed.connect(lambda _on: self._refresh_presence())
@@ -302,6 +323,7 @@ class DesktopController(QObject):
         self.voice.close(goodbye=goodbye)
         self.ai.close()
         self.files.close()
+        self.tools.close()
 
     def next_interval_ms(self) -> int:
         return self._schedule()[0]
@@ -421,7 +443,7 @@ class DesktopController(QObject):
         self.asking_changed.emit(True)
         self._hello.sign(name or "", challenge.message, self.prompt_window(), answered)
 
-    def _with_owner[T](
+    def with_owner[T](
         self,
         action: Protected,
         work: Callable[[Proof | None], T],
@@ -550,7 +572,7 @@ class DesktopController(QObject):
             self._core.allow_enrolment(proof)
             return True
 
-        self._with_owner(ENROL_AGAIN, allow, done)
+        self.with_owner(ENROL_AGAIN, allow, done)
 
     def end_enrolment(self) -> None:
         self._core.end_enrolment()
@@ -577,7 +599,7 @@ class DesktopController(QObject):
             self.activity_changed.emit()
             return True
 
-        self._with_owner(NEW_RECOVERY_CODE, confirm, done)
+        self.with_owner(NEW_RECOVERY_CODE, confirm, done)
 
     def code_change_told(self) -> None:
         if self._core.code_change_untold:
@@ -586,7 +608,7 @@ class DesktopController(QObject):
     def tell_code_change(self) -> None:
         """A replaced code whose window could not say so any more: say it here."""
         if self._core.code_change_untold:
-            self._say(REPLACED_NOTICE + (COPIES_LEFT if self._core.upgrade_copies() else ""))
+            self.say(REPLACED_NOTICE + (COPIES_LEFT if self._core.upgrade_copies() else ""))
             self._core.code_change_told()
 
     def use_recovery_code(self, code: str) -> CodeCheck:
@@ -665,7 +687,7 @@ class DesktopController(QObject):
             self._set_presence(OrbState.PAUSED)
         elif self.voice.listening:
             self._set_presence(OrbState.LISTENING)
-        elif self.ai.busy:
+        elif self.ai.busy or self.tools.busy:
             self._set_presence(OrbState.PROCESSING)
         elif self.voice.speaking:
             self._set_presence(OrbState.SPEAKING)
@@ -690,10 +712,10 @@ class DesktopController(QObject):
             self.conversation_changed.emit()
             self._after_control()
             raise
-        self._take(turn)
+        self.take(turn)
         return turn
 
-    def _take(self, turn: Turn) -> None:
+    def take(self, turn: Turn, *, by_model: bool = False) -> None:
         """Show what came of a message, or let a model go on with it."""
         if turn.job is not None:
             self.conversation_changed.emit()
@@ -703,12 +725,26 @@ class DesktopController(QObject):
         if turn.forget:
             self.messages.clear()
             self.conversation_changed.emit()
+        if turn.find is not None:
+            self.conversation_changed.emit()
+            self.tools.find(turn.find)
+            return
+        about = self.attached if by_model else None
         self.messages.append(
             ChatMessage(
-                "eva", turn.reply_text, turn.label, memory=turn.memory, project=turn.project
+                "eva",
+                turn.reply_text,
+                turn.label,
+                memory=turn.memory,
+                project=turn.project,
+                plan=turn.plan,
+                file=None
+                if about is None or about.workspace_id == SCREEN_ID
+                else (about.workspace_id, about.name),
             )
         )
         self.conversation_changed.emit()
+        self.tools.focus_changed.emit()  # "focus for 25 minutes" may have been the message
         if turn.forget:
             self.workspace_changed.emit()
         if turn.control is not None:
@@ -731,7 +767,7 @@ class DesktopController(QObject):
         else:
             turn = self._core.fail_job(job, problem or ModelProblem.FAILED)
         if turn is not None:
-            self._take(turn)
+            self.take(turn, by_model=True)
         self._refresh_presence()
         if turn is None or turn.job is None:
             self._tidy()
@@ -752,7 +788,7 @@ class DesktopController(QObject):
         self.answer = text
         self.answer_changed.emit(text)
 
-    def _noted(self, text: str) -> None:
+    def show_note(self, text: str) -> None:
         self.note = text
         self.note_changed.emit(text)
 
@@ -760,10 +796,11 @@ class DesktopController(QObject):
         if self.answer:
             self._writing("")
         if self.note:
-            self._noted("")
+            self.show_note("")
 
     def _drop_answer(self) -> None:
         self.ai.cancel()
+        self.tools.stop_finding()
         self._clear_answer()
 
     def _aloud(self, text: str) -> None:
@@ -775,6 +812,7 @@ class DesktopController(QObject):
         """Start again: the core forgets any unanswered question and starts a new session, and
         the screen clears. Requests already waiting for approval stay in their windows."""
         self._drop_answer()
+        self.tools.cancel()
         self.voice.hush()
         self._core.new_conversation(temporary=temporary)
         self.messages.clear()
@@ -812,10 +850,12 @@ class DesktopController(QObject):
             self.files.forget()
         self.voice.set_open(is_open)
         if not is_open:
+            self.tools.cancel()
             self._drop_answer()
 
     def _silence(self) -> None:
         self.voice.silence()
+        self.tools.cancel()
         self._drop_answer()
 
     def _follow_settings(self, key: str) -> None:
@@ -874,6 +914,7 @@ class DesktopController(QObject):
             sound_volume=number("sound.volume"),
             sound_set=text("sound.set"),
             start_set=text("sound.start_set"),
+            language=text("voice.language"),
             muted=tuple(str(m) for m in muted) if isinstance(muted, list) else (),
         )
 
@@ -954,7 +995,7 @@ class DesktopController(QObject):
             self.activity_changed.emit()
             done(workspace, refusal[0] if refusal else problem)
 
-        self._with_owner(open_folder(root), add, added)
+        self.with_owner(open_folder(root), add, added)
 
     def remove_workspace(self, workspace_id: str) -> bool:
         try:
@@ -982,22 +1023,37 @@ class DesktopController(QObject):
             self.files.look(workspace_id, look)
         return found
 
-    def attach(self, workspace_id: str, path: str) -> str:
-        """The next messages are about this file. Returns why not, or ""."""
+    def attach(
+        self, workspace_id: str, path: str, done: Callable[[str], None] = lambda _problem: None
+    ) -> None:
+        """The next messages are about this file, once a thread has read it. ``done`` gets why
+        not, or ""."""
+
+        def opened(attachment: Attachment | None, problem: str) -> None:
+            if attachment is not None:
+                try:
+                    self._core.file_opened(attachment)
+                except FolderError as refused:
+                    problem = str(refused)
+                except LockedError:
+                    problem = LOCKED_PROBLEM
+                else:
+                    self.opened("")
+            done(problem)
+
+        self.tools.open_file(workspace_id, path, opened)
+
+    def opened(self, said: str) -> None:
+        """A file, or the text of a part of the screen, is what messages are about from now on."""
         busy = self.ai.busy
-        try:
-            self._core.attach_file(workspace_id, path)
-        except FolderError as refused:
-            return str(refused)
-        except LockedError:
-            return LOCKED_PROBLEM
         self._drop_answer()
         if busy:
-            self._say(ANSWER_STOPPED)
+            self.say(ANSWER_STOPPED)
+        if said:
+            self.say(said)
         self._refresh_presence()
         self.workspace_changed.emit()
         self.activity_changed.emit()
-        return ""
 
     def detach(self) -> None:
         self._core.detach_file()
@@ -1007,8 +1063,8 @@ class DesktopController(QObject):
     def attached(self) -> Attachment | None:
         return None if self._core.locked or self._core.paused else self._core.attached
 
-    def _say(self, text: str, *, done: bool = False) -> None:
-        self.messages.append(ChatMessage("eva", text, done=done))
+    def say(self, text: str, *, done: bool = False, found: tuple[Found, ...] = ()) -> None:
+        self.messages.append(ChatMessage("eva", text, done=done, found=found))
         self.conversation_changed.emit()
 
     # -- approvals ------------------------------------------------------------------------
@@ -1075,7 +1131,7 @@ class DesktopController(QObject):
     def _decided(self, view: RequestView | None, outcome: ApproveOutcome) -> ApproveOutcome:
         self._set_presence(OrbState.PROCESSING)
         if outcome.ok:
-            self._say(_approved_text(view), done=True)
+            self.say(_approved_text(view), done=True)
             self._set_presence(OrbState.SUCCESS)
             self._settle.start(SUCCESS_SETTLE_MS)
             self.voice.chime("success")
@@ -1085,7 +1141,7 @@ class DesktopController(QObject):
         return outcome
 
     def _refused(self, text: str) -> None:
-        self._say(text)
+        self.say(text)
         self._set_presence(OrbState.ERROR)
         self._settle.start(ERROR_SETTLE_MS)
         self.voice.chime("error")
@@ -1100,7 +1156,7 @@ class DesktopController(QObject):
         """The approval window was closed without a decision: cancel the request."""
         if not self._core.cancel_request(request_id, "closed"):
             return False
-        self._say(
+        self.say(
             "You closed the approval window, so the request was canceled. Nothing was changed."
         )
         self.approvals_changed.emit()
@@ -1111,9 +1167,9 @@ class DesktopController(QObject):
     def deny(self, request_id: str) -> bool:
         result = self._core.deny(request_id)
         if result.ok:
-            self._say("Denied. Nothing was changed.")
+            self.say("Denied. Nothing was changed.")
         elif result.code == "expired":
-            self._say("That request had already expired. Nothing was changed.")
+            self.say("That request had already expired. Nothing was changed.")
         self.approvals_changed.emit()
         self.activity_changed.emit()
         self._refresh_presence()
@@ -1129,7 +1185,7 @@ class DesktopController(QObject):
 
     def request_cancel_reminder(self, reminder_id: str) -> None:
         turn = self._core.request_cancel_reminder(reminder_id)
-        self._say(turn.reply_text)
+        self.say(turn.reply_text)
         self.approvals_changed.emit()
         self.activity_changed.emit()
         if turn.request is not None:
@@ -1166,7 +1222,7 @@ class DesktopController(QObject):
             self.activity_changed.emit()
             return removed
 
-        return self._with_owner(DELETE_HISTORY, delete, done)
+        return self.with_owner(DELETE_HISTORY, delete, done)
 
     def capabilities(self) -> tuple[Capability, ...]:
         return self._core.capabilities()
@@ -1186,10 +1242,17 @@ class DesktopController(QObject):
             return True
 
         try:
-            return bool(self._with_owner(setting_change(key, value), save, done))
+            return bool(self.with_owner(setting_change(key, value), save, done))
         except SettingError:
             done(None, "Eva does not accept that value.")
             return False
+
+    def now(self) -> datetime:
+        return self._core.now()
+
+    def when_text(self, at: datetime) -> str:
+        """A moment in the owner's words, like "today at 5:00 PM"."""
+        return format_when(at, self._core.zone, self._core.now())
 
     def display_name(self) -> str | None:
         try:
@@ -1231,7 +1294,7 @@ class DesktopController(QObject):
             self._after_data_change()
             return result
 
-        return self._with_owner(CONFIRM_CLOCK, confirm, done)
+        return self.with_owner(CONFIRM_CLOCK, confirm, done)
 
     def delete_reminder_history(self, done: Done[int] = _ignore) -> int | None:
         def delete(proof: Proof | None) -> int:
@@ -1239,7 +1302,7 @@ class DesktopController(QObject):
             self._after_data_change()
             return removed
 
-        return self._with_owner(DELETE_REMINDERS, delete, done)
+        return self.with_owner(DELETE_REMINDERS, delete, done)
 
     def clear_personal_data(self, done: Done[ClearReport] = _ignore) -> ClearReport | None:
         """Screens are cleared even after a partial failure: whatever went must not stay on
@@ -1257,7 +1320,7 @@ class DesktopController(QObject):
             self.workspace_changed.emit()
             return report
 
-        return self._with_owner(CLEAR_PERSONAL, clear, done)
+        return self.with_owner(CLEAR_PERSONAL, clear, done)
 
     def request_factory_reset(self, done: Done[bool] = _ignore) -> bool:
         """Cancel everything waiting and ask the app to close and remove Eva's files."""
@@ -1268,7 +1331,7 @@ class DesktopController(QObject):
             self.factory_reset_requested.emit()
             return True
 
-        return bool(self._with_owner(FACTORY_RESET, begin, done))
+        return bool(self.with_owner(FACTORY_RESET, begin, done))
 
     def _after_data_change(self) -> None:
         self.reminders_changed.emit()
@@ -1281,7 +1344,7 @@ class DesktopController(QObject):
 
     def toggle_pause(self) -> None:
         if self._core.paused:
-            self._with_owner(RESUME, self._core.resume, self._resumed)
+            self.with_owner(RESUME, self._core.resume, self._resumed)
             return
         self._silence()
         try:
@@ -1294,23 +1357,23 @@ class DesktopController(QObject):
             if canceled
             else ""
         )
-        self._say(f"Eva is paused. New requests are blocked.{suffix}")
+        self.say(f"Eva is paused. New requests are blocked.{suffix}")
         self._after_control()
 
     def _resumed(self, _result: None, problem: str) -> None:
         if self._core.paused:
             text = "Eva is locked. Unlock it, then resume." if self.locked else problem
-            self._say(text)
+            self.say(text)
             self.resume_refused.emit(text)
             return
-        self._say("Eva resumed. New requests are allowed again.")
+        self.say("Eva resumed. New requests are allowed again.")
         self._after_control()
 
     def stop(self) -> None:
         busy = self.ai.busy or self.voice.speaking or self.voice.listening
         self._silence()
         canceled = self._core.stop()
-        self._say(
+        self.say(
             ("Stopped." if busy else "Stopped. Nothing was waiting for approval.")
             if not canceled
             else f"Stopped. {canceled} request{'s' if canceled != 1 else ''} canceled."
@@ -1368,7 +1431,7 @@ class DesktopController(QObject):
             self._after_unlock()
             self.voice.chime("unlock")
 
-        self._with_owner(self._core.unlock_action(), unlock, done, while_locked=True)
+        self.with_owner(self._core.unlock_action(), unlock, done, while_locked=True)
 
     def _after_unlock(self) -> None:
         self.identity_changed.emit()
@@ -1381,7 +1444,7 @@ class DesktopController(QObject):
             times = (
                 "A wrong recovery code was" if wrong == 1 else f"{wrong} wrong recovery codes were"
             )
-            self._say(
+            self.say(
                 f"{times} entered since you last unlocked Eva. If that wasn't you, someone else "
                 "has been at this PC. Your data stayed closed."
             )
@@ -1411,7 +1474,7 @@ class DesktopController(QObject):
             change(None)
             done(None, "")
             return
-        self._with_owner(LEAVE_PRIVATE, change, done)
+        self.with_owner(LEAVE_PRIVATE, change, done)
 
     def start_lockdown(self) -> None:
         self._silence()
@@ -1438,4 +1501,9 @@ def _approved_text(view: RequestView | None) -> str:
         return f"Approved once. Reminder set for {rows.get('When', 'the chosen time')}."
     if view.action_type == "reminder.cancel":
         return "Approved once. The reminder was canceled."
+    if view.action_type == "app.open":
+        return f"Approved once. {rows.get('Program', 'The program')} is starting."
+    if view.action_type == "file.change":
+        name = rows.get("File", "The file")
+        return f"Approved once. {name} was changed. You can undo it under Workspaces."
     return "Approved once. Done."

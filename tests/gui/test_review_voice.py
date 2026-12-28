@@ -24,7 +24,7 @@ def test_each_hold_of_talk_is_its_own(talk: Talk, qtbot: QtBot) -> None:
     talk.set("voice.microphone", True)
     go, order = threading.Event(), iter(["first words", "second words"])
 
-    def slowly(_pcm: bytes, _canceled: Callable[[], bool]) -> Heard:
+    def slowly(_pcm: bytes, _canceled: Callable[[], bool], _language: str) -> Heard:
         go.wait(5)
         return Heard(next(order), 0.9)
 
@@ -140,7 +140,8 @@ def test_opening_a_file_says_that_it_ends_an_answer(
     talk.model.waits = True
     talk.controller.send(QUESTION)
     qtbot.waitUntil(lambda: talk.controller.answer != "", timeout=5000)
-    assert talk.controller.attach(workspace, "x.txt") == ""
+    talk.controller.attach(workspace, "x.txt")
+    qtbot.waitUntil(lambda: talk.controller.attached is not None, timeout=4000)
     assert not talk.controller.ai.busy
     assert "stopped" in talk.texts()[-1]
 

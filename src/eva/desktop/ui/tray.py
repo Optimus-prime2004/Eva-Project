@@ -12,6 +12,7 @@ from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.orb import OrbState
 
 REMINDER_NOTICE = "A reminder is due. Open Eva to see it."
+FOCUS_NOTICE = "Your focus time is over."
 
 
 class EvaTray(QSystemTrayIcon):
@@ -82,6 +83,9 @@ class EvaTray(QSystemTrayIcon):
         self._ask.setVisible(not self._controller.lockdown)
         lock = "Lock until Windows Hello is set up" if self._controller.needs_setup else "Lock"
         self._lock.setText("Unlock" if locked else lock)
+
+    def notify_focus(self) -> None:
+        self.showMessage("Eva", FOCUS_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)
 
     def notify_reminder(self) -> None:
         self.showMessage("Eva", REMINDER_NOTICE, QSystemTrayIcon.MessageIcon.Information, 8000)

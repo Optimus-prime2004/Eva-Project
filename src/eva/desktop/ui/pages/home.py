@@ -4,6 +4,7 @@ composer floats at the bottom. Nothing here renders markup."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -26,9 +27,11 @@ from eva.core.domain.models import ReminderState
 from eva.desktop.ui.brand import mark_pixmap
 from eva.desktop.ui.captions import Captions, Levels, TalkButton
 from eva.desktop.ui.controller import ChatMessage, DesktopController
+from eva.desktop.ui.diff_view import ChangeDialog
 from eva.desktop.ui.drafts import HeldDraft, SavedTextBar, limit_text
 from eva.desktop.ui.orb import Orb, OrbState
 from eva.desktop.ui.replies import ReplyView, editable_part
+from eva.desktop.ui.tools_desk import Change, Found
 from eva.desktop.ui.widgets import (
     ElidedLabel,
     FlowLayout,
@@ -40,6 +43,7 @@ from eva.desktop.ui.widgets import (
     clock_text,
     label,
     on_theme_change,
+    plain_tooltip,
     restyle,
     shadow,
     wrapped,
@@ -227,6 +231,7 @@ class PendingStrip(QFrame):
 class ConversationPage(QWidget):
     review_requested = Signal(str)
     voice_setup_requested = Signal()
+    opened_file = Signal()  # messages are about it now: back to the message box
 
     def __init__(self, controller: DesktopController) -> None:
         super().__init__()
@@ -236,6 +241,7 @@ class ConversationPage(QWidget):
         self._hidden_upto: int | None = None  # rows before this index are hidden (paused)
         self._remark = ""  # about the microphone or a voice, until the next change
         self._levels = Levels()
+        self.show_change: Callable[[Change], None] = self._show_change
 
         # Transcript: a centred reading column inside a scroll area.
         self.transcript = QWidget()
@@ -291,6 +297,8 @@ class ConversationPage(QWidget):
         self.clear_button.clicked.connect(self._clear)
         self.talk_button = TalkButton(controller)
         self.talk_button.set_up.connect(self.voice_setup_requested)
+        self.screen_button = IconButton("pick", "Pick a part of the screen for Eva to read")
+        self.screen_button.clicked.connect(controller.tools.read_screen)
         self.send_button = IconButton("send", "Send", kind="primary", role="on_accent")
         self.send_button.setAccessibleName("Send message")
         self.send_button.clicked.connect(self._send)
@@ -302,6 +310,7 @@ class ConversationPage(QWidget):
         entry.setSpacing(6)
         entry.addWidget(self.input, 1, Qt.AlignmentFlag.AlignVCenter)
         entry.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignBottom)
+        entry.addWidget(self.screen_button, 0, Qt.AlignmentFlag.AlignBottom)
         entry.addWidget(self.talk_button, 0, Qt.AlignmentFlag.AlignBottom)
         entry.addWidget(self.send_button, 0, Qt.AlignmentFlag.AlignBottom)
         shadow(self.composer, blur=32, offset=8)
@@ -330,6 +339,7 @@ class ConversationPage(QWidget):
         self._dock_box = dock_box = QVBoxLayout(self.dock)
         dock_box.addWidget(self.pending_strip)
         dock_box.addWidget(self.saved_bar)
+        dock_box.addWidget(self._build_about())
         dock_box.addWidget(self.composer)
         dock_box.addWidget(self.hint_row)
         bottom = QHBoxLayout()
@@ -359,6 +369,9 @@ class ConversationPage(QWidget):
         controller.reminders_changed.connect(self._refresh_coming_up)
         controller.settings_changed.connect(self._setting_changed)
         controller.identity_changed.connect(self._refresh_coming_up)
+        controller.workspace_changed.connect(self._refresh_about)
+        controller.controls_changed.connect(self._refresh_about)
+        self.screen_button.setVisible(controller.tools.may_read_screen)
         self._text_changed()
         self._refresh_pending()
         self._sync_controls()
@@ -384,6 +397,29 @@ class ConversationPage(QWidget):
         box.addLayout(row)
         self.stage.hide()
         return self.stage
+
+    def _build_about(self) -> QWidget:
+        """Which file, or text from the screen, messages are about: that decides what a model
+        gets to read, so it always shows."""
+        self.about = QWidget()
+        row = QHBoxLayout(self.about)
+        row.setContentsMargins(6, 0, 0, 0)
+        row.addWidget(IconLabel("file", role="accent_text", size=16))
+        self.about_label = ElidedLabel("")
+        self.about_label.setAccessibleDescription("What your messages are about")
+        row.addWidget(self.about_label, 1)
+        self.about_close = button("Close", name="Stop using this file", kind="ghost")
+        self.about_close.clicked.connect(self._controller.detach)
+        row.addWidget(self.about_close)
+        self.about.hide()
+        return self.about
+
+    def _refresh_about(self) -> None:
+        attached = self._controller.attached
+        self.about.setVisible(attached is not None)
+        if attached is not None:
+            self.about_label.setText(f"About {attached.name}")
+        self.fit()
 
     def _build_hero(self) -> QWidget:
         hero = QWidget()
@@ -578,7 +614,8 @@ class ConversationPage(QWidget):
         inside = self.width() - 2 * 24 - bar.sizeHint().width()
         for chip in self.suggestion_buttons:  # one that does not fit would be cut off
             chip.setVisible(chip.sizeHint().width() <= inside)
-        parts = [p for p in (self.pending_strip, self.saved_bar, self.hint_row) if not p.isHidden()]
+        rows = (self.pending_strip, self.saved_bar, self.about, self.hint_row)
+        parts = [p for p in rows if not p.isHidden()]
         around = above + below + 16 + sum(p.sizeHint().height() + between for p in parts)
         stage = 0 if self.stage.isHidden() else self.stage.sizeHint().height()
         self.input.fit_into(self.height() - around - stage - TRANSCRIPT_ROOM)
@@ -656,6 +693,8 @@ class ConversationPage(QWidget):
         self.refresh_greeting()
         if key in ("*", "ui.layout"):
             self.fit()
+        if key in ("*", "screen.on"):
+            self.screen_button.setVisible(self._controller.tools.may_read_screen)
         if key.startswith("ai."):  # a model takes longer messages than the rules do
             self._text_changed()
 
@@ -710,15 +749,47 @@ class ConversationPage(QWidget):
             leads = index == 0 or messages[index - 1].author != "eva"
             row = _EvaRow(message, leads=leads or index == self._hidden_upto)
             row.command_chosen.connect(self.suggest)
-            row.save_requested.connect(
-                lambda fact, r=row, p=message.project: r.saved(self._controller.remember(fact, p))
-            )
+            row.save_requested.connect(lambda r=row, m=message: r.saved(self._save(m)))
+            row.compare_requested.connect(lambda code, r=row, m=message: self._compare(code, m, r))
+            row.file_chosen.connect(lambda found, r=row: self._open_found(found, r))
             self._lines.addWidget(row)
         self._shown = len(messages)
         self._sync_hint()
         self._follow = True
         bar = self.transcript_scroll.verticalScrollBar()
         bar.setValue(bar.maximum())
+
+    def _save(self, message: ChatMessage) -> tuple[bool, str]:
+        if message.plan is not None:
+            return self._controller.tools.save(message.plan)
+        return self._controller.remember(message.memory or "", message.project)
+
+    def _compare(self, code: str, message: ChatMessage, row: _EvaRow) -> None:
+        if message.file is None:
+            return
+        change = self._controller.tools.prepare(code, *message.file)
+        if isinstance(change, str):
+            row.saved((False, change))
+            return
+        self.show_change(change)
+
+    def _open_found(self, found: Found, row: _EvaRow) -> None:
+        def done(problem: str) -> None:
+            if problem:
+                row.saved((False, problem))
+            else:
+                self.opened_file.emit()
+
+        self._controller.attach(found.workspace_id, found.path, done)
+
+    def _show_change(self, change: Change) -> None:
+        dialog = ChangeDialog(
+            self, change.path, change.summary, change.lines,
+            lambda: self._controller.tools.ask_change(change),
+        )  # fmt: skip
+        self._controller.controls_changed.connect(dialog.reject)  # Lock and Pause close it
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.open()
 
     def _range_changed(self, _minimum: int, maximum: int) -> None:
         if self._follow:
@@ -797,7 +868,9 @@ class _EvaRow(QWidget):
     """One of Eva's messages. Only the first of several in a row carries the mark and name."""
 
     command_chosen = Signal(str)
-    save_requested = Signal(str)
+    compare_requested = Signal(str)
+    save_requested = Signal()
+    file_chosen = Signal(object)
 
     def __init__(self, message: ChatMessage, *, leads: bool) -> None:
         super().__init__()
@@ -815,8 +888,9 @@ class _EvaRow(QWidget):
         self._layout.addWidget(margin)
         self._body = QVBoxLayout()
         self._body.setSpacing(6)
-        text = ReplyView(message.text)
+        text = ReplyView(message.text, compare=message.file is not None)
         text.command_chosen.connect(self.command_chosen)
+        text.compare_requested.connect(self.compare_requested)
         if message.done:
             line = QHBoxLayout()
             line.setSpacing(8)
@@ -833,16 +907,34 @@ class _EvaRow(QWidget):
         self._saved = label("", role="small")
         self._saved.hide()
         self._save: QPushButton | None = None
-        if message.memory:
-            fact = message.memory
-            self._save = button("Save", name=f"Save to memory: {fact}")
-            self._save.clicked.connect(lambda: self.save_requested.emit(fact))
+        for found in message.found:
+            self._body.addWidget(self._file_row(found))
+        if message.memory or message.plan:
+            name = f"Save to memory: {message.memory}" if message.memory else "Save to the planner"
+            self._save = button("Save", name=name)
+            self._save.clicked.connect(self.save_requested)
             line = QHBoxLayout()
             line.addWidget(self._save)
             line.addWidget(self._saved, 1)
             self._body.addLayout(line)
+        else:
+            self._body.addWidget(self._saved)
         self._layout.addLayout(self._body, 1)
         self.show_header(leads)
+
+    def _file_row(self, found: Found) -> QWidget:
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(IconLabel("file", role="accent_text", size=16))
+        path = ElidedLabel(found.path)
+        path.setToolTip(plain_tooltip(f"{found.workspace}: {found.path}"))
+        row.addWidget(path, 1)
+        row.addWidget(label(found.note or found.workspace, role="small"))
+        ask = button("Ask about it", name=f"Ask about {found.path}", kind="ghost")
+        ask.clicked.connect(lambda: self.file_chosen.emit(found))
+        row.addWidget(ask)
+        return holder
 
     def saved(self, outcome: tuple[bool, str]) -> None:
         done, text = outcome
