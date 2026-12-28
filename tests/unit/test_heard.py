@@ -1,0 +1,109 @@
+"""What the Tamil recogniser writes, as somebody would type it."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eva.core.assistant.phrases import in_one_script
+from eva.core.voice.heard import as_typed, sounds_tamil
+from eva.infra.speech.client import EvaRecogniser
+
+
+@pytest.mark.parametrize(
+    ("heard", "typed"),
+    [
+        ("மாலை நான்கு மணிக்கு கால் பண்ண ரெமைண்ட் பண்ணு", "மாலை 4 மணிக்கு call பண்ண remind பண்ணு"),
+        ("காலை ஒன்பது நாற்பத்தி ஐந்து மணிக்கு", "காலை 9:45 மணிக்கு"),
+        ("மாலை ஐந்து முப்பது மணிக்கு", "மாலை 5:30 மணிக்கு"),
+        ("நாளைக்கு காலை பத்துக்கு", "நாளைக்கு காலை 10 மணிக்கு"),
+        ("இருபத்தி ஐந்து நிமிடம்", "25 நிமிடம்"),
+        ("ஃபைல் ஓபன் பண்ண", "file open பண்ணு"),
+        ("மீட்டிங்கு நோட் பண்ணு", "meeting க்கு note பண்ணு"),
+        # numbers that are no time, and words that only look English, stay as they were said
+        ("மூன்று யோசனைகள் கொடு", "மூன்று யோசனைகள் கொடு"),
+        ("கால் வலிக்குது", "கால் வலிக்குது"),
+        ("ஒரு ஜோக் சொல்லு", "ஒரு ஜோக் சொல்லு"),
+        ("இரண்டு பேர் வந்தாங்க", "இரண்டு பேர் வந்தாங்க"),
+        ("", ""),
+    ],
+)
+def test_as_typed(heard: str, typed: str) -> None:
+    assert as_typed(heard) == typed
+
+
+@pytest.mark.parametrize("junk", ["்்்", "ாாா பண்ணு", "இருபத்தி", "ஒன்பது நாற்பத்தி", "மணிக்கு"])
+def test_broken_words_are_no_problem(junk: str) -> None:
+    as_typed(junk)
+
+
+def test_tamil_and_english_are_told_apart_by_what_the_tamil_model_wrote() -> None:
+    assert sounds_tamil("மாலை நான்கு மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு")
+    assert sounds_tamil("இந்த code என்ன")
+    assert not sounds_tamil("த ஹாஸ்போ ஹஸ் இன்பன் செ பேம் அதர்ஸ் ஹாஸ்போ இன்ஃபஷன் ஆப் அதர்ஸ்")
+    assert not sounds_tamil("இந்த மக்குஹபஜன்சஸ்ப்ப")  # two words say too little
+    assert not sounds_tamil("")
+
+
+@pytest.mark.parametrize(
+    ("typed", "read"),
+    [
+        ("calculator open பண்ணு", "calculator open pannu"),
+        ("bread வாங்கணும் list ல போடு", "bread வாங்கணும் list la podu"),
+        ("காலையில் கால் பண்ணு", "காலையில் கால் பண்ணு"),
+        ("open", "open"),
+    ],
+)
+def test_two_scripts_in_one_request(typed: str, read: str) -> None:
+    assert in_one_script(typed) == read
+
+
+class Ears:
+    """The speech process, played."""
+
+    def __init__(self, tamil: str, whisper: str = "", found: str = "en") -> None:
+        self.tamil, self.whisper, self.found = tamil, whisper, found
+        self.asked: list[tuple[str, str]] = []
+
+    def ask(
+        self, message: dict[str, Any], sound: bytes, canceled: Callable[[], bool]
+    ) -> tuple[dict[str, Any], bytes]:
+        engine, language = str(message["engine"]), str(message["language"])
+        self.asked.append((engine, language))
+        if engine == "tamil":
+            return {"text": self.tamil, "language": ""}, b""
+        return {"text": self.whisper, "language": language or self.found}, b""
+
+
+def hear(ears: Ears, language: str = "auto") -> str:
+    recogniser = EvaRecogniser(Path("nowhere"))
+    recogniser.host = ears  # type: ignore[assignment]
+    return recogniser.hear(b"\0\0" * 48_000, lambda: False, language).text
+
+
+def test_clear_tamil_never_waits_for_whisper() -> None:
+    ears = Ears("நாளை காலை பத்து மணிக்கு பில் அனுப்ப நினைவூட்டு")
+    assert hear(ears) == "நாளை காலை 10 மணிக்கு பில் அனுப்ப நினைவூட்டு"
+    assert ears.asked == [("tamil", "")]
+
+
+def test_english_comes_from_whisper() -> None:
+    ears = Ears("மைண்ட் மீ கவடன்ஸ்ட் பிம்", "Remind me to call the dentist at 4 p.m.")
+    assert hear(ears) == "Remind me to call the dentist at 4 p.m."
+    assert ears.asked == [("tamil", ""), ("whisper", "")]
+
+
+@pytest.mark.parametrize("found", ["ta", "ml", "ms"])
+def test_short_tamil_that_whisper_takes_for_another_language_stays_tamil(found: str) -> None:
+    assert hear(Ears("கால்குலேட்டர் ஓபன் பண்ணு", "???", found)) == "கால்குலேட்டர் open பண்ணு"
+
+
+def test_a_chosen_language_is_used() -> None:
+    for language, engine in (("tamil", "tamil"), ("tanglish", "tamil"), ("english", "whisper")):
+        ears = Ears("என்ன வேலை இருக்கு", "What is there to do?")
+        hear(ears, language)
+        assert [name for name, _ in ears.asked] == [engine], language
+    assert ears.asked == [("whisper", "en")]

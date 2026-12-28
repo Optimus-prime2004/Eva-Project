@@ -33,6 +33,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "benchmarks")]
 
 from run_commands import Bench, load, right_details, right_kind  # noqa: E402
 
+from eva.core.voice import VoiceError  # noqa: E402
 from eva.core.voice.reading import read_out  # noqa: E402
 from eva.core.voice.sounds import spoken  # noqa: E402
 from eva.infra.audio.sapi import WindowsVoices  # noqa: E402
@@ -239,14 +240,19 @@ def measure(home: Path, clips: list[Clip], language: str) -> dict[str, object]:
         for name in (*TRIED[language], "eva-automatic"):
             ears = EvaRecogniser(home)
             rows: dict[str, list[dict[str, object]]] = defaultdict(list)
+            gave_up = 0
             for clip in clips:
                 start = time.perf_counter()
-                if name == "eva-automatic":
-                    heard = ears.hear(clip.pcm, lambda: False, "auto").text
-                else:
-                    engine, spoken_in = ENGINES[name]
-                    message = {"do": "hear", "engine": engine, "language": spoken_in}
-                    heard = str(ears.host.ask(message, clip.pcm, lambda: False)[0]["text"]).strip()
+                try:
+                    if name == "eva-automatic":
+                        heard = ears.hear(clip.pcm, lambda: False, "auto").text
+                    else:
+                        engine, spoken_in = ENGINES[name]
+                        message = {"do": "hear", "engine": engine, "language": spoken_in}
+                        answer, _ = ears.host.ask(message, clip.pcm, lambda: False)
+                        heard = str(answer["text"]).strip()
+                except VoiceError:  # Eva gives up after 90 seconds: nothing was heard
+                    heard, gave_up = "", gave_up + 1
                 seconds = time.perf_counter() - start
                 row: dict[str, object] = {
                     "said": clip.said, "heard": heard, "seconds": round(seconds, 2),
@@ -280,6 +286,7 @@ def measure(home: Path, clips: list[Clip], language: str) -> dict[str, object]:
             ears.host.close()
             report[name] = {
                 "peak_memory_mb": round(peak),
+                "gave_up": gave_up,
                 "processor_seconds_per_clip": round(busy / max(1, len(clips)), 2),
                 **{condition: summary(found) for condition, found in rows.items()},
                 "rows": rows,

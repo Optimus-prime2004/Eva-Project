@@ -269,7 +269,7 @@ def test_more_ways_to_write_a_secret(text: str, secret: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["password: MyCat(2019)", "api_key: data.kq8x7z2m", "token = env.abc123def456"]
+    "text", ["password: MyCat('x2019')", "api_key: data.kq8x7z2m", "token = env.abc123def456"]
 )
 def test_a_value_with_digits_is_no_code_even_in_a_source_file(text: str) -> None:
     assert redact(text, source=True)[1] == 1
@@ -291,3 +291,51 @@ def test_eva_can_read_nearly_all_of_her_own_code() -> None:
     files = list((Path(__file__).parents[2] / "src").rglob("*.py"))
     flagged = [f.name for f in files if find_secrets(f.read_text(encoding="utf-8"), source=True)]
     assert len(files) > 100 and len(flagged) <= 5, flagged
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "credentials: correct-horse-battery",
+        "passwords: 48151623",
+        "db.credentials=sunflowerfield",
+        "my credentials: correct-horse-battery",
+        "wifi passwords: sunflowerfield",
+    ],
+)
+def test_a_plural_name_hides_no_secret(text: str) -> None:
+    clean, count = redact(text)
+    assert count == 1 and text.split("=")[-1].split(": ")[-1] not in clean
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "  password VARCHAR(255) NOT NULL",
+        "password = Column(String(255))",
+        "token = secrets.token_hex(16)",
+        "token = generate_token(length=32)",
+        "tokens = tokenizer.encode(text)",
+        "# password = getpass.getpass()",
+    ],
+)
+def test_a_number_in_a_call_is_no_secret(code: str) -> None:
+    assert redact(code, source=True) == (code, 0)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "# db password: supersecret",
+        "// password = supersecret",
+        'password = os.getenv("PW", "supersecret")',
+        'password = os.environ.get("PW", "supersecret")',
+    ],
+)
+def test_a_secret_in_a_comment_or_as_a_fallback(code: str) -> None:
+    clean, count = redact(code, source=True)
+    assert count == 1 and "supersecret" not in clean
+
+
+def test_a_password_with_a_bracket_is_found_where_values_have_no_quotes() -> None:
+    assert redact("password: MyCat(2019)")[1] == 1  # a settings file, or a message

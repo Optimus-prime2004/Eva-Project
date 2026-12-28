@@ -29,7 +29,6 @@ from eva.infra.windows.together import end_with_eva
 HOST = "127.0.0.1"
 PORT = 11434
 CONTEXT_TOKENS = 4096
-KEEP_LOADED = "5m"  # then Ollama gives the memory back by itself
 CONNECT_SECONDS = 3.0
 ANSWER_SECONDS = 180.0
 MAX_LINE = 1_000_000
@@ -147,12 +146,13 @@ class OllamaModel:
         self._require_here(model)
         if canceled():
             raise ModelError(ModelProblem.CANCELED)
+        think = ask.think and self._can_think(model, canceled)
         body: dict[str, object] = {
             "model": model,
             "messages": [{"role": m.role.value, "content": m.text} for m in ask.messages],
             "stream": True,
-            "think": False,
-            "keep_alive": KEEP_LOADED,
+            "think": think,
+            "keep_alive": f"{ask.keep_minutes}m",  # then Ollama gives the memory back by itself
             "options": {
                 "num_ctx": CONTEXT_TOKENS,
                 "num_predict": ask.max_tokens,
@@ -162,7 +162,8 @@ class OllamaModel:
         if ask.schema is not None:
             body["format"] = ask.schema
         said: list[str] = []
-        for part in self._stream("/api/chat", body, canceled):
+        seconds = self._limit * 2 if think else self._limit
+        for part in self._stream("/api/chat", body, canceled, seconds):
             message = part.get("message")
             text = message.get("content") if isinstance(message, dict) else None
             if isinstance(text, str) and text:
@@ -177,6 +178,13 @@ class OllamaModel:
         with suppress(ModelError):
             for _ in self._stream("/api/generate", body, lambda: False, seconds=5.0):
                 pass
+
+    def _can_think(self, model: str, canceled: Callable[[], bool]) -> bool:
+        with suppress(ModelError):
+            for about in self._stream("/api/show", {"model": model}, canceled, 5.0):
+                able = about.get("capabilities")
+                return isinstance(able, list) and "thinking" in able
+        return False
 
     def _require_here(self, model: str) -> None:
         """Checked for every question, before the question is sent."""

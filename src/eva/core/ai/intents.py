@@ -319,7 +319,10 @@ _CRAFT = re.compile(
     r"logging|component|repo|(?:in|from) (?:the|a) (?:\w+ )?table)\b",
     re.I,
 )
-_HELPS = frozenset({Intent.REMINDER, Intent.NOTE, Intent.TASK, Intent.CALENDAR})
+_HELPS = frozenset({Intent.NOTE, Intent.TASK, Intent.CALENDAR})
+_REMINDER_TABLE = re.compile(
+    r"\breminders? (?:table|column|class|component|model|service|app)\b", re.I
+)
 _MAKES = re.compile(r"^(?:create|make|build|write|add|implement|set up)\b", re.I)
 _TOPIC = re.compile(r"\b(?:explained|meaning|definition)\W*$", re.I)
 
@@ -340,11 +343,9 @@ def recognise(text: str) -> Intent:
                 return Intent.CONVERSATION
             if intent in _ACTIONS and question.match(asked):
                 return Intent.CONVERSATION
-            if (
-                intent in _HELPS
-                and not asked.casefold().startswith("remind")
-                and (_CRAFT.search(asked))
-            ):
+            craft = _CRAFT if intent in _HELPS else _REMINDER_TABLE
+            about = intent in _HELPS or intent is Intent.REMINDER
+            if about and not asked.casefold().startswith("remind") and craft.search(asked):
                 return Intent.CODE_WRITE if _MAKES.match(asked) else Intent.CONVERSATION
             return intent
     return Intent.CONVERSATION

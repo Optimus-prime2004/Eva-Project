@@ -6,6 +6,7 @@ import json
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ class Fake(ThreadingHTTPServer):
         self.parts: list[dict[str, Any]] = []
         self.status = 200
         self.pause = 0.0
+        self.capabilities: list[str] = []
         self.asked: list[tuple[str, dict[str, Any]]] = []
         self.dropped = threading.Event()
 
@@ -54,6 +56,9 @@ class _Handler(BaseHTTPRequestHandler):
         if self.server.status != 200:
             body = {"error": "model requires more system memory than is available"}
             self._send(json.dumps(body).encode(), self.server.status)
+            return
+        if self.path == "/api/show":
+            self._send(json.dumps({"capabilities": self.server.capabilities}).encode())
             return
         self.send_response(200)
         self.end_headers()
@@ -178,3 +183,28 @@ def test_nobody_there() -> None:
     assert not here.running()
     here.release("small:1b")  # nothing to do, and no error
     here.close()
+
+
+def test_how_long_the_model_stays_loaded_is_the_owners_choice(fake: Fake) -> None:
+    fake.parts = [says("ok", done=True)]
+    model = OllamaModel(fake.server_port)
+    for minutes in (0, 5, 30):
+        model.chat("small:1b", replace(ASK, keep_minutes=minutes), lambda _t: None, lambda: False)
+    assert [body["keep_alive"] for _, body in fake.asked] == ["0m", "5m", "30m"]
+
+
+@pytest.mark.parametrize(("can", "thinks"), [(["completion", "thinking"], True), (["x"], False)])
+def test_thinking_only_when_asked_and_only_by_a_model_that_can(
+    fake: Fake, can: list[str], thinks: bool
+) -> None:
+    fake.capabilities = can
+    fake.parts = [
+        {"message": {"content": "", "thinking": "ZX-THOUGHT"}, "done": False},
+        says("42", done=True),
+    ]
+    model, said = OllamaModel(fake.server_port), []
+    model.chat("small:1b", ASK, said.append, lambda: False)
+    assert [path for path, _ in fake.asked] == ["/api/chat"] and fake.asked[0][1]["think"] is False
+    reply = model.chat("small:1b", replace(ASK, think=True), said.append, lambda: False)
+    assert fake.asked[-1][0] == "/api/chat" and fake.asked[-1][1]["think"] is thinks
+    assert reply.text == "42" and "ZX-THOUGHT" not in "".join(said)

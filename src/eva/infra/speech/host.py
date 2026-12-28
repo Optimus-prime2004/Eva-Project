@@ -52,14 +52,15 @@ def to_pcm(samples: Any) -> bytes:
 
 
 class Engines:
-    """Loads what is asked for, and keeps one recogniser and one voice at a time."""
+    """Loads what is asked for, and keeps two recognisers and one voice: telling languages apart
+    takes both, and loading them again for every sentence would take seconds."""
 
     def __init__(self, models: str) -> None:
         import sherpa_onnx  # type: ignore[import-not-found,unused-ignore]
 
         self._sherpa = sherpa_onnx
         self._models = models
-        self._ears: tuple[str, Any] = ("", None)
+        self._ears: dict[str, Any] = {}
         self._mouth: tuple[str, Any] = ("", None)
 
     def _path(self, *parts: str) -> str:
@@ -67,8 +68,9 @@ class Engines:
 
     def _recogniser(self, engine: str, language: str) -> Any:
         name = f"{engine}/{language}"
-        if self._ears[0] != name:
-            self._ears = ("", None)  # give the memory back first
+        if name not in self._ears:
+            if engine == "whisper" or len(self._ears) > 1:  # give the memory back first
+                self._ears = {n: ears for n, ears in self._ears.items() if n[:7] != "whisper"}
             make = self._sherpa.OfflineRecognizer
             if engine == "whisper":
                 found = make.from_whisper(
@@ -87,8 +89,8 @@ class Engines:
                 )
             else:
                 raise ValueError("engine")
-            self._ears = (name, found)
-        return self._ears[1]
+            self._ears[name] = found
+        return self._ears[name]
 
     def hear(self, message: dict[str, Any], pcm: bytes) -> dict[str, Any]:
         recogniser = self._recogniser(str(message["engine"]), str(message.get("language", "")))

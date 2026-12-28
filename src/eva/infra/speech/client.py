@@ -20,7 +20,6 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from eva.core.ai.language import Language, detect
 from eva.core.voice import (
     RATE,
     Heard,
@@ -32,6 +31,7 @@ from eva.core.voice import (
     VoiceProblem,
     Word,
 )
+from eva.core.voice.heard import as_typed, sounds_tamil
 from eva.core.voice.sounds import Look, Spoken, spoken
 from eva.infra.windows.together import end_with_eva
 
@@ -303,7 +303,7 @@ class AllVoices:
 
 
 class EvaRecogniser:
-    """Implements SpeechToText: Whisper for English, IndicConformer for Tamil."""
+    """Implements SpeechToText: IndicConformer for Tamil and Tanglish, Whisper for English."""
 
     name = "Whisper Small and IndicConformer"
     languages = ("English", "Tamil", "Tanglish")
@@ -319,14 +319,17 @@ class EvaRecogniser:
             answer, _ = self.host.ask(question, pcm, canceled)
             return tidy(str(answer["text"])), str(answer.get("language", ""))
 
-        if language == "tamil":
-            text, _ = ask("tamil")
-        elif language in ("english", "tanglish"):
+        if language == "english":
             text, _ = ask("whisper", "en")
         else:
-            text, found = ask("whisper")
-            if found == "ta" or detect(text) is Language.TAMIL:
-                text, _ = ask("tamil")
+            tamil, _ = ask("tamil")
+            text = as_typed(tamil)
+            # Its text is there in a moment and usually tells. If not, Whisper names the language:
+            # it is right about English, and Tamil it takes for all sorts of languages.
+            if language == "auto" and not sounds_tamil(tamil):
+                english, found = ask("whisper")
+                if found == "en" and english:
+                    text = english
         return Heard(text, plausible(text, seconds))
 
     def release(self) -> None:

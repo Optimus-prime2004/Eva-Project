@@ -256,6 +256,9 @@ def test_every_choice_in_settings_is_one_eva_accepts(ui: Ui) -> None:
         for value, choice in controls[name]._buttons.items():
             choice.click()
             assert ui.controller.setting(key) == value, (key, value)
+    for value, choice in controls["How long the model stays ready"]._buttons.items():
+        choice.click()
+        assert ui.controller.setting("ai.keep_minutes") == int(value)
     for combo, key in (("Reply language", "ai.language"), ("Animation quality", "core.quality")):
         (box,) = [c for c in page.findChildren(type(page.motion)) if c.accessibleName() == combo]
         for index in range(box.count()):

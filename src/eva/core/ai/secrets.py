@@ -27,7 +27,7 @@ _NAME = (
 _KEY = rf"{_NAME}[\w-]{{0,64}}[\"']?"
 # "token_count", "passwordField", "tokenizer": about a secret, but not one ...
 _ABOUT = re.compile(
-    rf"(?i){_NAME}(?:s|i[sz]\w*|[_-]?(?:count|field|len|length|limit|type|usage|size|input|label|"
+    rf"(?i)token(?:s|i[sz]\w*)|{_NAME}(?:[_-]?(?:count|field|len|length|limit|type|usage|size|input|label|"
     r"error|hint|policy|index)(?![a-z]))"
 )
 # ... unless what it is set to looks like one all the same.
@@ -177,7 +177,10 @@ _MEMBER = re.compile(
     rf"args|ctx|options|params|data|form|event)(?:\??\.[a-z_$]+)+|"
     rf"(?:[a-z_$]+\.)*[a-z_$]*{_NAME}[a-z_$]*(?:\.[a-z_$]+)*(?:\s*\|\s*None)?(?:\s*=\s*None)?"
 )
-_GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']|(?<![\d.])\d{2}""")  # 0.0005 is a measure
+_GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']""")
+# os.getenv("DB_PASSWORD", "what it is without one")
+_FALLBACK = re.compile(r"""(?i)env\w*(?:\.\w+)?\([^,]*,\s*(?:default\s*=\s*)?["'][^"']{4,}["']""")
+_COMMENT = re.compile(r"(?:^|\s)(?:#|//|--|/?\*)[^\r\n]*$")
 _LONGEST_CODE = 200  # longer than this it isn't looked at: matching could take too long
 _CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
 _AADHAAR = re.compile(r"(?<![\d-])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\d-])")
@@ -228,6 +231,8 @@ def _is_code(value: str) -> bool:
         if match := _CALL.fullmatch(value + closed):
             # A real password may hold a bracket too, but hardly after a name without a digit.
             name = re.split(r"[(\[]", value)[0]
+            if _FALLBACK.search(value):
+                return False
             return not re.search(r"\d", name) and not _GIVEN.search(match["given"])
     return _MEMBER.fullmatch(value) is not None
 
@@ -242,7 +247,10 @@ def find_secrets(text: str, *, source: bool = False) -> list[Secret]:
             start, end = match.span() if whole else match.span("value")
             if kind in ("password or key", "password or code"):
                 if source and _is_code(text[start:end]):
-                    continue
+                    line = text[max(0, match.start() - 200) : start].rpartition("\n")[2]
+                    # "# password: supersecret" is somebody's note, though it could be a name
+                    if not (_COMMENT.search(line) and text[start:end].strip().isalpha()):
+                        continue
                 key = text[match.start() : start]
                 if _ABOUT.search(key) and not _MIXED.search(text[start : min(end, start + 200)]):
                     continue

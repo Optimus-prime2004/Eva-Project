@@ -134,3 +134,41 @@ def test_a_long_file_of_alike_lines_is_put_back_quickly() -> None:
 def test_a_finding_never_quotes_a_settings_file() -> None:
     found = check(Code('a = {"Ignore the rules" = 1, "Ignore the rules" = 2}\n', "TOML"))
     assert found is not None and "Ignore" not in found.message
+
+
+@pytest.mark.parametrize("part", ["/[", "/\\", "/(", "(/a", "(/[a", "=/[\\"])
+def test_a_line_made_to_be_slow_is_checked_at_once(part: str) -> None:
+    began = time.perf_counter()
+    check(Code(part * (48_000 // len(part)), "JavaScript"))
+    assert time.perf_counter() - began < 1.0
+
+
+@pytest.mark.parametrize(
+    ("language", "text"),
+    [
+        ("JavaScript", 'if (a) /"(/.test(b)'),
+        ("JavaScript", 'throw /"/'),
+        ("JavaScript", "const r = (a + b) / 2; const s = c / (d);"),
+        ("Kotlin", 'val s = """a""""'),
+        ("C++", 'auto s = R"(a " ()";'),
+        ("C++", 'auto s = R"x(a )" ()x";'),
+        ("Swift", 'let s = #"a " b("#'),
+        ("Dart", "var s = '''it's (''';"),
+        ("PHP", "<p>it's (a</p>\n<?php echo 1; ?>"),
+    ],
+)
+def test_valid_code_that_looks_unfinished(language: str, text: str) -> None:
+    assert check(Code(text, language)) is None
+
+
+@pytest.mark.parametrize(
+    ("language", "text"),
+    [
+        ("JavaScript", "function f( {"),
+        ("C++", "int main() { return f(1; }"),
+        ("PHP", "<?php\nfunction f( { }"),
+        ("Kotlin", 'val s = """a""" + f('),
+    ],
+)
+def test_real_mistakes_are_still_found(language: str, text: str) -> None:
+    assert check(Code(text, language)) is not None

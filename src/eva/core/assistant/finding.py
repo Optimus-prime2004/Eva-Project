@@ -105,6 +105,8 @@ def finding(text: str) -> Find | None:
         words = (got.get("w") or "").strip("\"'“” ")
         if re.search(r"\b(?:error|bug|mistake|problem|this)\b", words, re.I):
             return None  # a question about a file, not a search for one
+        if re.search(r"\b(?:in|of|from)\s+(?:an?|the|each|every)$", words, re.I):
+            return None  # "find the longest word in a file"
         kind = (got.get("k") or "").casefold()
         if not kind and re.search(r"\bpdfs?\b", asked, re.I):
             kind = "pdf"

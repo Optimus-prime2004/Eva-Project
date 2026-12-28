@@ -328,12 +328,27 @@ class AssistantSettings(QObject):
                                    (("friendly", "Friendly"), ("professional", "Professional")))),
             ("Use what Eva remembers", "Gives your saved facts to the model.",
              b.toggle("ai.use_memory", "Use what Eva remembers")),
+            ("Think longer about code", "Slower, for writing and fixing code. For anything else, "
+             "ask Eva to think carefully.", b.toggle("ai.think", "Think longer about code")),
+            ("Keep the model ready", "Longer answers sooner; shorter frees memory sooner.",
+             self._kept_ready(b)),
         ):  # fmt: skip
             box.addWidget(SettingRow(title, detail, control))
         self._ai_rows = [more]
         more.hide()
         panel.add_part(more)
         page.add(panel)
+
+    def _kept_ready(self, b: Bound) -> SegmentedControl:
+        control = SegmentedControl(
+            (("0", "Never"), ("1", "1 min"), ("5", "5 min"), ("15", "15 min"), ("30", "30 min"))
+        )
+        control.setAccessibleName("How long the model stays ready")
+        control.selected.connect(lambda v: b.save("ai.keep_minutes", int(v)))
+        b._loaders.append(
+            lambda: control.set_value(str(self._controller.setting("ai.keep_minutes")))
+        )
+        return control
 
     def _models(self) -> list[tuple[str, str]]:
         found = [

@@ -81,6 +81,9 @@ def _position(value: JsonValue) -> bool:
     )
 
 
+KEEP_MINUTES = (0, 1, 5, 15, 30)  # how long a model stays in memory after an answer
+
+
 def _bool(value: JsonValue) -> bool:
     return isinstance(value, bool)
 
@@ -126,6 +129,8 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "ai.length": _choice(LENGTHS),
     "ai.style": _choice(STYLES),
     "ai.use_memory": _bool,
+    "ai.think": _bool,
+    "ai.keep_minutes": _choice(KEEP_MINUTES),
     MICROPHONE: _bool,
     SCREEN: _bool,
     "voice.input": _text(_DEVICE),
@@ -166,6 +171,8 @@ DEFAULTS: dict[str, JsonValue] = {
     "ai.length": "normal",
     "ai.style": "friendly",
     "ai.use_memory": True,
+    "ai.think": False,
+    "ai.keep_minutes": 5,
     MICROPHONE: False,
     SCREEN: False,
     "voice.input": "",  # empty: the one Windows uses

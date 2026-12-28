@@ -28,12 +28,15 @@ class Message:
 
 @dataclass(frozen=True)
 class Ask:
-    """One question to a model. ``schema``: answer only with JSON of this shape."""
+    """One question to a model. ``schema``: answer only with JSON of this shape. ``think``: let
+    it reason first, if it can. ``keep_minutes``: how long it may stay in memory afterwards."""
 
     messages: tuple[Message, ...]
     max_tokens: int = 512
     temperature: float = 0.5
     schema: JsonValue = None
+    think: bool = False
+    keep_minutes: int = 5
 
 
 @dataclass(frozen=True)

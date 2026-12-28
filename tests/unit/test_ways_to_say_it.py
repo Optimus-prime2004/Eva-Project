@@ -25,7 +25,7 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     Unrecognized,
 )
-from eva.core.assistant.phrases import refused, reminder_in_english
+from eva.core.assistant.phrases import refused, refusing, reminder_in_english
 from eva.core.assistant.planning import Focus, Reminders, Save, Show, planned
 from eva.core.clock import ManualClock
 from eva.core.services.planner import Kind
@@ -446,3 +446,62 @@ def test_more_than_a_refusal_is_not_dropped(text: str) -> None:
 @pytest.mark.parametrize("text", ["don't remind me", "never remind me about that, Eva"])
 def test_a_plain_refusal_is_one(text: str) -> None:
     assert refused(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't remind me to call mom, dad and sis at 5 pm",
+        "don't remind me to take pills at 5 pm, please",
+        "no need to remind me at 5 pm, set an alarm",
+        "don't remind me at 5 pm, remind me at 6 pm",
+        "please don't remind me to call mom tomorrow at 5 pm; I already did",
+        "never open calculator, it is slow",
+        "I don't need the reminder at 5, make it 6",
+        "I don't want you to remind me at 5 pm, remind me at 6 pm",
+        "it is late so don't remind me to run at 5 pm",
+        "remind panna vendam, 5 manikku naan pannitten",
+        "calculator open பண்ண வேண்டாம், பிறகு பார்க்கலாம்",
+        "don't schedule a meeting tomorrow at 5 pm, it was canceled",
+    ],
+)
+def test_whatever_is_said_with_a_refusal(text: str) -> None:
+    assert refusing(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't let me forget to buy milk at 6 pm",
+        "don't forget to remind me at 6 pm",
+        "please don't let me miss the train at 5 pm",
+        "remind me that I don't want sugar at 5 pm",
+        "add a task: don't call Ravi",
+        "note: never open the oven early",
+        "I don't feel well, remind me to take medicine at 6 pm",
+        "sugar vendam nu doctor kitta solla remind pannu",
+        "remind me at 5 pm not to eat sugar",
+        "I don't know what to cook",
+        "never mind",
+    ],
+)
+def test_no_refusal(text: str) -> None:
+    assert not refusing(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "set a reminder for my python class at 6 pm",
+        "set an alarm for class at 6 pm",
+        "set a reminder to update the website at 5 pm today",
+        "create a reminder for the database backup at 9 pm",
+    ],
+)
+def test_a_reminder_about_work_on_a_program_is_a_reminder(text: str) -> None:
+    assert recognise(text) is Intent.REMINDER
+
+
+def test_a_question_about_a_file_is_no_search() -> None:
+    assert finding("find the longest word in a file") is None
+    assert finding("find budget in my files") is not None

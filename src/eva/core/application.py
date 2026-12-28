@@ -642,6 +642,7 @@ class EvaCore:
         if self.code_change_untold:  # Eva stopped before these were deleted
             _attempt(self._remove_backups)
         reconciled = self._execution.reconcile_on_startup()
+        _attempt(self._forget_lost_changes)
         report = self._scheduler.startup()
         self._retention_check()
         return AppStartup(reconciled, self._mask(report.missed), self._mask(report.undismissed))
@@ -952,6 +953,17 @@ class EvaCore:
         with self._store.transaction() as tx:
             for request in found:
                 tx.delete_request(request.id)
+
+    def _forget_lost_changes(self) -> None:
+        """A change that was still running when its workspace was removed."""
+        ended = [s for s in RequestState if s is not RequestState.EXECUTING]
+        with self._store.transaction() as tx:
+            known = {w.id for w in WorkspaceService.read_all(tx)}
+            for request in tx.requests_in_states(ended):
+                if request.action_type == "file.change" and (
+                    request.params["workspace_id"] not in known
+                ):
+                    tx.delete_request(request.id)
 
     def attach_file(self, workspace_id: str, path: str) -> Attachment:
         """The owner picked a file: the next messages are about it."""

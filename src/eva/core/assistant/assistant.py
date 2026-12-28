@@ -39,13 +39,15 @@ from eva.core.ai.intents import (
 )
 from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
-from eva.core.ai.model import PROBLEM_TEXT, ModelProblem
+from eva.core.ai.model import PROBLEM_TEXT, Ask, ModelProblem
 from eva.core.assistant.conversation import CommandService, Turn
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
 from eva.core.assistant.phrases import (
     answer_in_english,
+    in_one_script,
     refused,
+    refusing,
     reminder_in_english,
     without_time,
 )
@@ -76,6 +78,9 @@ ASK_TO_SAVE_HERE = (
 NOTHING_REMEMBERED = 'I don\'t remember anything about you yet. Say "remember that ..." to start.'
 FORGOTTEN = "Done. I've forgotten this conversation."
 NOTHING_DONE = "OK. I haven't done anything."
+ONLY_THE_REST = (
+    "OK. I haven't done anything. If you want something else instead, ask for just that."
+)
 LOOKING = "Looking in your workspace folders..."
 SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you approve."
 NO_APP = (
@@ -131,6 +136,15 @@ _TASKS = {
         "given, ask the owner to paste it or to open a file in Workspace."
     ),
 }
+
+
+THINKING_TOKENS = 1400  # room to reason in; the reasoning itself is never shown
+_HARD = frozenset({Intent.CODE_DEBUG, Intent.CODE_WRITE})
+_THINK = re.compile(
+    r"\bthink (?:carefully|hard|harder|it through|step by step|deeply)\b|"
+    r"\bnalla yosi\w*|நல்லா?\s+யோசி",
+    re.I,
+)
 
 
 class Assistant:
@@ -203,8 +217,25 @@ class Assistant:
 
     def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
         self.interrupt()
+        if refusing(in_one_script(text)) and not self._commands.awaiting_answer:
+            return self._refusal(text, origin)
         turn = self._by_rule(text, origin)
         return turn if turn is not None else self._answer(text, origin)
+
+    def _refusal(self, text: str, origin: Origin) -> Turn:
+        """Talk at most: no rule and no sorting gets to see it, so nothing is offered."""
+        if refused(in_one_script(text)):
+            return Turn(NOTHING_DONE)
+        if self._context().paused:
+            return Turn(PAUSED_REPLY)
+        if (model := self.model) is None:
+            return Turn(ONLY_THE_REST)
+        if len(text) > MAX_TALK:
+            return Turn(TOO_LONG)
+        intent = recognise(text)
+        if intent not in _TASKS:
+            intent = Intent.CONVERSATION
+        return Turn("", job=self._chat(text, origin, model, intent))
 
     def _by_rule(self, text: str, origin: Origin) -> Turn | None:
         """Controls, reminders and answers to Eva's questions. None: these rules don't know it."""
@@ -215,7 +246,8 @@ class Assistant:
         turn = self._commands.handle(text, origin)
         if turn.understood:
             return turn
-        if refused(text):
+        text = in_one_script(text)
+        if refusing(text):
             return Turn(NOTHING_DONE)
         ctx = self._context()
         if isinstance(planned(text, ctx.now, ctx.zone), Reminders):
@@ -230,7 +262,7 @@ class Assistant:
     def _answer(self, text: str, origin: Origin) -> Turn:
         if (turn := self._by_feature(text, origin)) is not None:
             return turn
-        intent = recognise(text)
+        intent = recognise(in_one_script(text))
         if intent in (Intent.REMEMBER, Intent.MEMORIES, Intent.FORGET, Intent.SYSTEM, Intent.TIME):
             return self._known(intent, text)
         if (missing := NOT_YET.get(intent)) is not None:
@@ -250,12 +282,14 @@ class Assistant:
             and intent is Intent.CONVERSATION
             and worth_sorting(plain_request(text))
         ):
-            return Turn("", job=Job(self._epoch, JobKind.SORT, model, sort_ask(text), text, origin))
+            ask = self._kept(sort_ask(text))
+            return Turn("", job=Job(self._epoch, JobKind.SORT, model, ask, text, origin))
         return Turn("", job=self._chat(text, origin, model, intent))
 
     def _by_feature(self, text: str, origin: Origin) -> Turn | None:
         """The planner, programs and files, asked for in words the rules know."""
         ctx = self._context()
+        text = in_one_script(text)
         plan = planned(text, ctx.now, ctx.zone)
         name = None if plan is not None else self._apps.asked_for(text)
         find = None if plan is not None else finding(text)
@@ -308,7 +342,20 @@ class Assistant:
         )
         if attached is not None:  # room for the file: what was said before matters less
             ask = replace(ask, messages=(ask.messages[0], *ask.messages[-2:]))
+        if self._worth_thinking(text, intent):
+            ask = replace(ask, think=True, max_tokens=ask.max_tokens + THINKING_TOKENS)
+        ask = self._kept(ask)
         return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
+
+    def _worth_thinking(self, text: str, intent: Intent) -> bool:
+        """When the owner asks for it, or, if they switched it on, for code."""
+        if _THINK.search(text):
+            return True
+        return self._setting("ai.think") is True and intent in _HARD
+
+    def _kept(self, ask: Ask) -> Ask:
+        minutes = self._setting("ai.keep_minutes")
+        return replace(ask, keep_minutes=minutes if isinstance(minutes, int) else 5)
 
     def _syntax(self, text: str, intent: Intent, *, owner: bool = False) -> str:
         """What a plain syntax check says about the code this message is about, or ""."""
@@ -327,6 +374,11 @@ class Assistant:
             return ""
         # A message may quote the file, and a file's words don't belong among Eva's own to a model.
         why = f": {found.message}" if owner else ""
+        if code.language not in ("Python", "JSON", "TOML"):
+            return (
+                f"A simple check of the brackets and quotes may have found a problem at line "
+                f"{found.line}{why}. It can be wrong."
+            )
         return f"A {code.language} syntax check stops at line {found.line}{why}."
 
     def preferences(self) -> Preferences:
@@ -456,7 +508,7 @@ class Assistant:
         model, ask = self.model, self._dialogue.summary_ask()
         if model is None or ask is None or self._context().paused:
             return None
-        return Job(self._epoch, JobKind.SUMMARY, model, ask)
+        return Job(self._epoch, JobKind.SUMMARY, model, self._kept(ask))
 
     def _talk_instead(self, job: Job, intent: Intent = Intent.CONVERSATION) -> Turn:
         return Turn("", job=self._chat(job.text, job.origin, job.model, intent))

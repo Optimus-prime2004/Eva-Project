@@ -144,14 +144,24 @@ def checked(code: Code) -> bool:
 
 _PAIRS = {")": "(", "]": "[", "}": "{"}
 # A pattern such as /"[(]/ in JavaScript, and what comes before one but not before a division.
-_PATTERN = re.compile(r"/(?![/*])(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/\w*")
-_BEFORE_PATTERN = re.compile(r"(?:^|[(,=:\[!&|?{};]|\breturn|=>)\s*$")
+# No longer than this: a line made to be slow must not hold up the window.
+_PATTERN = re.compile(r"/(?![/*])(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.){0,100}\]){1,200}/\w*")
+_BEFORE_PATTERN = re.compile(
+    r"(?:^|[(,=:\[!&|?{};]|\b(?:return|throw|typeof|case|else|do|in|of|void|delete|await|yield)|=>)\s*$"
+)
+_RAW_CPP = re.compile(r'R"([^\s()\\"]{0,16})\(')
+# "if (a) /[(]/.test(b)": after a bracket nobody can tell without understanding the code.
+_MAYBE_PATTERN = re.compile(r"/[^/\n]{0,200}[\"'`()\[\]{}][^/\n]{0,200}/")
 _VERBATIM = re.compile(r'"(?:[^"]|"")*"')
 
 
 def _unbalanced(text: str, language: str) -> Finding | None:
     """Follows brackets, strings and comments. A quote inside JSX text can't be told from a
-    string, so there an unfinished one is not reported."""
+    string, so there an unfinished one is not reported. Where it can't know, it says nothing."""
+    if language == "PHP" and (text.count("<?") != 1 or "?>" in text or text.lstrip()[:2] != "<?"):
+        return None  # page text in between: an apostrophe or a bracket means nothing there
+    if language == "Swift" and '#"' in text:
+        return None
     sql, open_ones, line, i = language == "SQL", list[tuple[str, int]](), 1, 0
     jsx = language.startswith("React")
     script = jsx or language in ("JavaScript", "TypeScript")
@@ -173,16 +183,34 @@ def _unbalanced(text: str, language: str) -> Finding | None:
             end = text.find("\n", i)
             i = len(text) if end < 0 else end
             continue
-        elif script and char == "/" and (pattern := _PATTERN.match(text, i)):
-            if _BEFORE_PATTERN.search(text[max(0, i - 20) : i]):
+        elif script and char == "/" and _BEFORE_PATTERN.search(text[max(0, i - 20) : i]):
+            if pattern := _PATTERN.match(text, i):
                 i = pattern.end()
                 continue
+        elif script and char == "/" and text[max(0, i - 20) : i].rstrip()[-1:] == ")":
+            if _MAYBE_PATTERN.match(text, i):
+                return None
+        elif language == "C++" and char == "R" and (raw := _RAW_CPP.match(text, i)):
+            end = text.find(f'){raw[1]}"', raw.end())
+            if end < 0:
+                return Finding(line, "This text is never closed")
+            line += text.count("\n", i, end)
+            i = end + len(raw[1]) + 2
+            continue
+        elif text.startswith("'''", i) and language == "Dart":
+            end = text.find("'''", i + 3)
+            if end < 0:
+                return Finding(line, "This text is never closed")
+            line += text.count("\n", i, end)
+            i = end + 2
         elif text.startswith('"""', i) and language in ("Java", "Kotlin", "C#", "Swift", "Dart"):
             end = text.find('"""', i + 3)
             if end < 0:
                 return Finding(line, "This text is never closed")
             line += text.count("\n", i, end)
             i = end + 2
+            while text[i + 1 : i + 2] == '"':  # """He said "hi"""": the last ones belong to it
+                i += 1
         elif char == '"' and language == "C#" and "@" in text[max(0, i - 2) : i]:
             verbatim = _VERBATIM.match(text, i)
             if verbatim is None:

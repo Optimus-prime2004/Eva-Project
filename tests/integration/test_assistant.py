@@ -11,7 +11,14 @@ import pytest
 from eva.core.ai.intents import CLAIM_NOTE, NOT_YET, Intent
 from eva.core.ai.job import Job, JobKind
 from eva.core.ai.model import PROBLEM_TEXT, ModelProblem, Reply, Role
-from eva.core.application import EvaCore, LockedError, MemoryRefusedError, Origin, Turn
+from eva.core.application import (
+    EvaCore,
+    LockedError,
+    MemoryRefusedError,
+    Origin,
+    SettingError,
+    Turn,
+)
 from eva.core.assistant.assistant import (
     AI_LABEL,
     CUT_NOTE,
@@ -208,6 +215,27 @@ def test_length_and_manner_follow_the_settings(core: EvaCore) -> None:
     asked = prompt(core.submit_text("explain photosynthesis"))
     assert "one or two sentences" in asked
     assert "formal" in asked
+
+
+def test_thinking_is_for_code_if_wanted_or_when_asked_for(core: EvaCore) -> None:
+    def thinks(text: str) -> bool:
+        return job(core.submit_text(text)).ask.think
+
+    code = "write a python function that merges two sorted lists"
+    assert not thinks("tell me a story") and not thinks(code)
+    assert thinks("think carefully: is 221 a prime number") and thinks("nalla yosichu sollu")
+    core.settings.set("ai.think", True)
+    ask = job(core.submit_text(code)).ask
+    assert ask.think and ask.max_tokens > 1400
+    assert not thinks("tell me a story")
+
+
+def test_every_question_carries_how_long_the_model_may_stay(core: EvaCore) -> None:
+    core.settings.set("ai.keep_minutes", 0)
+    for text in ("tell me a story", "ping my brother about dinner tonight"):
+        assert job(core.submit_text(text)).ask.keep_minutes == 0
+    with pytest.raises(SettingError):
+        core.settings.set("ai.keep_minutes", 600)
 
 
 def test_a_long_conversation_is_summarised_and_still_fits(core: EvaCore) -> None:

@@ -72,6 +72,33 @@ def _month(word: str) -> str | None:
     return None
 
 
+# "calculator open பண்ணு", "bread list ல போடு": Tanglish in both scripts at once. The small Tamil
+# words right after an English one are read as if typed in English letters; nothing else changes.
+_SMALL = {
+    "பண்ணு": "pannu", "பண்ணுங்க": "pannunga", "பண்ண": "panna", "பண்ணிடு": "pannidu",
+    "காட்டு": "kaattu", "சொல்லு": "sollu", "போடு": "podu", "தேடு": "thedu", "வை": "vai",
+    "அனுப்பு": "anuppu", "எழுது": "ezhudhu", "எழுதி": "ezhudhi", "குடு": "kudu", "எடு": "edu",
+    "எடுத்துக்கோ": "eduthuko", "ஆ": "ah", "ஐ": "ah", "ல": "la", "க்கு": "ku", "னு": "nu", "என்ன": "enna",
+    "வேண்டாம்": "vendam", "வேணாம்": "venam", "எப்படி": "eppadi", "சேர்": "add", "திற": "open pannu",
+}  # fmt: skip
+_AFTER_ENGLISH = re.compile(
+    r"(?<=[A-Za-z0-9])(\s+|(?=[\u0b80-\u0bff]))([\u0b80-\u0bff]+)(?=[\s.,!?:]|$)"
+)
+
+
+def in_one_script(text: str) -> str:
+    def small(match: re.Match[str]) -> str:
+        said = _SMALL.get(match[2])
+        return match[0] if said is None else f" {said}"
+
+    for _ in range(4):  # "list ல போடு": the second word follows the first
+        again = _AFTER_ENGLISH.sub(small, text)
+        if again == text:
+            break
+        text = again
+    return text
+
+
 # Not wanting something done: "don't remind me", "alarm vaika vendam", "திறக்க வேண்டாம்".
 _ASKED = (
     r"(?:remind|open|launch|start|lock|pause|set|schedule|send|e-?mail|text|message|book|"
@@ -109,6 +136,42 @@ def refused(text: str) -> bool:
     if re.match(r"never \w+ (?!me\b|it\b|this\b|that\b|the\b|my\b)", said, re.I):
         return False  # "never save passwords in plain text": a rule somebody talks about
     return len(said) <= 160 and any(p.search(said) for p in _REFUSED)
+
+
+# "Don't ..." and more after it: "don't remind me at 5 pm, remind me at 6 pm". What belongs to the
+# refusal can't be told apart safely, so none of it may become something to approve.
+_NO = r"(?:don'?t|do not|dont|never|no need (?:to|for)|not)"
+_REFUSING = (
+    re.compile(
+        rf"^(?:please |eva,? |ok(?:ay)?,? |no,? )*{_NO}\s+(?:ever\s+)?"
+        r"(?!(?:you )?(?:ever )?(?:let (?:me|us) )?(?:forget|miss|mind)\b)",
+        re.I,
+    ),
+    re.compile(
+        r"^(?:please |eva,? |no,? )*(?:i|you|we) (?:don'?t|do not|dont|no longer) "
+        rf"(?:(?:want|need|have|like)\b(?=.{{0,40}}\b(?:reminders?|alarms?|{_ASKED})\b)|{_ASKED}\b)",
+        re.I,
+    ),
+    re.compile(
+        rf"^(?!remind |add |note|task|make a |take a |create ).*\b(?:don'?t|do not|dont|never) "
+        rf"(?:you )?(?:ever )?{_ASKED}\b",
+        re.I,
+    ),
+    re.compile(
+        rf"(?:\bpanna|\bseiya|{_ASKED}\w*|\bvaik+a|\bpoda|\banuppa|\bthirak+a|திறக்க|நினைவூட்ட|"
+        r"பண்ண|செய்ய|வைக்க|அனுப்ப|பூட்ட|நிறுத்த|அழைக்க|அலாரம்|நினைவூட்டல்)"
+        r"\s+(?:v[ae]e?ndaa?m|venaa?m|வேண்டாம்|வேணாம்)(?=\s*(?:[,.;!]|$)|\s+(?:da|di|pa|eva)\b)|"
+        r"\b(?:pann?aa?dh?[ae]y?|thirak+aadh?[ae]y?|vaik+aadh?[ae]y?|anuppaadh?[ae]y?)\b|"
+        r"(?:பண்ணாதே|செய்யாதே|திறக்காதே|பூட்டாதே|வைக்காதே|அனுப்பாதே|நினைவூட்டாதே)",
+        re.I,
+    ),
+)
+
+
+def refusing(text: str) -> bool:
+    """Whether the owner refuses something, whatever else they say with it."""
+    said = _squeeze(text).replace("\u2019", "'")
+    return refused(text) or any(p.search(said) for p in _REFUSING)
 
 
 # "set a reminder for 5 pm to call mum", "reminder: call mum at 5 pm"

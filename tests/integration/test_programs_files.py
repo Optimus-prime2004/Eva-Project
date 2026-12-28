@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from eva.core.ai.job import JobKind
 from eva.core.application import EvaCore, open_folder
 from eva.core.assistant.conversation import Turn
 from eva.core.clock import ManualClock
@@ -416,3 +417,43 @@ def test_a_typed_lock_is_in_the_history_once(made: Made) -> None:
     with core._store.transaction() as tx:
         locks = [e for e in tx.activity_rows() if e.event.action_type == "control.lock"]
     assert len(locks) == 1
+
+
+def test_a_half_made_change_in_a_removed_workspace_goes_at_the_next_start(
+    made: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core, _, folder = made
+    ws = _open(core, folder, "a.py", b"x = 1\n")
+    turn = core.request_file_change(ws, "a.py", "x = 1\n", "x = 'EAGLE'\n")
+
+    def halfway(self: LocalFolders, *args: str) -> None:
+        raise UnfinishedError("its text is in another file")
+
+    monkeypatch.setattr(LocalFolders, "write", halfway)
+    _approve(core, turn)
+    core.remove_workspace(ws)
+    core.startup()
+    with core._store.transaction() as tx:
+        assert tx.request_lifecycles() == []
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "don't remind me to call mom, dad and sis at 5 pm",
+        "don't remind me at 5 pm, remind me at 6 pm",
+        "no need to remind me at 5 pm, set an alarm",
+        "don't open calculator, it crashes",
+        "calculator open panna vendam, crash aagudhu",
+        "don't add a task to buy milk, I have some",
+    ],
+)
+@pytest.mark.parametrize("model", ["", "small:1b"])
+def test_nothing_that_was_refused_is_offered(made: Made, said: str, model: str) -> None:
+    core, _, _ = made
+    if model:
+        core.settings.set("ai.provider", "ollama")
+        core.settings.set("ai.model", model)
+    turn = core.submit_text(said)
+    assert turn.request is None and turn.plan is None and core.pending() == []
+    assert turn.job is None or turn.job.kind is JobKind.CHAT  # talk can't offer anything
