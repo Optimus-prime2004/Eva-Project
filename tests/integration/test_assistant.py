@@ -8,9 +8,18 @@ from pathlib import Path
 
 import pytest
 
+from eva.core.ai.dialogue import fitted, tokens
 from eva.core.ai.intents import CLAIM_NOTE, NOT_YET, Intent
 from eva.core.ai.job import Job, JobKind
-from eva.core.ai.model import PROBLEM_TEXT, ModelProblem, Reply, Role
+from eva.core.ai.model import (
+    CONTEXT_TOKENS,
+    PROBLEM_TEXT,
+    Ask,
+    Message,
+    ModelProblem,
+    Reply,
+    Role,
+)
 from eva.core.application import (
     EvaCore,
     LockedError,
@@ -568,3 +577,11 @@ def test_a_syntax_error_is_named_without_a_model_and_told_to_one(core: EvaCore) 
     assert "syntax check stops at line 1" in prompt(core.submit_text(BROKEN))
     good = BROKEN.replace("f(:", "f():")
     assert "syntax check" not in prompt(core.submit_text(good))
+
+
+def test_thinking_never_asks_for_more_than_the_model_can_hold(tmp_path: Path) -> None:
+    ask = Ask((Message(Role.SYSTEM, "a" * 6000), Message(Role.OWNER, "b" * 3000)), max_tokens=2300)
+    used = sum(tokens(m.text) for m in ask.messages)
+    assert used + fitted(ask).max_tokens <= CONTEXT_TOKENS
+    short = Ask((Message(Role.OWNER, "hello"),), max_tokens=900)
+    assert fitted(short) == short

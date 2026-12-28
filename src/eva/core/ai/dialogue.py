@@ -6,10 +6,10 @@ Everything here lives in memory and goes when a new conversation starts, or when
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from eva.core.ai.language import Language
-from eva.core.ai.model import Ask, Message, Role
+from eva.core.ai.model import CONTEXT_TOKENS, Ask, Message, Role
 
 LANGUAGES = ("auto", "english", "tamil", "tanglish")
 LENGTHS = ("short", "normal", "detailed")
@@ -33,6 +33,12 @@ def tokens(text: str) -> int:
     """A careful guess: English takes about four letters a token, Tamil about one."""
     plain = sum(c.isascii() for c in text)
     return plain // 4 + (len(text) - plain) + 4
+
+
+def fitted(ask: Ask) -> Ask:
+    """The same question, with an answer no longer than what is left of the model's window."""
+    left = CONTEXT_TOKENS - sum(tokens(m.text) for m in ask.messages)
+    return replace(ask, max_tokens=max(200, min(ask.max_tokens, left)))
 
 
 def cut(text: str, limit: int) -> str:

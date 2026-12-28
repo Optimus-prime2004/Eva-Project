@@ -22,13 +22,12 @@ from collections.abc import Callable, Iterator
 from contextlib import suppress
 from pathlib import Path
 
-from eva.core.ai.model import Ask, ModelError, ModelInfo, ModelProblem, Reply
+from eva.core.ai.model import CONTEXT_TOKENS, Ask, ModelError, ModelInfo, ModelProblem, Reply
 from eva.core.domain.models import JsonValue
 from eva.infra.windows.together import end_with_eva
 
 HOST = "127.0.0.1"
 PORT = 11434
-CONTEXT_TOKENS = 4096
 CONNECT_SECONDS = 3.0
 ANSWER_SECONDS = 180.0
 MAX_LINE = 1_000_000

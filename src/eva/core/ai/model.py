@@ -39,6 +39,8 @@ class Ask:
     keep_minutes: int = 5
 
 
+CONTEXT_TOKENS = 4096  # what is asked and answered together may take
+
 # The one that understood most in benchmarks/results/sorting.json. Shown as recommended, never
 # chosen for the owner.
 BEST_MEASURED = "qwen3:4b-q4_K_M"

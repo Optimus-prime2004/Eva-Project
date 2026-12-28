@@ -281,8 +281,11 @@ def corrected(tools: Tools, qtbot: QtBot, code: str) -> Change:
     tools.controller.send("fix the area function")
     qtbot.waitUntil(lambda: "The sign" in tools.last(), timeout=4000)
     code = tools.window.home.findChildren(CodeBlock)[-1].view
-    qtbot.waitUntil(lambda: code.height() == code.maximumHeight(), timeout=2000)
-    assert code.verticalScrollBar().maximum() == 0
+    # Its font comes with the style sheet, a moment after the answer: then every line shows.
+    qtbot.waitUntil(
+        lambda: code.height() == code.maximumHeight() and not code.verticalScrollBar().maximum(),
+        timeout=2000,
+    )
     press(tools.window.home, "Compare this code with the file")
     assert shown
     return shown[0]

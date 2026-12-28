@@ -151,3 +151,34 @@ def test_folders_and_files_that_hold_secrets_stay_shut(tmp_path: Path) -> None:
     (tmp_path / ".ssh").mkdir()
     with pytest.raises(FolderError):
         reader.check_folder(str(tmp_path / ".ssh"))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "password = getenv('PW') or 'supersecret'",
+        "password = process.env.PW || 'supersecret'",
+        "password = config('PW', default='supersecret')",
+        "'password' => env('DB_PASSWORD', 'supersecret'),",
+        "# password: my_secret",
+        " * password: supersecret",
+    ],
+)
+def test_a_secret_beside_code_is_found(line: str) -> None:
+    left = redact(line, source=True)[0]
+    assert "supersecret" not in left and "my_secret" not in left
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "x = a * b, password=password",
+        "SELECT * FROM users WHERE password = password",
+        "client = Client(url, *args, token=token)",
+        "password = getenv('PW') or ''",
+        "password = os.environ.get('PW', '')",
+        "token = config('TOKEN')",
+    ],
+)
+def test_code_that_only_names_a_secret_stays(line: str) -> None:
+    assert redact(line, source=True) == (line, 0)

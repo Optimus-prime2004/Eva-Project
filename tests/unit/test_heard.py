@@ -43,6 +43,10 @@ def test_broken_words_are_no_problem(junk: str) -> None:
 def test_tamil_and_english_are_told_apart_by_what_the_tamil_model_wrote() -> None:
     assert sounds_tamil("மாலை நான்கு மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு")
     assert sounds_tamil("இந்த code என்ன")
+    # one Tamil-looking word in five: English in a short text, Tamil only in a longer one
+    five = "ஹாஸ்போ இன்பன் அதர்ஸ் ஹஸ் மணிக்கு"
+    assert not sounds_tamil(five)
+    assert sounds_tamil(f"{five} {five}")
     assert not sounds_tamil("த ஹாஸ்போ ஹஸ் இன்பன் செ பேம் அதர்ஸ் ஹாஸ்போ இன்ஃபஷன் ஆப் அதர்ஸ்")
     assert not sounds_tamil("இந்த மக்குஹபஜன்சஸ்ப்ப")  # two words say too little
     assert not sounds_tamil("")
@@ -107,3 +111,26 @@ def test_a_chosen_language_is_used() -> None:
         hear(ears, language)
         assert [name for name, _ in ears.asked] == [engine], language
     assert ears.asked == [("whisper", "en")]
+
+
+@pytest.mark.parametrize(
+    ("heard", "typed"),
+    [
+        ("ஸ்டாப்", "stop"),
+        ("லாக்", "lock"),
+        ("பாஸ்", "pause"),
+        ("ஈவா ஸ்டாப்", "stop"),
+        ("ஸ்டாப் ஸ்டாப்", "stop"),
+        ("ஸ்டாப் பண்ணு", "stop பண்ணு"),
+        ("போஸ்ட் பண்ணு", "போஸ்ட் பண்ணு"),
+    ],
+)
+def test_a_control_said_alone_works(heard: str, typed: str) -> None:
+    assert as_typed(heard) == typed
+
+
+def test_a_range_or_a_count_is_no_time() -> None:
+    assert ":" not in as_typed("பத்து பதினைந்து நிமிடத்தில் ரிமைண்ட் பண்ணு")
+    assert as_typed("இரவு பத்து முப்பது பேருக்கு சாப்பாடு") == "இரவு பத்து முப்பது பேருக்கு சாப்பாடு"
+    assert as_typed("மாலை ஐந்து முப்பதுக்கு") == "மாலை 5:30 மணிக்கு"
+    assert as_typed("காலை ஒன்பது நாற்பத்தி ஐந்து மணிக்கு") == "காலை 9:45 மணிக்கு"

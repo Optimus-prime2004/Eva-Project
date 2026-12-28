@@ -26,6 +26,7 @@ from eva.core.ai.dialogue import (
     Dialogue,
     Preferences,
     cut,
+    fitted,
     untrusted,
 )
 from eva.core.ai.intents import (
@@ -217,7 +218,10 @@ class Assistant:
 
     def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
         self.interrupt()
-        if refusing(in_one_script(text)) and not self._commands.awaiting_answer:
+        if refusing(in_one_script(text)):
+            if self._commands.awaiting_answer:  # "what time?" - "no, don't remind me"
+                self._commands.reset()
+                return Turn(NOTHING_DONE)
             return self._refusal(text, origin)
         turn = self._by_rule(text, origin)
         return turn if turn is not None else self._answer(text, origin)
@@ -344,7 +348,7 @@ class Assistant:
             ask = replace(ask, messages=(ask.messages[0], *ask.messages[-2:]))
         if self._worth_thinking(text, intent):
             ask = replace(ask, think=True, max_tokens=ask.max_tokens + THINKING_TOKENS)
-        ask = self._kept(ask)
+        ask = fitted(self._kept(ask))
         return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
 
     def _worth_thinking(self, text: str, intent: Intent) -> bool:

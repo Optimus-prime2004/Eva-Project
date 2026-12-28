@@ -104,6 +104,31 @@ _ASKED = (
     r"(?:remind|open|launch|start|lock|pause|set|schedule|send|e-?mail|text|message|book|"
     r"save|note|wake|run|alarm)"
 )
+_ACT = (
+    r"(?:remind(?:ing|ers?)?|open(?:ing)?|launch(?:ing)?|start(?:ing)?|lock(?:ing)?|paus(?:e|ing)|"
+    r"set(?:ting)?|schedul(?:e|ing)|send(?:ing)?|e-?mail|text|message|book|sav(?:e|ing)|add(?:ing)?|"
+    r"put|note|wake|waking|run(?:ning)?|alarms?)"
+)
+_ACTING = (
+    r"(?:remind|open|launch|start|lock|paus|sett|schedul|send|text|messag|book|sav|add|putt|wak|runn)"
+    r"ing"
+)
+_PLEASE = r"^(?:(?:please|kindly|hey|eva|ok|okay|no|actually|sorry|and|but)\b[\s,.!]*)*"
+# "பண்ணாதே", "திறக்காதீர்கள்", "panna vendam", "reminder thevai illa": whatever stands around it.
+_STEM = (
+    r"(?:பண்ண|செய்ய|திறக்க|தொறக்க|பூட்ட|வைக்க|வெக்க|அனுப்ப|நினைவூட்ட|நினைவுபடுத்த|ஞாபகப்படுத்த|ஞாபகபடுத்த|"
+    r"சேர்க்க|போட|அழைக்க|எழுப்ப|தொடங்க|ஆரம்பிக்க|நிறுத்த)"
+)
+_TAMIL_NO = (
+    rf"(?:{_STEM}ாத(?:ே|ீங்க|ீங்கள்|ீர்கள்|ிங்க|ிங்கள்)?(?![\u0b80-\u0bff])|"
+    r"\b(?:pann?|sei?yy?|vai?k+|vek+|th[ior]+ak+|thurak+|anupp|padu?th+|pod|serkk?|ezhupp|niruth+|"
+    r"thodang|arambik+)a+(?:(?:dh|th)h?(?:a|e|ae|ay|ey|(?:ee|i)ng\w*|eer\w*)|d(?:e|ey|ay|ae))\b|"
+    rf"(?:{_STEM}|அலாரம்|நினைவூட்டல்|ரிமைண்டர்|\b(?:panna|seiya|seyya|vaik+a|vek+a|poda|anuppa|"
+    rf"th[ior]+ak+a|thurak+a|serkk?a|padu?th+a|ezhuppa|niruth+a|{_ASKED}\w*))\s+"
+    r"(?:(?:வேண்டாம்|வேணாம்|வேணா|வேண்டா|கூடாது|தேவை\s?இல்லை|தேவையில்லை|தேவையில்ல|வேண்டியதில்லை|"
+    r"அவசியமில்லை|அவசியம் இல்லை)(?![\u0b80-\u0bff])|"
+    r"(?:v[ae]e?ndaa?m?|v[ae]e?naa?m?|k(?:oo|u)da+(?:dh|th|d)h?u|the?vai(?:yi)?\s?ill\w*)\b))"
+)
 _REFUSED = (
     re.compile(
         r"^(?:please |eva,? )*(?:don'?t|do not|never|no need to|(?:you )?(?:don'?t|do not) (?:have|need) to)"
@@ -115,17 +140,7 @@ _REFUSED = (
         rf"(?:you )?to (?:be reminded|{_ASKED}))\b[^?.!,;]*$",
         re.I,
     ),
-    re.compile(
-        rf"(?:\bpanna|\bseiya|{_ASKED}\w*|\bvaik+a|\bpoda|\banuppa|\bthirak+a|திறக்க|நினைவூட்ட|"
-        r"பண்ண|செய்ய|வைக்க|அனுப்ப|பூட்ட|நிறுத்த|அழைக்க|அலாரம்|நினைவூட்டல்)"
-        r"\s+(?:v[ae]e?ndaa?m|venaa?m|வேண்டாம்|வேணாம்)(?: (?:da|di|pa|eva))?$",
-        re.I,
-    ),
-    re.compile(
-        r"\b(?:pann?aa?dh?[ae]y?|thirak+aadh?[ae]y?|vaik+aadh?[ae]y?|anuppaadh?[ae]y?)$|"
-        r"(?:பண்ணாதே|செய்யாதே|திறக்காதே|பூட்டாதே|வைக்காதே|அனுப்பாதே|நினைவூட்டாதே)$",
-        re.I,
-    ),
+    re.compile(rf"{_TAMIL_NO}(?: (?:da|di|pa|eva))?$", re.I),
 )
 
 
@@ -140,38 +155,62 @@ def refused(text: str) -> bool:
 
 # "Don't ..." and more after it: "don't remind me at 5 pm, remind me at 6 pm". What belongs to the
 # refusal can't be told apart safely, so none of it may become something to approve.
-_NO = r"(?:don'?t|do not|dont|never|no need (?:to|for)|not)"
-_REFUSING = (
-    re.compile(
-        rf"^(?:please |eva,? |ok(?:ay)?,? |no,? )*{_NO}\s+(?:ever\s+)?"
-        r"(?!(?:you )?(?:ever )?(?:let (?:me|us) )?(?:forget|miss|mind)\b)",
-        re.I,
-    ),
-    re.compile(
-        r"^(?:please |eva,? |no,? )*(?:i|you|we) (?:don'?t|do not|dont|no longer) "
-        rf"(?:(?:want|need|have|like)\b(?=.{{0,40}}\b(?:reminders?|alarms?|{_ASKED})\b)|{_ASKED}\b)",
-        re.I,
-    ),
-    re.compile(
-        rf"^(?!remind |add |note|task|make a |take a |create ).*\b(?:don'?t|do not|dont|never) "
-        rf"(?:you )?(?:ever )?{_ASKED}\b",
-        re.I,
-    ),
-    re.compile(
-        rf"(?:\bpanna|\bseiya|{_ASKED}\w*|\bvaik+a|\bpoda|\banuppa|\bthirak+a|திறக்க|நினைவூட்ட|"
-        r"பண்ண|செய்ய|வைக்க|அனுப்ப|பூட்ட|நிறுத்த|அழைக்க|அலாரம்|நினைவூட்டல்)"
-        r"\s+(?:v[ae]e?ndaa?m|venaa?m|வேண்டாம்|வேணாம்)(?=\s*(?:[,.;!]|$)|\s+(?:da|di|pa|eva)\b)|"
-        r"\b(?:pann?aa?dh?[ae]y?|thirak+aadh?[ae]y?|vaik+aadh?[ae]y?|anuppaadh?[ae]y?)\b|"
-        r"(?:பண்ணாதே|செய்யாதே|திறக்காதே|பூட்டாதே|வைக்காதே|அனுப்பாதே|நினைவூட்டாதே)",
-        re.I,
-    ),
+_DONT = r"(?:do\s?n'?t|do not|never)"
+# These say no to nothing Eva does. Speech has no commas, so each is taken for a pause.
+_HARMLESS = re.compile(
+    rf"\b(?:{_DONT}|no need to) (?:you )?(?:ever )?(?:let (?:me|us) )?"
+    r"(?:worry|forget|miss|mind|disturb|sleep|know|care|you think|want to (?:be late|miss|forget)|"
+    r"(?:like|remember) \w+|have (?!to\b|(?:a|an|any|the) (?:reminder|alarm))\w+)\b|"
+    r"\bno (?:problem|hurry|worries|rush)\b|\bnot (?:today|now|tomorrow|yet)\b",
+    re.I,
 )
+# What follows is something to keep or to say later, even if it holds a "don't".
+_KEEPS = re.compile(
+    rf"{_PLEASE}(?:remember|remind me|wake me|note|(?:take|make|save|write|add|put|create|schedule|set)\b|"
+    r"if|when|unless|why|how|what|who|where|which|is|are|does|do (?:you|i|we|they))\b",
+    re.I,
+)
+_NOT = (
+    r"(?:(?:do|did|wo|should|need|must|would)\s?n'?t|(?:do|did|will|should|need|must|would) not|"
+    r"no longer|never)"
+)
+_ON = r"(?:\s+(?!(?:but|and|so|then|because)\b)[\w']+)"  # words of the same clause
+_REFUSING = (
+    re.compile(rf"{_PLEASE}(?:{_DONT}\s+\w|not\s+{_ACT}\b)", re.I),
+    re.compile(
+        rf"\b(?:i|you|we)(?:\s+(?:would|rather|really|just|also|you))*\s+{_NOT}{_ON}{{0,6}}?\s+{_ACT}\b",
+        re.I,
+    ),
+    re.compile(rf"\b{_DONT}\s+(?:you\s+)?(?:ever\s+)?{_ACT}\b", re.I),
+    re.compile(rf"\bno need\b{_ON}{{0,5}}?\s+{_ACT}\b", re.I),
+    re.compile(
+        rf"{_PLEASE}(?:no (?:more )?(?:reminders?|alarms?)|(?:stop|avoid|quit) {_ACTING}\b)", re.I
+    ),
+    re.compile(r"\b(?:can|could|would|will) you (?:please |kindly )?not\b", re.I),
+)
+# Taken back at the end: "remind me at 5 pm, no wait, don't", "open calculator, no don't open it".
+_TAKEN_BACK = re.compile(
+    rf"(?:[,.;:?!-]|\b(?:no|wait|actually|sorry)\b|\b[ap]m)\s*(?:(?:no|wait|actually|sorry|please)\b[\s,]*)*"
+    rf"{_DONT}(?:\s+(?:do|{_ACT})(?:\s+(?:it|that|this|me|one))*)?\s*[.!]*$|"
+    rf"{_PLEASE}remind me not (?:at|on|in|today|tomorrow)\b",
+    re.I,
+)
+# "sugar vendam nu solla remind pannu": somebody's words, to be told later.
+_TOLD = re.compile(rf"{_TAMIL_NO}(?!\s*(?:என்று|என|ன்னு|னு|nu|nnu|enru|endru|enra)(?:\s|$))", re.I)
+
+
+_END = 600
 
 
 def refusing(text: str) -> bool:
     """Whether the owner refuses something, whatever else they say with it."""
     said = _squeeze(text).replace("\u2019", "'")
-    return refused(text) or any(p.search(said) for p in _REFUSING)
+    if len(said) > 2 * _END:  # a pasted text: what the owner asks for stands before or after it
+        said = f"{said[:_END]} \n {said[-_END:]}"
+    if refused(text) or _TOLD.search(said) or _TAKEN_BACK.search(said):
+        return True
+    said = _HARMLESS.sub(",", said)
+    return not _KEEPS.match(said) and any(p.search(said) for p in _REFUSING)
 
 
 # "set a reminder for 5 pm to call mum", "reminder: call mum at 5 pm"

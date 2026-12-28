@@ -19,7 +19,7 @@ call: கால் கோல்
 open: ஓபன் ஓப்பன்
 start: ஸ்டார்ட்
 stop: ஸ்டாப்
-pause: பாஸ் போஸ் பாஸ்ட் போஸ்ட்
+pause: பாஸ் போஸ்
 lock: லாக்
 cancel: கேன்சல்
 approve: அப்ரூவ்
@@ -99,6 +99,7 @@ night: நைட்
 """
 # Said without the English word being meant, unless a word like "பண்ணு" follows.
 _ONLY_BEFORE_DO = frozenset({"call", "pause", "mail", "lock", "book", "cab", "stop"})
+_CONTROLS = frozenset({"stop", "pause", "lock"})  # these also count when said alone
 # Everyday Tamil words now, that the Tamil rules know: they stay as they are.
 _KEPT = frozenset({"alarm", "calculator", "browser", "ticket", "parcel", "calendar"})
 _ENDINGS = (
@@ -187,6 +188,11 @@ def _number(words: list[str], i: int) -> tuple[int, int, str] | None:
     return None
 
 
+def _is_time(words: list[str], after: int, ending: str) -> bool:
+    """Whether two numbers are a time: "ten fifteen o'clock", not "ten to fifteen minutes"."""
+    return bool(ending) or after >= len(words) or words[after].startswith("மணி")
+
+
 def _times(words: list[str]) -> list[str]:
     """ "ஒன்பது நாற்பத்தி ஐந்து மணிக்கு" as "9:45 மணிக்கு". Other numbers stay words."""
     out: list[str] = []
@@ -201,7 +207,7 @@ def _times(words: list[str]) -> list[str]:
         minutes = None
         if not ending and hour <= 12 and i + used < len(words):
             second = _number(words, i + used)
-            if second and 10 <= second[0] < 60:
+            if second and 10 <= second[0] < 60 and _is_time(words, i + used + second[1], second[2]):
                 minutes, ending = second[0], second[2]
                 used += second[1]
         after = words[i + used] if i + used < len(words) else ""
@@ -246,7 +252,11 @@ def sounds_tamil(text: str) -> bool:
 
 
 def as_typed(text: str) -> str:
-    words = _times([_SPOKEN_WRONG.get(w, w) for w in _clean(text).split()])
+    said = _clean(text).split()
+    alone = {_WORDS.get(_key(w), "") for w in said if w != "ஈவா"}
+    if len(alone) == 1 and alone <= _CONTROLS:
+        return alone.pop()
+    words = _times([_SPOKEN_WRONG.get(w, w) for w in said])
     out: list[str] = []
     i = 0
     while i < len(words):

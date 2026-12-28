@@ -208,3 +208,13 @@ def test_thinking_only_when_asked_and_only_by_a_model_that_can(
     reply = model.chat("small:1b", replace(ASK, think=True), said.append, lambda: False)
     assert fake.asked[-1][0] == "/api/chat" and fake.asked[-1][1]["think"] is thinks
     assert reply.text == "42" and "ZX-THOUGHT" not in "".join(said)
+
+
+def test_thinking_gets_twice_the_time(fake: Fake) -> None:
+    fake.capabilities = ["thinking"]
+    fake.parts, fake.pause = [{"message": {}}, says("42", done=True)], 0.9
+    assert problem(client(fake, 0.6)) is ModelProblem.TIMEOUT
+    reply = client(fake, 0.6).chat(
+        "small:1b", replace(ASK, think=True), lambda _t: None, lambda: False
+    )
+    assert reply.text == "42"

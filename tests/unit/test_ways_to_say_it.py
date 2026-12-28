@@ -6,6 +6,7 @@ These sentences are not in benchmarks/commands, so the benchmark still measures 
 from __future__ import annotations
 
 import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,7 +26,12 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     Unrecognized,
 )
-from eva.core.assistant.phrases import refused, refusing, reminder_in_english
+from eva.core.assistant.phrases import (
+    in_one_script,
+    refused,
+    refusing,
+    reminder_in_english,
+)
 from eva.core.assistant.planning import Focus, Reminders, Save, Show, planned
 from eva.core.clock import ManualClock
 from eva.core.services.planner import Kind
@@ -505,3 +511,41 @@ def test_a_reminder_about_work_on_a_program_is_a_reminder(text: str) -> None:
 def test_a_question_about_a_file_is_no_search() -> None:
     assert finding("find the longest word in a file") is None
     assert finding("find budget in my files") is not None
+
+
+SAID = json.loads((Path(__file__).parents[1] / "refusals.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("text", SAID["refused"])
+def test_every_way_to_refuse_is_noticed(text: str) -> None:
+    assert refusing(in_one_script(text))
+
+
+@pytest.mark.parametrize("text", SAID["ordinary"])
+def test_an_ordinary_request_with_a_no_in_it_is_no_refusal(text: str) -> None:
+    assert not refusing(in_one_script(text))
+
+
+def test_looking_for_a_refusal_never_takes_long() -> None:
+    start = time.perf_counter()
+    for piece in ("no ", "i don't ", "- - ", "no wait actually ", "we never go x y ", "பண்ண "):
+        refusing(piece * 5000)
+    assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "text", ["could you please not open calculator", "calculator open panna kudadhu"]
+)
+def test_a_refusal_is_never_sorted_by_a_model(core: EvaCore, text: str) -> None:
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    turn = say(core, text)
+    assert turn.job is None or turn.job.kind is JobKind.CHAT
+
+
+@pytest.mark.parametrize("text", ["remind panna vendam 5 pm", "don't remind me", "no reminder"])
+def test_refusing_ends_a_question_about_the_time(core: EvaCore, text: str) -> None:
+    assert "time" in say(core, "remind me to call mom").reply_text
+    turn = say(core, text)
+    assert turn.request is None and "haven't done anything" in turn.reply_text
+    assert say(core, "5 pm").request is None  # the question is gone
