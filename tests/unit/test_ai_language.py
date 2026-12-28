@@ -1,0 +1,206 @@
+"""Intents, languages, reminder phrases and secrets: rules only, no model."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from eva.core.ai.intents import CLAIM_NOTE, NOT_YET, Intent, claims_action, recognise
+from eva.core.ai.language import Language, detect
+from eva.core.ai.secrets import find_secrets, is_sensitive, redact
+from eva.core.assistant.interpreter import Ask, Propose, RuleInterpreter
+from eva.core.assistant.phrases import answer_in_english, reminder_in_english
+
+NOW = datetime(2026, 12, 21, 6, 0, tzinfo=UTC)  # 11:30 in India
+ZONE = "Asia/Kolkata"
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        ("What is the capital of France?", Language.ENGLISH),
+        ("Set the volume to 5", Language.ENGLISH),
+        ("இன்னைக்கு என்ன வேலை இருக்கு?", Language.TAMIL),
+        ("ஈவா, help me", Language.TAMIL),
+        ("Eva, ennoda code ah check panni enna problem nu sollu", Language.TANGLISH),
+        ("epdi irukka", Language.TANGLISH),
+        ("naalaiku meeting iruku", Language.TANGLISH),
+        ("Amma called me", Language.ENGLISH),
+        ("12345 !!", None),
+        ("", None),
+    ],
+)
+def test_language(text: str, language: Language | None) -> None:
+    assert detect(text) is language
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("Why is the sky blue?", Intent.CONVERSATION),
+        ("How do I write a polite email to my landlord?", Intent.CONVERSATION),
+        ("What is WhatsApp?", Intent.CONVERSATION),
+        ("Eva, can you please open Notepad", Intent.OPEN_APP),
+        ("open an account", Intent.OPEN_APP),
+        ("send an email to Ravi", Intent.EMAIL),
+        ("Send a WhatsApp message to Amma", Intent.WHATSAPP),
+        ("amma ku whatsapp la message anuppu", Intent.WHATSAPP),
+        ("அம்மாவுக்கு வாட்ஸ்ஆப் அனுப்பு", Intent.WHATSAPP),
+        ("call the plumber", Intent.CALL),
+        ("Ravi ku call pannu", Intent.CALL),
+        ("book a train ticket to Madurai", Intent.BOOKING),
+        ("add a meeting to my calendar", Intent.CALENDAR),
+        ("what's on my screen", Intent.SCREEN),
+        ("find the pdf I downloaded", Intent.FILE_SEARCH),
+        ("translate good morning to tamil", Intent.TRANSLATE),
+        ("how do you say thank you in tamil", Intent.TRANSLATE),
+        ("write a python function that adds two numbers", Intent.CODE_WRITE),
+        ("explain this code: x = 1", Intent.CODE_EXPLAIN),
+        ("ennoda code ah check panni enna problem nu sollu", Intent.CODE_DEBUG),
+        ("fix this function", Intent.CODE_DEBUG),
+        ("summarise this text: the cat sat", Intent.DOCUMENT),
+        ("take a note", Intent.NOTE),
+        ("add milk to my to-do list", Intent.TASK),
+        ("remember that I like filter coffee", Intent.REMEMBER),
+        ("what do you remember about me", Intent.MEMORIES),
+        ("forget this conversation", Intent.FORGET),
+        ("how much battery is left", Intent.SYSTEM),
+        ("what time is it?", Intent.TIME),
+        ("mani enna", Intent.TIME),
+        ("naalaiku kaalaila 8 maniku gnabagam paduthu", Intent.REMINDER),
+        ("நாளை காலை 8 மணிக்கு நினைவூட்டு", Intent.REMINDER),
+    ],
+)
+def test_intent(text: str, intent: Intent) -> None:
+    assert recognise(text) is intent
+
+
+def test_every_missing_capability_says_that_nothing_was_done() -> None:
+    for missing in NOT_YET.values():
+        assert "isn't available in this version of Eva, so nothing was done" in missing.reply
+
+
+@pytest.mark.parametrize(
+    ("text", "form"),
+    [
+        (
+            "naalaiku kaalaila 8 maniku amma ku call panna gnabagam paduthu",
+            "remind me to amma ku call panna tomorrow at 8:00 am",
+        ),
+        ("maalai 5.30 maniku walk poga remind pannu", "remind me to walk poga at 5:30 pm"),
+        (
+            "10 nimishathula stove off panna gnabagam paduthu",
+            "remind me to stove off panna in 10 minutes",
+        ),
+        (
+            "நாளை காலை 9 மணிக்கு மருந்து சாப்பிட நினைவூட்டு",
+            "remind me to மருந்து சாப்பிட tomorrow at 9:00 am",
+        ),
+        (
+            "raathiri 9 maniku door lock panna remind pannu",
+            "remind me to door lock panna at 9:00 pm",
+        ),
+        ("set a reminder for 5 pm to call mum", "remind me to call mum at 5:00 pm"),
+        (
+            "reminder: pay rent tomorrow at 10 am",
+            "remind me to pay rent tomorrow at 10:00 am",
+        ),
+        ("don't let me forget to buy milk at 6 pm", "remind me to buy milk at 6:00 pm"),
+        (
+            "tomorrow remind me to water plants at 9 am",
+            "remind me to water plants tomorrow at 9:00 am",
+        ),
+    ],
+)  # fmt: skip
+def test_reminder_phrases(text: str, form: str) -> None:
+    assert reminder_in_english(text) == form
+    assert isinstance(RuleInterpreter().interpret(form, NOW, ZONE, None), Propose)
+
+
+def test_an_unclear_time_is_asked_about_and_never_guessed() -> None:
+    form = reminder_in_english("5 maniku veetuku poga gnabagam paduthu")
+    assert form is not None
+    asked = RuleInterpreter().interpret(form, NOW, ZONE, None)
+    assert isinstance(asked, Ask) and asked.question == "5 AM or 5 PM?"
+    late = reminder_in_english("raathiri 12 maniku backup check panna remind pannu")
+    assert late is not None and isinstance(RuleInterpreter().interpret(late, NOW, ZONE, None), Ask)
+
+
+def test_no_reminder_phrase_in_ordinary_text() -> None:
+    assert reminder_in_english("naalaiku enna velai iruku") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "form"),
+    [
+        ("maalai", "pm"),
+        ("naalaiku kaalai 8 mani", "tomorrow at 8:00 am"),
+        ("20 nimisham kazhichu", "in 20 minutes"),
+        ("theriyala", None),
+        ("naalaiku amma varanga", None),
+    ],
+)
+def test_answers_about_time(text: str, form: str | None) -> None:
+    assert answer_in_english(text) == form
+
+
+# Made-up values with the right shape. None of them opens anything.
+SECRETS = [
+    'password = "hunter22!"',
+    "DB_PASSWORD=s3cr3tvalue",
+    '"apiKey": "abcd1234efgh"',
+    "AKIA" + "ABCDEFGHIJKLMNOP",
+    "ghp_" + "a1B2" * 9,
+    "https://user:pa55word@example.test/repo",
+    "-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----",
+    "my PIN is 4821",
+    "card 4111 1111 1111 1111",
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl",
+    "ABCD2-EFGH3-JKLM4-NPQR5-STUV6",
+    "2341 2341 2346",
+]
+
+
+@pytest.mark.parametrize("text", SECRETS)
+def test_secrets_are_found_removed_and_never_remembered(text: str) -> None:
+    clean, count = redact(f"before {text} after")
+    assert count >= 1 and "removed]" in clean
+    assert clean.startswith("before ") and clean.endswith(" after")
+    assert not find_secrets(clean)
+    assert is_sensitive(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I like filter coffee",
+        "Call me at 5 pm on 2026-12-21",
+        "The invoice number is 4821",
+        "total = price * quantity",
+        "I work from Coimbatore",
+    ],
+)
+def test_ordinary_text_is_left_alone(text: str) -> None:
+    assert redact(text) == (text, 0) and not is_sensitive(text)
+
+
+def test_talk_about_a_password_is_not_remembered_even_without_one() -> None:
+    assert is_sensitive("my password is my dog's name")
+
+
+@pytest.mark.parametrize(
+    ("reply", "claims"),
+    [
+        ("I've sent the email to Ravi.", True),
+        ("I have booked your ticket.", True),
+        ("I'll remind you at 5 pm.", True),
+        ("Ravi ku message anuppitten.", True),
+        ("You could send it yourself.", False),
+        ("I have a few ideas.", False),
+        ("The function returns the sum.", False),
+    ],
+)
+def test_a_reply_that_claims_an_action_is_noticed(reply: str, claims: bool) -> None:
+    assert claims_action(reply) is claims
+    assert "has not done anything" in CLAIM_NOTE

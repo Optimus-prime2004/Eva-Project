@@ -1,4 +1,4 @@
-"""Architecture guards: layer boundaries and the E0 no-network rule (SECURITY.md §12)."""
+"""Architecture guards: layer boundaries and the no-network rule (SECURITY.md §12)."""
 
 from __future__ import annotations
 
@@ -63,10 +63,15 @@ def test_core_imports_no_infra_qt_or_storage() -> None:
     assert offenders == []
 
 
-def test_no_network_modules_anywhere_in_eva() -> None:
+# The one file that may open a connection, and only to this PC (tests/unit/test_ollama.py).
+LOOPBACK_ONLY = SRC / "infra" / "ai" / "ollama.py"
+
+
+def test_no_network_modules_anywhere_else_in_eva() -> None:
     offenders = [
         f"{p.relative_to(SRC)}: {name}"
         for p in _py_files(SRC)
+        if p != LOOPBACK_ONLY
         for name in _imports(p)
         if _matches(name, NETWORK_MODULES)
     ]
@@ -82,3 +87,27 @@ def test_ui_does_not_touch_storage_or_policy_directly() -> None:
         if _matches(name, banned)
     ]
     assert offenders == []
+
+
+def test_only_one_file_starts_other_programs() -> None:
+    offenders = [
+        str(p.relative_to(SRC))
+        for p in _py_files(SRC)
+        if p != LOOPBACK_ONLY and _imports(p) & {"subprocess", "multiprocessing"}
+    ]
+    assert offenders == []
+
+
+def test_the_one_connection_goes_to_this_pc() -> None:
+    source = LOOPBACK_ONLY.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and "HTTPConnection" in ast.unparse(node.func)
+    ]
+    assert [ast.unparse(c.args[0]) for c in calls] == ["HOST"]
+    assert 'HOST = "127.0.0.1"' in source
+    assert source.count("HOST =") == 1
+    for other in ("urllib", "ssl", "HTTPSConnection", "create_connection", "set_tunnel"):
+        assert other not in source

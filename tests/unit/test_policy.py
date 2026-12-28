@@ -125,7 +125,7 @@ def test_locked_denies() -> None:
     assert deny_code(ENGINE.evaluate(reminder(), ctx(locked=True))) == "locked"
 
 
-@pytest.mark.parametrize("origin", [Origin.PAIRED_DEVICE, Origin.REMOTE_CALL, Origin.LOCAL_VOICE])
+@pytest.mark.parametrize("origin", [Origin.PAIRED_DEVICE, Origin.REMOTE_CALL])
 def test_non_local_origins_denied_in_e0(origin: Origin) -> None:
     assert deny_code(ENGINE.evaluate(reminder(), ctx(origin=origin))) == "origin_not_allowed"
 

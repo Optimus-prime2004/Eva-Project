@@ -6,9 +6,13 @@ The conversation can create a request awaiting approval. It has no way to approv
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from eva.core.ai.job import Job
 from eva.core.assistant.interpreter import (
+    LANGUAGES_REPLY,
+    TRANSLATE_HINT,
+    UNRECOGNIZED_REPLY,
     Answer,
     Ask,
     Control,
@@ -19,11 +23,14 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     Unrecognized,
 )
-from eva.core.domain.models import ActionRequest
+from eva.core.assistant.samples import unknown_phrase_reply
+from eva.core.domain.models import ActionRequest, Origin
 from eva.core.ids import new_id
 from eva.core.policy.decisions import Clarify, PolicyContext
 from eva.core.services.approvals import ApprovalService, Submitted
 
+# Translations beyond the samples: a model can do them, if there is one.
+_SAMPLES_ONLY = frozenset({LANGUAGES_REPLY, TRANSLATE_HINT, unknown_phrase_reply()})
 SUBMITTED_REPLY = "Review the details in the approval window. Nothing happens unless you approve."
 
 
@@ -33,6 +40,10 @@ class Turn:
     label: str | None = None
     request: ActionRequest | None = None  # a request now waiting for approval
     control: ControlKind | None = None
+    understood: bool = True  # False: the rules don't know this
+    job: Job | None = None  # a model has to answer; reply_text is empty until it has
+    memory: str | None = None  # something to remember, if the owner presses Save
+    forget: bool = False  # what was said is to leave the screen as well
 
 
 class CommandService:
@@ -68,17 +79,18 @@ class CommandService:
         self._draft = None
         self._session_id = new_id()
 
-    def handle(self, text: str) -> Turn:
-        ctx = self._context()
+    def handle(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        ctx = replace(self._context(), origin=origin)
         result = self._interpreter.interpret(text, ctx.now, ctx.zone, self._draft)
         match result:
             case Ask(question=question, draft=draft):
                 self._draft = draft
                 return Turn(question)
             case Unrecognized(reply=reply):
-                return Turn(reply)  # an open question stays open
+                known = reply != UNRECOGNIZED_REPLY
+                return Turn(reply, understood=known)  # an open question stays open
             case Answer(text=reply, label=label):
-                return Turn(reply, label)
+                return Turn(reply, label, understood=reply not in _SAMPLES_ONLY)
             case Control(kind=kind):
                 self._draft = None
                 return Turn(self._on_control(kind), control=kind)

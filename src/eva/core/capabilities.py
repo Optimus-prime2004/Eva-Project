@@ -45,32 +45,61 @@ HELLO_MISSING = Capability(
 )
 
 
-def capabilities(*, demo: bool, verified: bool) -> tuple[Capability, ...]:
-    check = DEMO_CHECK if demo else HELLO_CHECK if verified else HELLO_MISSING
-    return tuple(check if c.key == "approvals" else c for c in _CAPABILITIES)
+def capabilities(
+    *,
+    demo: bool,
+    verified: bool,
+    model: str | None = None,
+    microphone: bool = False,
+    workspaces: bool = False,
+) -> tuple[Capability, ...]:
+    """``model``: the local AI model the owner chose, if any."""
+    now = {"approvals": DEMO_CHECK if demo else HELLO_CHECK if verified else HELLO_MISSING}
+    if model is not None:
+        now["local_model"] = Capability(
+            "local_model", "Local AI model", _ON, f"{model}, run by Ollama on this PC."
+        )
+        now["translation"] = Capability(
+            "translation", "Translation", _ON, "By the local AI model. It can be wrong."
+        )
+    if microphone:
+        now["voice"] = Capability(
+            "voice", "Push to talk", _ON, "The microphone is open only while you hold Talk."
+        )
+    if workspaces:
+        now["files"] = Capability(
+            "files",
+            "Workspace files",
+            _ON,
+            "Read only, one file at a time, in folders you opened to Eva.",
+        )
+    return tuple(now.get(c.key, c) for c in _CAPABILITIES)
 
 
 _CAPABILITIES: tuple[Capability, ...] = (
     Capability(
-        "typed_chat", "Typed requests", _ON, "Rule-based. There is no AI model in this build."
+        "typed_chat", "Typed requests", _ON, "Commands and reminders are read by fixed rules."
     ),
     Capability(
         "reminders", "One-time reminders", _ON, "Shown in Eva on this PC while Eva is running."
     ),
     Capability("translation", "Translation", _DEMO, "A few sample phrases only. Not a translator."),
     DEMO_CHECK,
-    Capability("local_model", "Local AI model", _NA, "Planned for milestone E2."),
+    Capability("local_model", "Local AI model", _OFF, "Off until you choose one in Settings."),
     Capability(
         "voice",
-        "Voice and wake word",
-        _NA,
-        "Planned for E1b. This version never uses the microphone.",
+        "Push to talk",
+        _OFF,
+        "Off. Eva doesn't use the microphone until you switch this on.",
     ),
+    Capability("wake_word", "Wake word and clap", _NA, "Not built. Eva never listens by itself."),
     Capability("camera", "Camera", _NA, "This version never uses the camera."),
     Capability("screen", "Screen reading", _NA, "This version never reads the screen."),
     Capability("files", "Personal files", _NA, "This version never opens your documents."),
     Capability("phone", "Phone companion", _NA, "Planned for milestone E3."),
     Capability("calls", "Phone calls", _NA, "Planned for a later milestone."),
     Capability("cloud_ai", "Cloud AI", _OFF, "Off. Eva never sends requests to a hosted model."),
-    Capability("company_data", "Company data", _OFF, "Excluded from personal Eva."),
+    Capability(
+        "company_data", "Company data", _OFF, "Only in a Workspace folder you opened, on this PC."
+    ),
 )

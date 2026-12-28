@@ -10,6 +10,16 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from eva.core.ai.job import Job
+from eva.core.ai.model import (
+    PROBLEM_TEXT,
+    LanguageModel,
+    ModelError,
+    ModelInfo,
+    ModelProblem,
+    Reply,
+)
+from eva.core.assistant.assistant import ATTACHMENT_CHARS, Assistant, SystemReport
 from eva.core.assistant.conversation import SUBMITTED_REPLY, CommandService, Turn
 from eva.core.assistant.interpreter import (
     MAX_INPUT,
@@ -74,6 +84,7 @@ from eva.core.services.identity import (
     reseal_identity,
     setting_change,
 )
+from eva.core.services.memory import Memory, MemoryRefusedError, MemoryService
 from eva.core.services.retention import (
     RetentionPreview,
     RetentionResult,
@@ -85,12 +96,23 @@ from eva.core.services.settings import (
     DEFAULT_HOTKEY,
     DISPLAY_NAME_MAX,
     HOTKEY_CHOICES,
+    MICROPHONE,
     RETENTION_CHOICES,
+    SOUND_EVENTS,
     TEXT_SCALES,
     THEMES,
     SettingError,
     SettingsService,
     valid_hotkey,
+)
+from eva.core.services.workspaces import (
+    Attachment,
+    FileEntry,
+    FolderError,
+    FolderReader,
+    Workspace,
+    WorkspaceService,
+    open_folder,
 )
 from eva.core.timeutil import utc_iso
 
@@ -231,6 +253,8 @@ class EvaCore:
         zone: str,
         device_id: str,
         vault: RecoveryVault | None = None,
+        folders: FolderReader | None = None,
+        system: SystemReport | None = None,
     ) -> None:
         ZoneInfo(zone)  # an unknown zone fails here, not at the first reminder
         self._store = store
@@ -265,6 +289,19 @@ class EvaCore:
         self._commands = CommandService(
             RuleInterpreter(), self._approvals, self.context, self._on_control
         )
+        self._memory = MemoryService(store, clock, recorder, self._require_visible)
+        self._workspaces = WorkspaceService(
+            store, clock, recorder, folders, self._require_visible, self._authorize
+        )
+        self._assistant = Assistant(
+            self._commands,
+            self._memory,
+            self.context,
+            self._settings.get,
+            self.display_name,
+            lambda: self._controls.private,
+            system,
+        )
 
     @classmethod
     def create(
@@ -275,9 +312,11 @@ class EvaCore:
         zone: str,
         device_name: str = "This PC",
         vault: RecoveryVault | None = None,
+        folders: FolderReader | None = None,
+        system: SystemReport | None = None,
     ) -> EvaCore:
         device_id = _ensure_device(store, clock, device_name)
-        return cls(store, clock, audit_mac, zone, device_id, vault)
+        return cls(store, clock, audit_mac, zone, device_id, vault, folders, system)
 
     # -- state --------------------------------------------------------------------------------
 
@@ -309,10 +348,11 @@ class EvaCore:
     def session_id(self) -> str:
         return self._commands.session_id
 
-    def new_conversation(self) -> None:
-        """Start a new conversation: forget any unanswered question and take a new session id.
-        Requests already waiting for approval belong to their windows and stay pending."""
-        self._commands.new_session()
+    def new_conversation(self, *, temporary: bool = False) -> None:
+        """Start a new conversation: forget any unanswered question and what was said, and take a
+        new session id. Requests already waiting for approval belong to their windows and stay
+        pending. A temporary one neither uses nor saves memories."""
+        self._assistant.new_session(temporary=temporary)
 
     def context(self) -> PolicyContext:
         return PolicyContext(
@@ -321,7 +361,13 @@ class EvaCore:
         )  # fmt: skip
 
     def capabilities(self) -> tuple[Capability, ...]:
-        return capabilities(demo=self.demo, verified=self.identity is IdentityState.READY)
+        return capabilities(
+            demo=self.demo,
+            verified=self.identity is IdentityState.READY,
+            model=self._assistant.model,
+            microphone=self._settings.get(MICROPHONE) is True,
+            workspaces=self._workspaces.available,
+        )
 
     # -- the owner ------------------------------------------------------------------------------
 
@@ -642,7 +688,7 @@ class EvaCore:
         lock and pause state, clock mark and app preferences."""
         self._require_open()
         self._authorize(CLEAR_PERSONAL, proof)
-        self._commands.new_session()
+        self._assistant.new_session()
         canceled = _attempt(self._cancel_for_clear)
         cleared = _attempt(self._clear_records)  # removes every request, canceled or not
         steps = (
@@ -681,7 +727,7 @@ class EvaCore:
         closes for a factory reset (the files themselves are removed after shutdown)."""
         self._require_open()
         self._authorize(FACTORY_RESET, proof)
-        self._commands.new_session()
+        self._assistant.new_session()
         self._approvals.cancel_all_pending("data_deleted")
 
     # -- personal settings ----------------------------------------------------------------------
@@ -694,10 +740,85 @@ class EvaCore:
 
     # -- conversation and requests ------------------------------------------------------------
 
-    def submit_text(self, text: str) -> Turn:
+    def submit_text(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        """A typed or spoken message. A Turn with a ``job`` has no answer yet: run the job with a
+        model on another thread, then hand the result to ``finish_job`` or ``fail_job``."""
         if self._controls.locked:
             return Turn(LOCKED_REPLY)
-        return self._commands.handle(text)
+        return self._assistant.submit(text, origin)
+
+    def finish_job(self, job: Job, reply: Reply) -> Turn | None:
+        """None when it no longer counts: Eva was paused, locked or stopped, or moved on."""
+        return self._assistant.finish(job, reply.text, complete=reply.complete)
+
+    def fail_job(self, job: Job, problem: ModelProblem) -> Turn | None:
+        return self._assistant.fail(job, problem)
+
+    def job_counts(self, job: Job) -> bool:
+        return self._assistant.current(job)
+
+    def next_job(self) -> Job | None:
+        """Housekeeping after an answer. Nothing of it is shown."""
+        return self._assistant.housekeeping()
+
+    @property
+    def max_input(self) -> int:
+        return self._assistant.max_input
+
+    @property
+    def model(self) -> str | None:
+        return self._assistant.model
+
+    @property
+    def temporary(self) -> bool:
+        return self._assistant.temporary
+
+    # -- memory and workspaces ------------------------------------------------------------------
+
+    def _require_visible(self) -> None:
+        """Private text: closed while locked, until there is an owner, and while paused."""
+        self._require_open()
+        if self._controls.paused:
+            raise LockedError
+
+    @property
+    def memory(self) -> MemoryService:
+        return self._memory
+
+    def save_memory(self, text: str) -> Memory:
+        """The owner pressed Save. Private and temporary conversations save nothing, and what was
+        said while working on a workspace's file stays with that workspace."""
+        if self._controls.private or self.temporary:
+            raise MemoryRefusedError(
+                "Nothing is saved in Private mode or a temporary conversation."
+            )
+        attached = self._assistant.attached
+        return self._memory.add(text, "" if attached is None else attached.workspace_id)
+
+    @property
+    def workspaces(self) -> WorkspaceService:
+        return self._workspaces
+
+    def remove_workspace(self, workspace_id: str) -> bool:
+        attached = self._assistant.attached
+        if attached is not None and attached.workspace_id == workspace_id:
+            self._assistant.new_session()  # what was said may quote its files
+        self._memory.delete_project(workspace_id)
+        return self._workspaces.remove(workspace_id)
+
+    def attach_file(self, workspace_id: str, path: str) -> Attachment:
+        """The owner picked a file: the next messages are about it."""
+        attachment = self._workspaces.attach(workspace_id, path, ATTACHMENT_CHARS)
+        self._assistant.interrupt()
+        self._assistant.attach(attachment)
+        return attachment
+
+    def detach_file(self) -> None:
+        self._assistant.attach(None)
+
+    @property
+    def attached(self) -> Attachment | None:
+        return self._assistant.attached
 
     def pending(self) -> list[RequestView]:
         self._require_open()
@@ -816,6 +937,7 @@ class EvaCore:
         """Pause, Lock and Lockdown: what waits is canceled even if the switch can't be saved."""
         self._identity.cancel_all()
         self._commands.reset()
+        self._assistant.interrupt()
         try:
             switch()
         finally:
@@ -885,6 +1007,7 @@ class EvaCore:
     def stop(self) -> int:
         self._identity.cancel_all()
         self._commands.reset()
+        self._assistant.interrupt()
         return self._approvals.cancel_all_pending("owner_stop")
 
     def _on_control(self, kind: ControlKind) -> str:
@@ -938,14 +1061,18 @@ __all__ = [
     "HOTKEY_CHOICES",
     "LEAVE_PRIVATE",
     "MAX_INPUT",
+    "MICROPHONE",
     "NEW_RECOVERY_CODE",
+    "PROBLEM_TEXT",
     "RESUME",
     "RETENTION_CHOICES",
+    "SOUND_EVENTS",
     "TEXT_SCALES",
     "THEMES",
     "ActivityEntry",
     "AppStartup",
     "ApproveOutcome",
+    "Attachment",
     "Capability",
     "CapabilityState",
     "ChainResult",
@@ -956,16 +1083,26 @@ __all__ = [
     "Delivered",
     "Deny",
     "EvaCore",
+    "FileEntry",
+    "FolderError",
     "HelloReply",
     "HelloStatus",
     "IdentityState",
+    "Job",
+    "LanguageModel",
     "LockedError",
+    "Memory",
+    "MemoryRefusedError",
+    "ModelError",
+    "ModelInfo",
+    "ModelProblem",
     "NotVerifiedError",
     "OwnerVerifier",
     "Proof",
     "Protected",
     "Purpose",
     "ReminderView",
+    "Reply",
     "RequestView",
     "RetentionPreview",
     "RetentionResult",
@@ -974,8 +1111,10 @@ __all__ = [
     "SetupNeededError",
     "TickReport",
     "Turn",
+    "Workspace",
     "approval_of",
     "message_length",
+    "open_folder",
     "setting_change",
     "valid_hotkey",
 ]

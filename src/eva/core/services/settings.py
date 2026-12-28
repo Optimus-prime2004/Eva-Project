@@ -10,6 +10,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 
+from eva.core.ai.dialogue import LANGUAGES, LENGTHS, STYLES
 from eva.core.domain.models import JsonValue
 from eva.core.ports import Store
 from eva.core.services.identity import Proof
@@ -21,7 +22,20 @@ DEFAULT_HOTKEY = HOTKEY_CHOICES[0]
 HOTKEY_MODIFIERS = ("Ctrl", "Alt", "Shift", "Win")
 _HOTKEY_KEY = re.compile(r"[A-Z0-9]|F(?:[1-9]|1[0-2])|Space")
 
-THEMES = ("dark", "light", "system")
+THEMES = ("dark", "violet", "light", "system")
+LAYOUTS = ("centre", "workspace")
+CORE_QUALITIES = ("auto", "high", "medium", "low", "still")
+SOUND_SETS = ("minimal", "cinematic", "professional")
+SOUND_EVENTS = (
+    "startup", "activate", "listen", "listened", "recognised", "confirm", "success", "error",
+    "reminder", "lock", "unlock", "shutdown",
+)  # fmt: skip
+AI_PROVIDERS = ("off", "ollama")
+MICROPHONE = "voice.microphone"
+_MODEL = re.compile(r"[A-Za-z0-9][\w.\-/]{0,80}(?::[\w.\-]{1,60})?")
+_DEVICE = re.compile(r"[^\x00-\x1f]{0,64}")
+# Appearance and behaviour that say nothing about the owner: only a lock keeps them from changing.
+_OPEN = ("ui.", "ai.", "voice.", "sound.", "core.")
 TEXT_SCALES = (90, 100, 112, 125)
 _POSITION_LIMIT = 100_000
 
@@ -73,6 +87,18 @@ def _choice(choices: tuple[object, ...]) -> Callable[[JsonValue], bool]:
     return lambda v: type(v) in (int, str) and v in choices
 
 
+def _whole(low: int, high: int) -> Callable[[JsonValue], bool]:
+    return lambda v: type(v) is int and low <= v <= high
+
+
+def _text(pattern: re.Pattern[str], *, empty: bool = True) -> Callable[[JsonValue], bool]:
+    return lambda v: isinstance(v, str) and ((empty and v == "") or bool(pattern.fullmatch(v)))
+
+
+def _muted(value: JsonValue) -> bool:
+    return isinstance(value, list) and all(v in SOUND_EVENTS for v in value) and len(value) <= 20
+
+
 _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     # None follows the Windows animation setting.
     "ui.reduce_motion": lambda v: v is None or isinstance(v, bool),
@@ -83,6 +109,34 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "ui.quick_ask_on_top": _bool,
     "ui.quick_ask_pos": _position,
     "ui.onboarded": _bool,
+    "ui.layout": _choice(LAYOUTS),
+    "ui.floating": _bool,
+    "ui.floating_pos": _position,
+    "ui.floating_on_top": _bool,
+    "ui.floating_size": _choice((72, 96, 128)),
+    "ui.floating_opacity": _whole(40, 100),
+    "core.quality": _choice(CORE_QUALITIES),
+    "core.glow": _whole(0, 150),
+    "core.saver": _bool,
+    "ai.provider": _choice(AI_PROVIDERS),
+    "ai.model": _text(_MODEL),
+    "ai.language": _choice(LANGUAGES),
+    "ai.length": _choice(LENGTHS),
+    "ai.style": _choice(STYLES),
+    "ai.use_memory": _bool,
+    MICROPHONE: _bool,
+    "voice.input": _text(_DEVICE),
+    "voice.output": _text(_DEVICE),
+    "voice.language": _choice(LANGUAGES),
+    "voice.speak": _bool,
+    "voice.name": _text(_DEVICE),
+    "voice.speed": _whole(-5, 5),
+    "voice.volume": _whole(0, 100),
+    "sound.on": _bool,
+    "sound.volume": _whole(0, 100),
+    "sound.set": _choice(SOUND_SETS),
+    "sound.start_set": _choice(SOUND_SETS),
+    "sound.muted": _muted,
     **{f"retention.{k}": _choice(choices) for k, (choices, _) in RETENTION_CHOICES.items()},
 }
 DEFAULTS: dict[str, JsonValue] = {
@@ -94,6 +148,34 @@ DEFAULTS: dict[str, JsonValue] = {
     "ui.quick_ask_on_top": True,
     "ui.quick_ask_pos": None,
     "ui.onboarded": False,
+    "ui.layout": "centre",
+    "ui.floating": False,
+    "ui.floating_pos": None,
+    "ui.floating_on_top": True,
+    "ui.floating_size": 96,
+    "ui.floating_opacity": 100,
+    "core.quality": "auto",
+    "core.glow": 100,
+    "core.saver": False,
+    "ai.provider": "off",
+    "ai.model": "",
+    "ai.language": "auto",
+    "ai.length": "normal",
+    "ai.style": "friendly",
+    "ai.use_memory": True,
+    MICROPHONE: False,
+    "voice.input": "",  # empty: the one Windows uses
+    "voice.output": "",
+    "voice.language": "auto",
+    "voice.speak": False,
+    "voice.name": "",
+    "voice.speed": 0,
+    "voice.volume": 80,
+    "sound.on": True,
+    "sound.volume": 60,
+    "sound.set": "minimal",
+    "sound.start_set": "cinematic",
+    "sound.muted": [],
     **{f"retention.{k}": default for k, (_, default) in RETENTION_CHOICES.items()},
 }
 
@@ -144,8 +226,11 @@ class SettingsService:
         return DEFAULTS[key] if value is None else value
 
     def is_sensitive(self, key: str, value: JsonValue) -> bool:
-        """Keeping things for a shorter time deletes them sooner, so it needs the owner."""
+        """Keeping things for a shorter time deletes them sooner, and an open microphone hears the
+        room: both need the owner."""
         current = self.get(key)
+        if key == MICROPHONE:
+            return value is True and current is not True
         if not key.startswith("retention."):
             return False
         return not (isinstance(value, int) and isinstance(current, int) and value >= current)
@@ -158,7 +243,7 @@ class SettingsService:
             raise SettingError(f"unknown setting {key!r}")
         if not validator(value):
             raise SettingError(f"invalid value for {key!r}")
-        (self._guard if key.startswith("ui.") else self._private_guard)()
+        (self._guard if key.startswith(_OPEN) and key != MICROPHONE else self._private_guard)()
         if self.is_sensitive(key, value):
             self._authorize(key, value, proof)
         with self._store.transaction() as tx:

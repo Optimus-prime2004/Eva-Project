@@ -7,7 +7,7 @@ from eva.core.policy.decisions import Clarify, Deny, Offer, PolicyContext, Polic
 from eva.core.policy.registry import Availability, Registry
 
 # Origins accepted at all in this build. Each later milestone adds its origin explicitly.
-ENABLED_ORIGINS = frozenset({Origin.LOCAL_UI})
+ENABLED_ORIGINS = frozenset({Origin.LOCAL_UI, Origin.LOCAL_VOICE})
 KNOWN_MARKERS = frozenset({"company_context"})
 KNOWN_DATA_CLASSES = frozenset({"personal", "work"})
 

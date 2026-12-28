@@ -29,6 +29,10 @@ class ActionSpec:
     validate: Validator | None = None
 
 
+# Speaking to Eva can ask for an action, exactly like typing. Neither can approve one.
+ASKED_HERE = frozenset({Origin.LOCAL_UI, Origin.LOCAL_VOICE})
+
+
 class Registry:
     def __init__(self, specs: Iterable[ActionSpec], denied_prefixes: Iterable[ActionSpec]) -> None:
         self._exact = {s.action_type: s for s in specs}
@@ -62,10 +66,18 @@ def default_registry() -> Registry:
     """E0 registry: reminders are the only offerable actions."""
     offerable = [
         ActionSpec(
-            "reminder.create", 1, Availability.OFFERABLE, validate=reminders.validate_create
+            "reminder.create",
+            1,
+            Availability.OFFERABLE,
+            allowed_origins=ASKED_HERE,
+            validate=reminders.validate_create,
         ),
         ActionSpec(
-            "reminder.cancel", 1, Availability.OFFERABLE, validate=reminders.validate_cancel
+            "reminder.cancel",
+            1,
+            Availability.OFFERABLE,
+            allowed_origins=ASKED_HERE,
+            validate=reminders.validate_cancel,
         ),
     ]
     denied = [

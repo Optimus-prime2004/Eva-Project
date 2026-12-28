@@ -1,0 +1,400 @@
+"""One message in, one answer out: rules first, then what Eva knows itself, then a model.
+
+- The rules decide about controls, reminders and answers to Eva's own questions.
+- A model writes text, or sorts an unclear request into a small form. That form is turned into the
+  same words an owner would type and goes back through the rules, so a model can suggest a reminder
+  but never a date, an approval or anything else.
+- The model's work happens elsewhere, on another thread. ``submit`` returns a Job for it, and
+  ``finish`` or ``fail`` takes the result. A Job from before a pause, a lock, Stop or a new
+  conversation counts for nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from eva.core.ai.dialogue import (
+    ATTACHMENT_TOKENS,
+    LANGUAGES,
+    LENGTHS,
+    STYLES,
+    Dialogue,
+    Preferences,
+    cut,
+    untrusted,
+)
+from eva.core.ai.intents import (
+    CLAIM_NOTE,
+    NOT_YET,
+    Intent,
+    claims_action,
+    plain_request,
+    recognise,
+)
+from eva.core.ai.job import Job, JobKind
+from eva.core.ai.language import Language, detect
+from eva.core.ai.model import PROBLEM_TEXT, Ask, Message, ModelProblem, Role
+from eva.core.assistant.conversation import CommandService, Turn
+from eva.core.assistant.interpreter import MAX_INPUT, message_length
+from eva.core.assistant.phrases import answer_in_english, reminder_in_english
+from eva.core.domain.models import JsonValue, Origin
+from eva.core.policy.decisions import PolicyContext
+from eva.core.policy.preview import clock_text
+from eva.core.services.controls import LockedError
+from eva.core.services.memory import MemoryRefusedError, MemoryService, check_memory
+from eva.core.services.workspaces import Attachment
+
+MAX_TALK = 6000  # characters a message may have when a model can read it
+OFF = "off"
+PAUSED_REPLY = "Eva is paused. Resume to ask me things."
+TOO_LONG = "That message is too long. Keep it under 6,000 characters, or send it in parts."
+SETUP_FOR_MEMORY = "Set up Windows Hello first. Then I can remember things for you."
+PRIVATE_MEMORY = "Private mode is on, so I neither use nor save memories."
+TEMPORARY_MEMORY = "This is a temporary conversation, so I neither use nor save memories."
+ASK_TO_SAVE = "Shall I remember this? I only save it if you press Save."
+ASK_TO_SAVE_HERE = (
+    "Shall I remember this for this workspace only? I only save it if you press Save."
+)
+NOTHING_REMEMBERED = 'I don\'t remember anything about you yet. Say "remember that ..." to start.'
+FORGOTTEN = "Done. I've forgotten this conversation."
+NOT_AVAILABLE_LABEL = "Not available yet"
+AI_LABEL = "Written by a local AI model. It can be wrong."
+CUT_NOTE = "The answer was cut off at the length limit. Ask me to go on."
+NO_ANSWER = "The AI model gave no answer. Try asking in another way."
+
+
+type SystemReport = Callable[[], str]
+
+_SORT_KINDS = ("conversation", "reminder", "note", "message", "email", "call", "booking", "other")
+_SORT_SCHEMA: JsonValue = {
+    "type": "object",
+    "properties": {
+        "kind": {"type": "string", "enum": list(_SORT_KINDS)},
+        "what": {"type": "string"},
+        "when": {"type": "string"},
+    },
+    "required": ["kind", "what", "when"],
+}
+_SORT_TEXT = """Sort the owner's message. It may be English, Tamil or Tamil in English letters.
+kind: "reminder" only if they want to be reminded or must not forget something; "message", \
+"email", "call", "booking" or "note" only if they ask you to do that for them; else "conversation".
+what: for a reminder, what it is about, in the owner's own words, without the time. Else "".
+when: for a reminder, only the day and time they gave, in English, like "tomorrow at 8 am". \
+"" if they gave none. Never invent a time.
+Answer only with JSON."""
+_SORTED = {
+    "note": Intent.NOTE,
+    "message": Intent.WHATSAPP,
+    "email": Intent.EMAIL,
+    "call": Intent.CALL,
+    "booking": Intent.BOOKING,
+}
+# Words that make a request worth sorting: a time, a day, or not wanting to forget.
+_CUE = re.compile(
+    r"\b(?:\d{1,2}(?::\d{2})?\s?(?:am|pm)|tomorrow|tonight|naa?lai\w*|innai\w*|innik\w*|mani\w*|"
+    r"in \d+ (?:min|hour)\w*|forget|marakk\w*|maran\w*|miss|make sure|alert|notify|alarm)\b"
+    r"|நாளை|இன்று|இன்னைக்கு|மணி|மறக்|அலாரம்",
+    re.I,
+)
+_REMEMBER = re.compile(r"^remember (?:that |this[:,]? )?(?P<fact>.+)|^note that (?P<note>.+)", re.I)
+_CALL_ME = re.compile(r"^(?:call me|my name is)\s+(?P<name>.+)", re.I)
+_TASKS = {
+    Intent.TRANSLATE: (
+        "The owner wants a translation. Give only the translation, in the language they ask for, "
+        "in its usual script. If they name no language, translate English to Tamil and anything "
+        "else to English."
+    ),
+    Intent.CODE_EXPLAIN: "Explain the code: what it does overall, then the parts that matter.",
+    Intent.CODE_DEBUG: (
+        "Find what is wrong in the code. Name the cause first, then show the corrected lines. If "
+        "no code or error text was given, ask for it."
+    ),
+    Intent.CODE_WRITE: "Write the code in one block, then one or two sentences on how to use it.",
+    Intent.DOCUMENT: (
+        "Work only with the text you were given. If something isn't in it, say so. If no text was "
+        "given, ask the owner to paste it or to open a file in Workspace."
+    ),
+}
+
+
+class Assistant:
+    def __init__(
+        self,
+        commands: CommandService,
+        memory: MemoryService,
+        context: Callable[[], PolicyContext],
+        setting: Callable[[str], JsonValue],
+        name: Callable[[], str | None],
+        private: Callable[[], bool],
+        system: SystemReport | None = None,
+    ) -> None:
+        self._commands = commands
+        self._memory = memory
+        self._context = context
+        self._setting = setting
+        self._name = name
+        self._private = private
+        self._system = system
+        self._dialogue = Dialogue()
+        self._epoch = 0
+        self._attached: Attachment | None = None
+        self.temporary = False
+
+    # -- the conversation ---------------------------------------------------------------------
+
+    @property
+    def model(self) -> str | None:
+        """The model the owner chose, or None while AI is off."""
+        name = self._setting("ai.model")
+        if self._setting("ai.provider") == OFF or not isinstance(name, str) or not name:
+            return None
+        return name
+
+    @property
+    def max_input(self) -> int:
+        return MAX_INPUT if self.model is None else MAX_TALK
+
+    @property
+    def attached(self) -> Attachment | None:
+        return self._attached
+
+    def attach(self, attachment: Attachment | None) -> None:
+        self._attached = attachment
+
+    def interrupt(self) -> None:
+        """Whatever a model is still working on no longer counts."""
+        self._epoch += 1
+
+    def new_session(self, *, temporary: bool = False) -> None:
+        self.interrupt()
+        self._dialogue.reset()
+        self._attached = None
+        self.temporary = temporary
+        self._commands.new_session()
+
+    # -- a message ----------------------------------------------------------------------------
+
+    def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        self.interrupt()
+        turn = self._by_rule(text, origin)
+        return turn if turn is not None else self._answer(text, origin)
+
+    def _by_rule(self, text: str, origin: Origin) -> Turn | None:
+        """Controls, reminders and answers to Eva's questions. None: these rules don't know it."""
+        if self.model is not None and message_length(text) > MAX_INPUT:
+            return None
+        if self._commands.awaiting_answer and (answer := answer_in_english(text)) is not None:
+            return self._commands.handle(answer, origin)
+        turn = self._commands.handle(text, origin)
+        if turn.understood:
+            return turn
+        if recognise(text) is Intent.REMINDER:
+            form = reminder_in_english(plain_request(text))
+            if form is not None:
+                again = self._commands.handle(form, origin)
+                return again if again.understood else None
+        return None
+
+    def _answer(self, text: str, origin: Origin) -> Turn:
+        intent = recognise(text)
+        if intent in (Intent.REMEMBER, Intent.MEMORIES, Intent.FORGET, Intent.SYSTEM, Intent.TIME):
+            return self._known(intent, text)
+        if (missing := NOT_YET.get(intent)) is not None:
+            return Turn(missing.reply, NOT_AVAILABLE_LABEL)
+        if self._context().paused:
+            return Turn(PAUSED_REPLY)
+        model = self.model
+        if model is None:
+            return Turn(PROBLEM_TEXT[ModelProblem.OFF])
+        if len(text) > MAX_TALK:
+            return Turn(TOO_LONG)
+        if self._attached is None and len(text) <= 300 and _CUE.search(text):
+            messages = (Message(Role.SYSTEM, _SORT_TEXT), Message(Role.OWNER, text))
+            ask = Ask(messages, max_tokens=120, temperature=0.0, schema=_SORT_SCHEMA)
+            return Turn("", job=Job(self._epoch, JobKind.SORT, model, ask, text, origin))
+        return Turn("", job=self._chat(text, origin, model, intent))
+
+    def _chat(self, text: str, origin: Origin, model: str, intent: Intent) -> Job:
+        ctx = self._context()
+        prefs = self.preferences()
+        local = ctx.now.astimezone(ZoneInfo(ctx.zone))
+        attached = self._attached
+        ask = self._dialogue.ask(
+            text,
+            prefs,
+            self._language(text, prefs),
+            facts=self._facts(),
+            today=f"It is {local:%A}, {local.day} {local:%B %Y}, {clock_text(local)}.",
+            material=""
+            if attached is None
+            else untrusted(attached.name, cut(attached.text, ATTACHMENT_TOKENS)),
+            task=_TASKS.get(intent, _TASKS[Intent.DOCUMENT] if attached else ""),
+        )
+        if attached is not None:  # room for the file: what was said before matters less
+            ask = replace(ask, messages=(ask.messages[0], *ask.messages[-2:]))
+        return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
+
+    def preferences(self) -> Preferences:
+        def choice(key: str, allowed: tuple[str, ...], default: str) -> str:
+            value = self._setting(key)
+            return value if isinstance(value, str) and value in allowed else default
+
+        name: str | None = None
+        if not self._private():
+            try:
+                name = self._name()
+            except LockedError:
+                name = None
+        return Preferences(
+            choice("ai.language", LANGUAGES, "auto"),
+            choice("ai.length", LENGTHS, "normal"),
+            choice("ai.style", STYLES, "friendly"),
+            name,
+        )
+
+    def _language(self, text: str, prefs: Preferences) -> Language:
+        if prefs.language != "auto":
+            return Language(prefs.language)
+        return detect(text) or detect(self._dialogue.last_reply) or Language.ENGLISH
+
+    def _facts(self) -> tuple[str, ...]:
+        if self.temporary or self._private() or self._setting("ai.use_memory") is False:
+            return ()
+        project = "" if self._attached is None else self._attached.workspace_id
+        try:
+            wanted = [m.text for m in self._memory.all() if m.project in ("", project)]
+        except LockedError:
+            return ()
+        # Inside a workspace only what belongs to it: personal facts don't mix with work.
+        if project:
+            wanted = [m.text for m in self._memory.all() if m.project == project]
+        return tuple(wanted[-20:])
+
+    # -- what Eva answers itself --------------------------------------------------------------
+
+    def _known(self, intent: Intent, text: str) -> Turn:
+        ctx = self._context()
+        if intent is Intent.TIME:
+            local = ctx.now.astimezone(ZoneInfo(ctx.zone))
+            return Turn(f"It's {clock_text(local)} on {_date(local)}.")
+        if intent is Intent.SYSTEM:
+            return Turn(self._system() if self._system else "I can't read that on this PC.")
+        if intent is Intent.FORGET:
+            self.new_session(temporary=self.temporary)
+            return Turn(FORGOTTEN, forget=True)
+        if ctx.paused:
+            return Turn(PAUSED_REPLY)
+        if self._private():
+            return Turn(PRIVATE_MEMORY)
+        if self.temporary:
+            return Turn(TEMPORARY_MEMORY)
+        try:
+            saved = self._memory.all()
+        except LockedError:
+            return Turn(SETUP_FOR_MEMORY)
+        if intent is Intent.MEMORIES:
+            personal = [m.text for m in saved if not m.project]
+            if not personal:
+                return Turn(NOTHING_REMEMBERED)
+            listed = "\n".join(f"- {fact}" for fact in personal)
+            return Turn(f"This is what you asked me to remember:\n{listed}")
+        return self._suggest_memory(text)
+
+    def _suggest_memory(self, text: str) -> Turn:
+        asked = plain_request(text)
+        if match := _REMEMBER.match(asked):
+            fact = match.group("fact") or match.group("note")
+        elif match := _CALL_ME.match(asked):
+            fact = f"Call me {match.group('name')}"
+        else:
+            fact = asked
+        fact = fact.strip().rstrip(".!")
+        try:
+            fact = check_memory(fact[:1].upper() + fact[1:])
+        except MemoryRefusedError as refused:
+            return Turn(str(refused))
+        return Turn(ASK_TO_SAVE if self._attached is None else ASK_TO_SAVE_HERE, memory=fact)
+
+    # -- what a model answered ------------------------------------------------------------------
+
+    def current(self, job: Job) -> bool:
+        ctx = self._context()
+        return job.epoch == self._epoch and not ctx.paused and not ctx.locked
+
+    def finish(self, job: Job, text: str, *, complete: bool = True) -> Turn | None:
+        """None: nothing to show, because it no longer counts or was only housekeeping."""
+        if not self.current(job):
+            return None
+        if job.kind is JobKind.SORT:
+            return self._sorted(job, text)
+        if job.kind is JobKind.SUMMARY:
+            if text.strip():
+                self._dialogue.summarised(text)
+            return None
+        answer = text.strip()
+        if not answer:
+            return Turn(NO_ANSWER)
+        said = "(asked about a workspace file) " + job.text if job.material else job.text
+        self._dialogue.record(cut(said, 600), cut(answer, 700))
+        notes = [AI_LABEL]
+        if claims_action(answer):
+            notes.insert(0, CLAIM_NOTE)
+        if not complete:
+            notes.insert(0, CUT_NOTE)
+        return Turn(answer, " ".join(notes))
+
+    def fail(self, job: Job, problem: ModelProblem) -> Turn | None:
+        if not self.current(job) or job.kind is JobKind.SUMMARY:
+            return None
+        if job.kind is JobKind.SORT and problem is ModelProblem.FAILED:
+            return self._talk_instead(job)
+        return Turn(PROBLEM_TEXT[problem])
+
+    def housekeeping(self) -> Job | None:
+        """After an answer: shorten a conversation that got long, while nobody waits."""
+        model, ask = self.model, self._dialogue.summary_ask()
+        if model is None or ask is None or self._context().paused:
+            return None
+        return Job(self._epoch, JobKind.SUMMARY, model, ask)
+
+    def _talk_instead(self, job: Job) -> Turn:
+        return Turn("", job=self._chat(job.text, job.origin, job.model, Intent.CONVERSATION))
+
+    def _sorted(self, job: Job, text: str) -> Turn:
+        """The model's form is a suggestion. Only what the owner really wrote is used from it."""
+        try:
+            form = json.loads(text)
+        except ValueError:
+            return self._talk_instead(job)
+        if not isinstance(form, dict):
+            return self._talk_instead(job)
+        kind = form.get("kind")
+        if isinstance(kind, str) and (intent := _SORTED.get(kind)) is not None:
+            return Turn(NOT_YET[intent].reply, NOT_AVAILABLE_LABEL)
+        what, when = form.get("what"), form.get("when")
+        if kind != "reminder" or not isinstance(what, str) or not what.strip():
+            return self._talk_instead(job)
+        if not isinstance(when, str) or not _said(when, job.text):
+            when = ""  # a time the owner never gave: ask for it instead
+        words = reminder_in_english(f"remind me to {' '.join(what.split())[:200]} {when}")
+        turn = self._commands.handle(words or job.text, job.origin)
+        return turn if turn.understood else self._talk_instead(job)
+
+
+def _said(when: str, text: str) -> bool:
+    """Whether every number in ``when`` is one the owner gave."""
+    given = {str(int(n)) for n in re.findall(r"\d+", text)}
+    return all(str(int(n)) in given for n in re.findall(r"\d+", when) if int(n) != 0)
+
+
+def _date(local: datetime) -> str:
+    return f"{local:%A}, {local.day} {local:%B %Y}"
+
+
+# What fits a model beside the instructions and an answer.
+ATTACHMENT_CHARS = ATTACHMENT_TOKENS * 4

@@ -295,6 +295,16 @@ _SECURITY = {
     "data.delete_reminders": "Reminder history deleted",
     "data.delete_all": "All local data deleted",
     "data.clear_personal": "Personal data cleared",
+    "memory.saved": "Something you chose was remembered",
+    "memory.changed": "A memory was changed",
+    "memory.deleted": "Memories deleted",
+    "workspace.added": "A workspace folder was opened to Eva",
+    "workspace.removed": "A workspace folder was closed to Eva",
+    "workspace.file_read": "A workspace file was read on this PC",
+    "voice.microphone_on": "Push to talk switched on",
+    "voice.microphone_off": "Push to talk switched off",
+    "ai.local_on": "Local AI switched on",
+    "ai.off": "AI switched off",
 }
 
 
