@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
+from eva.core.application import HELP_COMMANDS
 from eva.desktop.ui.controller import ChatMessage
 from eva.desktop.ui.mark import paint_mark
 from eva.desktop.ui.replies import ReplyView
@@ -105,7 +106,7 @@ def test_help_reply_renders_commands_as_a_list(ui: Ui, qtbot: QtBot) -> None:
         "remind me to call the bank at 5 pm",
         "remind me to stretch in 10 minutes",
     ]
-    assert len(rows) == 7
+    assert len(rows) == len(HELP_COMMANDS)
     said = len(ui.controller.messages)
     qtbot.mouseClick(rows[1], Qt.MouseButton.LeftButton)
     assert home.input.text() == "remind me to stretch in 10 minutes"
@@ -150,7 +151,7 @@ def test_quick_ask_shows_the_same_command_list(ui: Ui, qtbot: QtBot) -> None:
     quick.input.setText("help")
     qtbot.keyClick(quick.input, Qt.Key.Key_Return)
     rows = _commands(quick)
-    assert len(rows) == 7
+    assert len(rows) == len(HELP_COMMANDS)
     qtbot.mouseClick(rows[0], Qt.MouseButton.LeftButton)
     assert quick.input.text() == "remind me to call the bank at 5 pm"
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from eva.core.application import EvaCore
+from eva.core.application import HELP_COMMANDS, EvaCore
 from eva.core.capabilities import CapabilityState
 from eva.core.clock import ManualClock
 from eva.core.domain.models import Lateness, ReminderState
@@ -191,10 +191,23 @@ def test_capabilities_report_real_e0_states(env: Env, clock: ManualClock) -> Non
     states = {c.key: c.state for c in core_for(env, clock).capabilities()}
     on = {k for k, s in states.items() if s is CapabilityState.ON}
     demo = {k for k, s in states.items() if s is CapabilityState.DEMO}
-    assert on == {"typed_chat", "reminders"}
+    assert on == {"typed_chat", "reminders", "planner"}
     assert demo == {"translation", "approvals"}
     for key in ("voice", "camera", "screen", "files", "cloud_ai", "company_data", "local_model"):
         assert states[key] in (CapabilityState.OFF, CapabilityState.UNAVAILABLE)
+    # Built, and closed until the owner opens them: never called missing, never called on.
+    for key in ("voice", "screen", "files", "local_model"):
+        assert states[key] is CapabilityState.OFF
+
+
+def test_every_command_in_the_help_is_understood(env: Env, clock: ManualClock) -> None:
+    for command, _note in HELP_COMMANDS:
+        core = core_for(env, clock)
+        if core.paused:
+            core.resume()
+        turn = core.submit_text(command)
+        assert turn is not None and turn.understood, command
+        assert "I can chat, translate and explain once" not in turn.reply_text, command
 
 
 # -- activity history -----------------------------------------------------------------------------

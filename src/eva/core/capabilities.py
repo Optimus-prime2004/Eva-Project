@@ -97,6 +97,12 @@ _CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "reminders", "One-time reminders", _ON, "Shown in Eva on this PC while Eva is running."
     ),
+    Capability(
+        "planner",
+        "Notes, tasks and calendar",
+        _ON,
+        "Encrypted on this PC. Nothing is added unless you press Save.",
+    ),
     Capability("translation", "Translation", _DEMO, "A few sample phrases only. Not a translator."),
     DEMO_CHECK,
     Capability("local_model", "Local AI model", _OFF, "Off until you choose one in Settings."),
@@ -108,8 +114,15 @@ _CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability("wake_word", "Wake word and clap", _NA, "Not built. Eva never listens by itself."),
     Capability("camera", "Camera", _NA, "This version never uses the camera."),
-    Capability("screen", "Screen reading", _NA, "This version never reads the screen."),
-    Capability("files", "Personal files", _NA, "This version never opens your documents."),
+    Capability(
+        "screen",
+        "Reading the screen",
+        _OFF,
+        "Off. When it is on, Eva reads only a part you pick yourself.",
+    ),
+    Capability(
+        "files", "Workspace files", _OFF, "Off until you open a folder to Eva in Workspaces."
+    ),
     Capability("phone", "Phone companion", _NA, "Planned for milestone E3."),
     Capability("calls", "Phone calls", _NA, "Planned for a later milestone."),
     Capability("cloud_ai", "Cloud AI", _OFF, "Off. Eva never sends requests to a hosted model."),

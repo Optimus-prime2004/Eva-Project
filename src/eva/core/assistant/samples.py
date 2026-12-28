@@ -12,13 +12,18 @@ HELP_COMMANDS: tuple[tuple[str, str], ...] = (
     ("remind me to call the bank at 5 pm", ""),
     ("remind me to stretch in 10 minutes", ""),
     ("remind me to water plants tomorrow at 9 am", ""),
-    ('translate "good morning" to tamil', "a few sample phrases only"),
+    ("add milk to my to-do list", "kept only if you press Save"),
+    ("what do I have today", ""),
+    ("start a focus timer for 25 minutes", ""),
+    ("open calculator", "opens after you approve it"),
+    ('translate "good morning" to tamil', "sample phrases; more with local AI on"),
     ("pause everything", "cancels pending requests and blocks new ones"),
     ("stop", "cancels what is waiting for approval"),
     ("help", ""),
 )
 HELP_CLOSING = (
-    "Every reminder opens an approval window. Nothing is created unless you press Approve there."
+    "Reminders, programs and file changes open an approval window. Nothing happens unless you "
+    "press Approve there."
 )
 HELP_TEXT = "\n\n".join(
     (
