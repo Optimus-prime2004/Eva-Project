@@ -65,7 +65,7 @@ def test_a_quick_control_that_failed_ends_the_rest(tools: Tools, pc: FakePc, qtb
 
 def heard_whole(eva: Talk, long: str = "") -> list[tuple[str, bool]]:
     """What the speakers play from now on, and whether it was heard to its end. What has ``long``
-    in it takes until somebody interrupts."""
+    in it takes until somebody interrupts, once: what was made ready before has no name here."""
     log: list[tuple[str, bool]] = []
 
     def play(
@@ -74,7 +74,8 @@ def heard_whole(eva: Talk, long: str = "") -> list[tuple[str, bool]]:
         at: Callable[[float], None] = lambda _s: None,
     ) -> bool:  # fmt: skip
         text = eva.room.voices.said[-1]
-        end = time.monotonic() + (30 if long and long in text else 0.3)
+        holds = long and long in text and (text, False) not in log
+        end = time.monotonic() + (30 if holds else 0.3)
         while time.monotonic() < end:
             if stopped():
                 log.append((text, False))
@@ -156,6 +157,48 @@ def test_who_interrupts_eva_between_steps_ends_the_rest(
     assert eva.core._pc._controls.log == []  # type: ignore[attr-defined]
     assert not controller.steps.running
     assert any("stopped at step 1 of 2" in m.text for m in controller.messages)
+
+
+def test_waking_eva_ends_steps_that_were_typed(
+    launcher: object, eva: Talk, until: Until, qtbot: QtBot
+) -> None:
+    ready(eva, until)
+    controller = eva.controller
+    assert controller.set_setting("pc.quick", True)
+    eva.set("voice.speak", True)
+    until(lambda: controller.hands.waits)
+    log = heard_whole(eva, long="It's")
+    controller.steps.start(
+        (Step("do", "what time is it"), Step("do", "volume up", acts=True)), Origin.LOCAL_UI
+    )
+    until(lambda: any("It's" in part for part in eva.room.voices.said))
+    until(lambda: controller.voice.speaking)
+    controller.hands.activate("wake")
+    until(lambda: any("It's" in text and not whole for text, whole in log))
+    until(lambda: listening(eva))
+    qtbot.wait(300)
+    assert eva.core._pc._controls.log == []  # type: ignore[attr-defined]
+    assert any("stopped at step 1 of 2" in m.text for m in controller.messages)
+
+
+def test_why_eva_stopped_is_shown_even_when_interrupted(
+    launcher: object, eva: Talk, until: Until
+) -> None:
+    ready(eva, until)
+    controller = eva.controller
+    controller.hands.activate()
+    until(lambda: listening(eva))
+    heard_whole(eva, long="Shall I")
+    controller.hands._set_stage(Stage.THINKING)
+    controller.steps.start(
+        (Step("do", "what time is it"), Step("do", "open chrome", acts=True)), Origin.LOCAL_VOICE
+    )
+    until(lambda: bool(controller.pending()))
+    until(lambda: controller.voice.speaking)
+    controller.deny(controller.pending()[0].id)
+    if controller.voice.speaking:
+        controller.hands.activate("wake")
+    until(lambda: any("stopped at step 2 of 2" in m.text for m in controller.messages))
 
 
 def test_opening_a_file_ends_the_steps_and_says_so(tools: Tools, pc: FakePc, qtbot: QtBot) -> None:

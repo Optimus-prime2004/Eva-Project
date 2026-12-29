@@ -703,6 +703,8 @@ class DesktopController(QObject):
         self.error_reported.emit()
 
     def _refresh_presence(self) -> None:
+        if self._closed:
+            return
         if self._core.locked:
             self._set_presence(OrbState.LOCKDOWN if self._core.lockdown else OrbState.LOCKED)
         elif self._core.paused:

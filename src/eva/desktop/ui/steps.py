@@ -45,6 +45,7 @@ class StepRunner(QObject):
         self._answers = False  # a model is writing this step's answer, or files are looked for
         self._looks = False  # a project, or the newest error, is looked for
         self._next: Callable[[], None] | None = None  # what follows once Eva has finished talking
+        self._last = ""  # how it ended, until that is said
         self._place: Workspace | None = None  # the project found on the way
         controller.approvals_changed.connect(self._look)
         controller.tools.found.connect(self.answered)
@@ -65,16 +66,16 @@ class StepRunner(QObject):
     def cancel(self) -> None:
         """Whatever was still to come isn't done."""
         self._round += 1
-        self._steps, self._request, self._next = (), "", None
+        self._steps, self._request, self._next, self._last = (), "", None, ""
         self._answers = self._looks = False
 
     def interrupt(self) -> str:
         """The owner breaks in: what was still to come isn't done, as after a new message. Where
         that was, or ""."""
-        count = len(self._steps)
+        count, last = len(self._steps), self._last
         begun = self._at + (self._next is None)  # else this one waits for Eva to finish talking
         self.cancel()
-        return _stopped_at(begun, count) if begun < count else ""
+        return _stopped_at(begun, count) if begun < count else last
 
     def dropped(self) -> None:
         """What this step waited for was ended: by a file opened meanwhile, or with the AI."""
@@ -85,6 +86,14 @@ class StepRunner(QObject):
         """After what Eva is saying now: the next words would cut it off."""
         self._next = what
         self._soon()
+
+    def _end(self, said: str) -> None:
+        def say() -> None:
+            self._last = ""
+            self._controller.say(said)
+
+        self._last = said
+        self._later(say)
 
     def _soon(self) -> None:
         if self._next is not None:
@@ -198,7 +207,7 @@ class StepRunner(QObject):
         many = len(self._steps) > 1
         self.cancel()
         if many:
-            self._later(lambda: self._controller.say("That was the last step."))
+            self._end("That was the last step.")
         else:
             self._controller.hands.follow()
 
@@ -208,6 +217,6 @@ class StepRunner(QObject):
         rest = _stopped_at(at, count) if count > 1 else ""
         said = " ".join(filter(None, (why, rest)))
         if said:
-            self._later(lambda: self._controller.say(said))
+            self._end(said)
         else:
             self._controller.hands.follow()

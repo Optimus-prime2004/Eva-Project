@@ -324,6 +324,7 @@ class HandsFree(QObject):
                 self._eva.interrupted()
                 self._voice.hush()
             return True
+        self._eva.interrupted()
         going = ear is not None and (self._ear is ear or ear.ended)
         self._drop(keep=going)
         self._missed = 0

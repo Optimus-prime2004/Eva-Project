@@ -147,4 +147,12 @@ Wake phrase, telling voices apart, camera, cloud AI, connections to other calend
 | M18 | Before Windows Hello is set up, the Lockdown button and the tray's Lock didn't say that only setting it up ends the lock | Both say so |
 | M19 | If saving fails while setting up Windows Hello again, the next click said "That took too long" | It says that Eva has to check again that it is you |
 
+### Minor issues found by the hands-free review, not yet fixed
+
+| # | Issue | Effect |
+|---|---|---|
+| M20 | Working out what a misheard command meant runs in the window's own thread | With about 200 programs the window can stand still for up to 0.15 s, once per misheard sentence |
+| M21 | With the wake phrase on and no microphone connected, Eva starts the wake detector again every 15 s before it finds that out | A little processor time until a microphone is there. The wake model isn't on this PC yet |
+| M22 | After the wake detector stalled, the microphone's thread waits up to 15 s while it loads again | Claps and words aren't noticed meanwhile. A lock still closes the microphone at once |
+
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.
