@@ -44,14 +44,14 @@ folder: ஃபோல்டர்
 note: நோட்
 notes: நோட்ஸ்
 list: லிஸ்ட் லெஸ்ட்
-to-do list: டூடூலிஸ்ட் டுடூலிஸ்ட்
+to-do list: டூடூலிஸ்ட் டுடூலிஸ்ட் டூலிஸ்ட்
 task: டாஸ்க்
 tasks: டாஸ்க்ஸ்
 calendar: காலண்டர் கேலண்டர்
 meeting: மீட்டிங்
 appointment: அப்பாயிண்ட்மெண்ட் அப்பாயின்ட்மென்ட்
 alarm: அலாரம் அலாம்
-timer: டைமர்
+timer: டைமர் டைமை
 focus: ஃபோகஸ் போகஸ்
 time: டைம்
 date: டேட்
@@ -127,14 +127,16 @@ _SAME = str.maketrans({
     "ற": "ர", "ஆ": "அ", "ஈ": "இ", "ஊ": "உ", "ஏ": "எ", "ஓ": "ஒ", "்": "",
 })  # fmt: skip
 _DO = re.compile(r"(?:பண்ண|பன்யூ|பேன்யூ|பண்ணி|பண்ணு)\S*|செய்\S*|போடு|வை")
-_LAST_DO = re.compile(r"(?:பண்ணா?|பன்[யி]?ூ|பேன்யூ|பண்ணோ|பேனு)")
+_LAST_DO = re.compile(r"(?:பண்ண[ாே]?|பன்[யி]?ூ|பேன்யூ|பண்ணோ|பேனு)")
 _MIND = re.compile(r"\S{0,3}(?:மைண்ட்|மண்ட்|மிண்ட்|மைங்)")
 _PART_OF_DAY = re.compile(r"காலை\S*|காலில\S*|காலைல|மாலை\S*|மதிய\S*|இரவு|நைட்|சாயங்\S*|ராத்திரி\S*")
+_COUNTED = re.compile(r"பேர|நாள|நாட்கள|ரூபா|தடவை|முறை|கிலோ|மாத்திரை|நிமி|மினி|மணிநேர|மணி நேர")
 _UNIT = re.compile(r"மணி\S*|நிமி\S*|மினி\S*|மினட்\S*")
 _SPOKEN_WRONG = {
     "சாயங்கலம்": "சாயங்காலம்", "இனைக்கு": "இன்னைக்கு", "எவ்ளோ": "எவ்வளோ", "மரியம்": "மதியம்",
     "மனக்கு": "மணிக்கு", "மணக்கு": "மணிக்கு", "மானக்கு": "மணிக்கு", "மானக்கூ": "மணிக்கு",
     "நினைவுட்டு": "நினைவூட்டு", "மொழிபயர்": "மொழிபெயர்", "டைம": "டைமர்", "மறக்கம": "மறக்காம",
+    "காலில": "காலைல", "காலில்": "காலையில்", "மணிக்கோ": "மணிக்கு",
     "மனிக்கு": "மணிக்கு", "மானிக்கு": "மணிக்கு", "மானிக்கூ": "மணிக்கு",
 }  # fmt: skip
 
@@ -187,7 +189,7 @@ def _number(words: list[str], i: int) -> tuple[int, int, str] | None:
             one = _UNITS.get(words[i + 1].removesuffix(ending))
             if one is not None and one < 10 and words[i + 1].endswith(ending):
                 return _TENS[word] + one, 2, ending
-    for ending in ("", "ம்", "க்கும்", "க்கு"):
+    for ending in ("", "ம்", "க்கும்", "க்கு", "க்கோ"):
         if word.endswith(ending) and (value := _UNITS.get(word.removesuffix(ending))) is not None:
             return value, 1, ending
     return None
@@ -198,6 +200,10 @@ def _is_time(words: list[str], after: int, ending: str) -> bool:
     if after < len(words) and words[after].startswith("மணி"):
         return not words[after + 1 : after + 2] or not words[after + 1].startswith("நேர")
     return bool(ending) or after >= len(words)
+
+
+def _after_part(before: list[str]) -> bool:
+    return bool(before) and _PART_OF_DAY.fullmatch(before[-1]) is not None
 
 
 def _times(words: list[str]) -> list[str]:
@@ -214,12 +220,16 @@ def _times(words: list[str]) -> list[str]:
         minutes = None
         if not ending and hour <= 12 and i + used < len(words):
             second = _number(words, i + used)
-            if second and 10 <= second[0] < 60 and _is_time(words, i + used + second[1], second[2]):
+            told = second is not None and _is_time(words, i + used + second[1], second[2])
+            if second is not None and _after_part(out) and second[0] in (15, 30, 45):
+                # "in the evening five thirty Priya ...", but not "for ten to thirty people"
+                told = told or not _COUNTED.match(" ".join(words[i + used + second[1] :]))
+            if second and 10 <= second[0] < 60 and told:
                 minutes, ending = second[0], second[2]
                 used += second[1]
         after = words[i + used] if i + used < len(words) else ""
         timed = _UNIT.fullmatch(after) or ending or minutes is not None
-        beside = bool(out) and _PART_OF_DAY.fullmatch(out[-1]) is not None
+        beside = _after_part(out)
         if not (_UNIT.fullmatch(after) or (beside and timed)):
             out += words[i : i + used]
             i += used
@@ -278,6 +288,8 @@ def as_typed(text: str) -> str:
         else:
             out.append(_english(words[i], following) or words[i])
         i += 1
+    if len(out) > 2 and out[0] == "note" and out[1] == "பண்ண":
+        out[1] = "பண்ணு"
     if len(out) > 1:  # the short vowel that ends a request is easily misheard
         if _LAST_DO.fullmatch(out[-1]):
             out[-1] = "பண்ணு"

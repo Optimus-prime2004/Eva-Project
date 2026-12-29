@@ -30,11 +30,12 @@ LOCAL_TIP = (
     "Nothing you type is sent to an AI service."
 )
 MODEL_TIP = (
-    "Answers come from {model}, an AI model on this PC. Nothing you type is sent to the internet."
+    "Answers come from {model}, an AI model on this PC. Only a web search you approve leaves "
+    "this PC."
 )
 NETWORK_TIP = (
     "Eva never connects to the internet. The only connection it can make is to an AI model on this "
-    "PC, if you switch that on in Settings."
+    "PC, if you switch that on in Settings. Web pages you approve open in your browser."
 )
 MIC_OFF = ("Mic off", "The microphone is off. You can switch on push to talk in Settings.")
 MIC_READY = ("Push to talk", "The microphone is open only while you hold Talk.")

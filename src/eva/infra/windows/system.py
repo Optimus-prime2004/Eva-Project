@@ -6,6 +6,8 @@ import contextlib
 import ctypes
 import re
 import shutil
+import time
+import winreg
 from ctypes import wintypes
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -86,15 +88,59 @@ class _Power(ctypes.Structure):
     )
 
 
+_CARDS = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+
+
+def _busy(kernel32: ctypes.WinDLL) -> int | None:
+    """How busy all processors were together during a tenth of a second, in percent."""
+
+    def times() -> tuple[int, int] | None:
+        idle, kernel, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+        if not kernel32.GetSystemTimes(*(ctypes.byref(t) for t in (idle, kernel, user))):
+            return None
+        rest, system, own = (
+            (t.dwHighDateTime << 32) + t.dwLowDateTime for t in (idle, kernel, user)
+        )
+        return rest, system + own  # Windows counts the idle time as part of the system's
+
+    before = times()
+    time.sleep(0.1)
+    after = times()
+    if before is None or after is None or after[1] <= before[1]:
+        return None
+    return round(100 * (1 - (after[0] - before[0]) / (after[1] - before[1])))
+
+
+def _graphics() -> list[str]:
+    """The graphics cards by name, with their own memory where they have it."""
+    found: list[str] = []
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _CARDS) as cards:
+        for number in range(winreg.QueryInfoKey(cards)[0]):
+            with (
+                contextlib.suppress(OSError),
+                winreg.OpenKey(cards, winreg.EnumKey(cards, number)) as card,
+            ):
+                name = str(winreg.QueryValueEx(card, "DriverDesc")[0])
+                size = 0
+                with contextlib.suppress(OSError):
+                    size = int(winreg.QueryValueEx(card, "HardwareInformation.qwMemorySize")[0])
+                found.append(f"{name} ({size / 2**30:.0f} GB)" if size else name)
+    return found
+
+
 def describe_pc(folder: Path) -> str:
-    """Memory, battery and disk space, in words. Nothing that identifies this PC."""
+    """Processor, memory, graphics, battery and disk, in words. Nothing that identifies this PC."""
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     lines = []
+    if (busy := _busy(kernel32)) is not None:
+        lines.append(f"Processor: {max(0, min(100, busy))}% busy.")
     memory = _Memory()
     memory.dwLength = ctypes.sizeof(_Memory)
     if kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
         free, total = memory.ullAvailPhys / 2**30, memory.ullTotalPhys / 2**30
         lines.append(f"Memory: {free:.1f} GB free of {total:.1f} GB.")
+    if cards := _graphics():
+        lines.append(f"Graphics: {', '.join(cards)}.")
     power = _Power()
     unknown = 255
     if kernel32.GetSystemPowerStatus(ctypes.byref(power)) and power.BatteryLifePercent != unknown:

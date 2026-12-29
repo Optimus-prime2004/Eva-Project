@@ -77,6 +77,7 @@ from eva.core.assistant.planning import (
     planned,
 )
 from eva.core.assistant.plans import PlanAnswers
+from eva.core.assistant.small_talk import ANSWERS, small_talk, there
 from eva.core.assistant.sorting import sort_ask, worth_sorting
 from eva.core.assistant.steps import DO, Step, error, split
 from eva.core.assistant.timeparse import parse_when
@@ -260,6 +261,8 @@ class Assistant:
         self.interrupt()
         if (turn := self._commands.answered(text)) is not None:
             return turn
+        if (small := small_talk(text)) is not None and not self._commands.awaiting_answer:
+            return Turn(ANSWERS.get(small) or there(self._called()))
         if refusing(in_one_script(text)):
             if self._commands.awaiting_answer:  # "what time?" - "no, don't remind me"
                 self._commands.reset()
@@ -333,6 +336,15 @@ class Assistant:
             return Turn("", job=Job(self._epoch, JobKind.SORT, model, ask, text, origin))
         return Turn("", job=self._chat(text, origin, model, intent))
 
+    def _called(self) -> str | None:
+        """The owner's name, where it may be shown."""
+        if self._private():
+            return None
+        try:
+            return self._name()
+        except LockedError:
+            return None
+
     def _by_feature(self, text: str, origin: Origin) -> Turn | None:
         """The planner, programs and files, asked for in words the rules know."""
         ctx = self._context()
@@ -402,7 +414,8 @@ class Assistant:
             return Turn(SETUP_FOR_APPS)
         except PcProblem as problem:
             return Turn(str(problem))
-        unsure = _unsure(text)
+        # "Stop the music" is a request, not a second thought.
+        unsure = _unsure(text) and not isinstance(wanted, Press)
         if not unsure:
             ctx = replace(self._context(), origin=origin)
             if (said := self._pc.at_once(proposal, ctx)) is not None:
@@ -542,12 +555,7 @@ class Assistant:
             value = self._setting(key)
             return value if isinstance(value, str) and value in allowed else default
 
-        name: str | None = None
-        if not self._private():
-            try:
-                name = self._name()
-            except LockedError:
-                name = None
+        name = self._called()
         return Preferences(
             choice("ai.language", LANGUAGES, "auto"),
             choice("ai.length", LENGTHS, "normal"),

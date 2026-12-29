@@ -23,6 +23,14 @@ from eva.infra.speech.client import EvaRecogniser
         ("இருபத்தி ஐந்து நிமிடம்", "25 நிமிடம்"),
         ("ஃபைல் ஓபன் பண்ண", "file open பண்ணு"),
         ("மீட்டிங்கு நோட் பண்ணு", "meeting க்கு note பண்ணு"),
+        ("காலில ஒன்பது நாற்பத்தி ஐந்துக்கு", "காலைல 9:45 மணிக்கு"),
+        ("நாளைக்கு காலை பத்துக்கோ", "நாளைக்கு காலை 10 மணிக்கு"),
+        ("மாலை ஐந்து முப்பது பிரியா வராங்க", "மாலை 5:30 மணிக்கு பிரியா வராங்க"),
+        ("முட்டை டூலிஸ்ட்ல போடு", "முட்டை to-do list ல போடு"),
+        ("இருபத்தி ஐந்து மினட்ஸ் ஃபோகஸ் டைமை ஸ்டார்ட் பண்ணு", "25 minutes focus timer start பண்ணு"),
+        ("நோட் பண்ண பார்சல் இருக்கு", "note பண்ணு பார்சல் இருக்கு"),
+        ("டயர் மாத்தணும்னு நோட் பண்ணே", "டயர் மாத்தணும்னு note பண்ணு"),
+        ("காலை இரண்டு மாத்திரை சாப்பிட", "காலை இரண்டு மாத்திரை சாப்பிட"),
         # numbers that are no time, and words that only look English, stay as they were said
         ("மூன்று யோசனைகள் கொடு", "மூன்று யோசனைகள் கொடு"),
         ("கால் வலிக்குது", "கால் வலிக்குது"),
@@ -102,7 +110,7 @@ def test_english_comes_from_whisper() -> None:
 
 @pytest.mark.parametrize("found", ["ta", "ml", "ms"])
 def test_short_tamil_that_whisper_takes_for_another_language_stays_tamil(found: str) -> None:
-    assert hear(Ears("கால்குலேட்டர் ஓபன் பண்ணு", "???", found)) == "கால்குலேட்டர் open பண்ணு"
+    assert hear(Ears("கால்குலேட்டர் ஓபன் பண்ணு", "???", found)) == "calculator open பண்ணு"
 
 
 def test_a_chosen_language_is_used() -> None:

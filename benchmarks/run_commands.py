@@ -30,8 +30,9 @@ from eva.core.ai.job import JobKind  # noqa: E402
 from eva.core.application import App, EvaCore, Kind, Turn  # noqa: E402
 from eva.core.assistant.assistant import _TASKS  # noqa: E402
 from eva.core.assistant.conversation import TO_BE_SURE  # noqa: E402
-from eva.core.assistant.planning import Agenda, Focus, Reminders, Show, planned  # noqa: E402
+from eva.core.assistant.planning import Agenda, Focus, Pending, Reminders, Show, planned  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
+from eva.core.policy.web import SITES  # noqa: E402
 from eva.infra.ai.ollama import OllamaModel  # noqa: E402
 from eva.infra.windows.apps import ALSO  # noqa: E402
 
@@ -56,7 +57,7 @@ class Command:
 
     @property
     def held(self) -> bool:
-        return int(self.id[2:]) % 2 == 0
+        return self.id[1] == "h" or int(self.id[2:]) % 2 == 0
 
 
 def load() -> list[Command]:
@@ -77,6 +78,39 @@ def load() -> list[Command]:
     return found
 
 
+def handsfree() -> list[Command]:
+    """Commands for a PC across the room. Kept apart, so that older scores stay comparable."""
+    found: list[Command] = []
+    for row in (COMMANDS / "handsfree.txt").read_text(encoding="utf-8").splitlines():
+        if row.strip() and not row.startswith("#"):
+            tag, text, expected = row.split(" | ")
+            kind, _, rest = expected.strip().partition(":")
+            word, _, at = rest.partition("@")
+            prefix = {"tg": "gh", "ta": "th", "en": "eh"}[tag]
+            number = sum(c.language == tag for c in found) + 1
+            found.append(Command(f"{prefix}{number}", tag, text.strip(), kind, word, at))
+    return found
+
+
+class Pc:
+    """A pretend PC: volume 40, brightness 70, a few windows."""
+
+    def volume(self) -> int | None:
+        return 40
+
+    def muted(self) -> bool | None:
+        return False
+
+    def brightness(self) -> int | None:
+        return 70
+
+    def windows(self, program: str) -> int:
+        return 1
+
+    def __getattr__(self, name: str) -> object:
+        raise AssertionError(f"nothing is changed in a benchmark: {name}")
+
+
 class Launcher:
     def built_in(self) -> list[App]:
         return [App(i, name, rf"C:\made-up\{i}.exe", ALSO[i]) for i, name in NAMES.items()]
@@ -86,6 +120,21 @@ class Launcher:
 
     def fingerprint(self, program: str) -> str | None:
         return "1"
+
+    def look(self) -> None:
+        pass
+
+    def installed(self) -> list[App]:
+        names = ("Google Chrome", "Spotify", "Microsoft Word", "Microsoft Excel", "WhatsApp",
+                 "Antigravity IDE", "Microsoft Edge")  # fmt: skip
+        return [
+            App(f"sys-{i:016x}", name, rf"C:\made-up\{exe}.exe")
+            for i, (name, exe) in enumerate(
+                zip(
+                    names, ("chrome", "spotify", "word", "excel", "wa", "ag", "msedge"), strict=True
+                )
+            )
+        ]
 
     def start(self, program: str) -> None:
         raise AssertionError("nothing is started in a benchmark")
@@ -101,11 +150,13 @@ class Got:
 
 
 class Bench:
+    names = False  # whether a program counts by its name, or as the older lists do by its id
+
     def __init__(self, folder: Path, model: str | None) -> None:
         env = make_env(folder)
         self.core = EvaCore.create(
             env.store, ManualClock(NOW), env.keyring.audit_mac, ZONE,
-            system=lambda: "Memory: 3 GB free.", launcher=Launcher(),
+            system=lambda: "Memory: 3 GB free.", launcher=Launcher(), controls=Pc(),
         )  # fmt: skip
         self.core.settings.set("ai.provider", "ollama")
         self.core.settings.set("ai.model", model or "none")
@@ -142,7 +193,11 @@ class Bench:
         if turn.request is not None:
             params = turn.request.params
             if turn.request.action_type == "app.open":
-                return Got("app", str(params["app_id"]))
+                return Got("app", self._program(str(params["app_id"])))
+            if turn.request.action_type == "pc.control":
+                return Got("pc", turn.request.preview.title.rstrip("?"))
+            if turn.request.action_type == "web.open":
+                return Got("web", f"{SITES[params['site']].name} {params['words']}".strip())
             due = datetime.fromisoformat(str(params["due_at_utc"]).replace("Z", "+00:00"))
             return Got("reminder", str(params["text"]), _local(due))
         if turn.control is not None:
@@ -162,10 +217,17 @@ class Bench:
             return Got("talk")
         return self._by_words(text, turn.reply_text)
 
+    def _program(self, app_id: str) -> str:
+        found = [*self.core.apps.all(), *self.core.apps.installed()]
+        name = next((a.name for a in found if a.id == app_id), app_id)
+        return name if app_id.startswith("sys-") or self.names else app_id
+
     def _by_words(self, text: str, said: str) -> Got:
         plan = planned(text, NOW, ZONE)
         if isinstance(plan, Focus):
             return Got("focus", str(plan.minutes))
+        if isinstance(plan, Pending):
+            return Got("pending")
         if isinstance(plan, Agenda):
             return Got("agenda")
         if isinstance(plan, Show):
@@ -201,6 +263,8 @@ def right_kind(want: Command, got: Got) -> bool:
 
 
 def right_details(want: Command, got: Got) -> bool:
+    if want.kind in ("pc", "web"):
+        return want.word.casefold() == got.word.casefold()
     if want.kind in ("app", "focus", "show", "no"):
         return want.word == got.word
     return want.word.casefold() in got.word.casefold() and want.at == got.at

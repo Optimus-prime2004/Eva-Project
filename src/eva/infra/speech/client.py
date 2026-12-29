@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import mmap
 import os
 import re
@@ -31,7 +32,8 @@ from eva.core.voice import (
     VoiceProblem,
     Word,
 )
-from eva.core.voice.heard import as_typed, sounds_tamil
+from eva.core.voice.heard import sounds_tamil
+from eva.core.voice.near import best, is_tanglish_request
 from eva.core.voice.sounds import Look, Spoken, spoken
 from eva.infra.windows.together import end_with_eva
 
@@ -138,7 +140,7 @@ class Host:
 
     def _rest(self) -> None:
         with self._guard:
-            if self._closed or self._process is None:
+            if self._closed or self._process is None or math.isinf(self._idle):
                 return
             if self._timer is not None:
                 self._timer.cancel()
@@ -323,13 +325,13 @@ class EvaRecogniser:
             text, _ = ask("whisper", "en")
         else:
             tamil, _ = ask("tamil")
-            text = as_typed(tamil)
             # Its text is there in a moment and usually tells. If not, Whisper names the language:
             # it is right about English, and Tamil it takes for all sorts of languages.
-            if language == "auto" and not sounds_tamil(tamil):
+            if language != "auto" or sounds_tamil(tamil) or is_tanglish_request(tamil):
+                text = best(tamil, lambda: ask("whisper", "en")[0])
+            else:
                 english, found = ask("whisper")
-                if found == "en" and english:
-                    text = english
+                text = english if found == "en" and english else best(tamil, lambda: english)
         return Heard(text, plausible(text, seconds))
 
     def prepare(self, language: str) -> None:

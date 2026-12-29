@@ -62,6 +62,8 @@ class Engines:
         self._models = models
         self._ears: dict[str, Any] = {}
         self._mouth: tuple[str, Any] = ("", None)
+        self._spotter: Any = None
+        self._listened: Any = None
 
     def _path(self, *parts: str) -> str:
         return os.path.join(self._models, *parts)
@@ -104,6 +106,29 @@ class Engines:
         chances = [float(value) for value in result.ys_log_probs]
         sure = math.exp(sum(chances) / len(chances)) if chances else -1.0
         return {"text": result.text, "language": result.lang.strip("<|>"), "sure": sure}
+
+    def wake(self, message: dict[str, Any], pcm: bytes) -> str:
+        """Which of the wake phrases was said in this piece or just before it, or ""."""
+        if self._spotter is None:
+            self._spotter = self._sherpa.KeywordSpotter(
+                tokens=self._path("wake", "tokens.txt"),
+                encoder=self._path("wake", "encoder.int8.onnx"),
+                decoder=self._path("wake", "decoder.onnx"),
+                joiner=self._path("wake", "joiner.int8.onnx"),
+                keywords_file=self._path("wake", "keywords.txt"),
+                num_threads=1,
+            )
+        if message.get("new") or self._listened is None:
+            self._listened = self._spotter.create_stream()
+        if not pcm:
+            return ""
+        self._listened.accept_waveform(16_000, to_floats(pcm))
+        while self._spotter.is_ready(self._listened):
+            self._spotter.decode_stream(self._listened)
+            if found := self._spotter.get_result(self._listened):
+                self._spotter.reset_stream(self._listened)
+                return str(found)
+        return ""
 
     def _voice(self, engine: str) -> Any:
         if self._mouth[0] != engine:
@@ -158,6 +183,8 @@ def main() -> None:
             elif message["do"] == "load":
                 engines.load(message)
                 write(answers, {"ok": True})
+            elif message["do"] == "wake":
+                write(answers, {"ok": True, "name": engines.wake(message, sound)})
             elif message["do"] == "say":
                 facts, pcm = engines.say(message)
                 write(answers, {"ok": True, **facts}, pcm)

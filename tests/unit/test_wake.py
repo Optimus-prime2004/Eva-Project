@@ -1,0 +1,113 @@
+"""The wake-phrase detector's own work: what of the room's sound it looks at. The model itself isn't
+on this PC, so nothing here says how well it hears."""
+
+from __future__ import annotations
+
+import array
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eva.core.voice import VoiceError, VoiceProblem
+from eva.infra.speech.client import Host
+from eva.infra.speech.wake import FILES, FOLDER, WakeWords, wake_phrases
+
+PIECE = 800  # samples in 50 ms
+
+
+def tone(loud: int) -> bytes:
+    return array.array("h", [loud, -loud] * (PIECE // 2)).tobytes()
+
+
+class FakeHost(Host):
+    def __init__(self) -> None:
+        self.asked: list[tuple[bool, int]] = []
+        self.name = ""
+        self.breaks = self.ended = False
+
+    def ask(
+        self, message: dict[str, Any], sound: bytes, canceled: Callable[[], bool]
+    ) -> tuple[dict[str, Any], bytes]:
+        if self.breaks:
+            raise VoiceError(VoiceProblem.FAILED)
+        self.asked.append((message["new"], len(sound) // len(tone(1))))
+        return {"ok": True, "name": self.name}, b""
+
+    def close(self) -> None:
+        self.ended = True
+
+
+@pytest.fixture
+def host() -> FakeHost:
+    return FakeHost()
+
+
+def test_silence_is_never_looked_at(host: FakeHost) -> None:
+    words = WakeWords(host)
+    host.asked.clear()
+    assert not any(words.feed(tone(20)) for _ in range(400))
+    assert host.asked == []
+
+
+def test_a_sound_is_looked_at_with_what_came_before_it_and_once_only(host: FakeHost) -> None:
+    words = WakeWords(host)
+    host.asked.clear()
+    for _ in range(40):
+        words.feed(tone(20))
+    for _ in range(12):
+        words.feed(tone(3000))
+    for _ in range(60):
+        words.feed(tone(20))
+    first, *rest = host.asked
+    assert first == (True, 10)  # half a second, the new piece among them
+    assert rest and all(not new and pieces == 4 for new, pieces in rest)
+    looked = sum(pieces for _, pieces in host.asked)
+    assert looked <= 12 + 24 + 9  # it stops soon after the sound
+    count = len(host.asked)
+    words.feed(tone(3000))
+    assert host.asked[count][0] is True  # the next sound starts afresh
+
+
+def test_a_steady_noise_stops_counting_as_a_sound(host: FakeHost) -> None:
+    words = WakeWords(host)
+    for loud in range(60, 200, 2):
+        for _ in range(5):
+            words.feed(tone(loud))
+    host.asked.clear()
+    for _ in range(100):
+        words.feed(tone(200))
+    assert host.asked == []
+
+
+def test_the_phrase_wakes_once(host: FakeHost) -> None:
+    words = WakeWords(host)
+    host.name = "hey_eva"
+    assert words.feed(tone(3000))
+    host.name = ""
+    assert not words.feed(tone(20))
+
+
+def test_a_detector_that_broke_is_left_alone_for_a_while(host: FakeHost) -> None:
+    now = [0.0]
+    words = WakeWords(host, lambda: now[0])
+    host.breaks = True
+    assert not words.feed(tone(3000))
+    host.breaks, host.name = False, "hey_eva"
+    words.reset()
+    assert not words.feed(tone(3000))
+    now[0] = 11
+    words.reset()
+    assert words.feed(tone(3000))
+    words.close()
+    assert host.ended
+
+
+def test_without_its_model_there_is_no_detector(tmp_path: Path) -> None:
+    assert wake_phrases(tmp_path) is None
+    folder = tmp_path / "models" / FOLDER
+    folder.mkdir(parents=True)
+    for name in FILES:
+        (folder / name).write_bytes(b"x")
+    assert wake_phrases(tmp_path) is not None

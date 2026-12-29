@@ -1,0 +1,71 @@
+# What one says to a PC across the room. Written before any of it was spoken or recognised.
+tg | chrome open pannu | app:Google Chrome
+tg | Eva spotify open pannu | app:Spotify
+tg | word open pannunga | app:Microsoft Word
+tg | excel ah open pannu | app:Microsoft Excel
+tg | calculator thora | app:Calculator
+tg | antigravity open pannu | app:Antigravity IDE
+tg | whatsapp open pannu | app:WhatsApp
+tg | VS Code start pannu | app:VS Code
+tg | notepad open panni kudu | app:Notepad
+tg | file explorer thorandhu kaattu | app:File Explorer
+tg | volume ah koraichidu | pc:Set the volume to 30%
+tg | volume konjam jaasthi pannu | pc:Set the volume to 50%
+tg | sound ah mute pannu | pc:Mute the sound
+tg | brightness ah kammi pannu | pc:Set the brightness to 60%
+tg | brightness 50 percent vai | pc:Set the brightness to 50%
+tg | paatta niruthu | pc:Play or pause the media
+tg | adutha paattu podu | pc:Go to the next track
+tg | chrome ah minimise pannu | pc:Minimise Google Chrome
+tg | chrome ah close pannu | pc:Close Google Chrome
+tg | wifi settings open pannu | pc:Open Wi-Fi settings
+tg | bluetooth settings kaattu | pc:Open Bluetooth settings
+tg | youtube la ilaiyaraaja songs search pannu | web:YouTube ilaiyaraaja songs
+tg | google la python tutorial thedu | web:Google python tutorial
+tg | youtube open pannu | web:YouTube
+tg | github la flask search pannu | web:GitHub flask
+tg | youtube la cooking video podu | web:YouTube cooking video
+tg | google la chennai weather paaru | web:Google chennai weather
+tg | naalaiku kaalaila 6 manikku gym poga remind pannu | reminder:gym@2026-12-22T06:00
+tg | innaiku night 8 manikku chapathi maavu vaanga remind pannu | reminder:chapathi@2026-12-21T20:00
+tg | 15 nimishathula gas off panna remind pannu | reminder:gas@2026-12-21T08:45
+tg | saayangalam 5 manikku kuzhandhaya school la irundhu kootitu vara remind pannu | reminder:school@2026-12-21T17:00
+tg | naalaiku madhiyam 2 manikku bank ku poga nyabagapaduthu | reminder:bank@2026-12-22T14:00
+tg | enna work pending irukku | pending
+tg | ippo mani enna | time
+tg | battery evlo irukku | system
+tg | paal vaanganum nu list la podu | task:paal
+tg | ennoda tasks ah kaattu | show:task
+tg | en reminders ellam sollu | reminders
+tg | 30 nimisham focus timer podu | focus:30
+tg | innaiku enna plan irukku | agenda
+ta | க்ரோம் திற | app:Google Chrome
+ta | கால்குலேட்டரை திற | app:Calculator
+ta | சத்தத்தை குறை | pc:Set the volume to 30%
+ta | சத்தத்தை கூட்டு | pc:Set the volume to 50%
+ta | வெளிச்சத்தை குறை | pc:Set the brightness to 60%
+ta | அடுத்த பாட்டு போடு | pc:Go to the next track
+ta | பாட்டை நிறுத்து | pc:Play or pause the media
+ta | யூடியூபில் பழைய பாடல்கள் தேடு | web:YouTube பழைய பாடல்கள்
+ta | கூகுளில் சென்னை வானிலை தேடு | web:Google சென்னை வானிலை
+ta | இரவு 9 மணிக்கு மருந்து சாப்பிட நினைவூட்டு | reminder:மருந்து@2026-12-21T21:00
+ta | நாளை காலை 8 மணிக்கு அம்மாவை அழைக்க நினைவூட்டு | reminder:அம்மா@2026-12-22T08:00
+ta | 10 நிமிடத்தில் அடுப்பை அணைக்க நினைவூட்டு | reminder:அடுப்பை@2026-12-21T08:40
+ta | என்ன வேலை பாக்கி இருக்கு | pending
+ta | இப்போ மணி என்ன | time
+ta | எல்லா விண்டோவையும் சிறிதாக்கு | pc:Minimise all windows
+en | open chrome | app:Google Chrome
+en | could you open spotify for me | app:Spotify
+en | turn the volume down | pc:Set the volume to 30%
+en | set brightness to 40 percent | pc:Set the brightness to 40%
+en | mute the sound | pc:Mute the sound
+en | next song | pc:Go to the next track
+en | minimise chrome | pc:Minimise Google Chrome
+en | search youtube for relaxing piano music | web:YouTube relaxing piano music
+en | search google for the best phones | web:Google the best phones
+en | open wifi settings | pc:Open Wi-Fi settings
+en | remind me to call the electrician at 6 pm | reminder:call the electrician@2026-12-21T18:00
+en | remind me in 20 minutes to take the cake out | reminder:take the cake out@2026-12-21T08:50
+en | what work is pending | pending
+en | what time is it | time
+en | how much battery is left | system

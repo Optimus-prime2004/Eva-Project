@@ -17,6 +17,7 @@ from eva.core.assistant.planning import (
     Focus,
     FocusEnd,
     NeedTime,
+    Pending,
     Plan,
     Reminders,
     Save,
@@ -35,6 +36,8 @@ SETUP = "Set up Windows Hello first. Then I can keep notes, tasks and your calen
 _NAMES = {Kind.NOTE: "note", Kind.TASK: "task", Kind.EVENT: "calendar entry"}
 _MANY = {Kind.NOTE: "notes", Kind.TASK: "tasks", Kind.EVENT: "calendar entries"}
 MOST = 12  # lines in one answer
+
+_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
 type Due = Callable[[], list[tuple[str, datetime]]]
 
@@ -64,6 +67,8 @@ class PlanAnswers:
             match plan:
                 case Agenda():
                     return Turn(self.briefing(now, zone, private=private))
+                case Pending():
+                    return Turn(self._pending(private=private))
                 case Reminders(cancel=cancel):
                     return Turn(self._reminders(now, zone, cancel=cancel, private=private))
                 case _ if private:
@@ -126,6 +131,19 @@ class PlanAnswers:
             Kind.EVENT: _count(len(items), "calendar entry", "calendar entries") + " to come",
         }[kind]
         return "\n".join([f"{head}:", *lines])
+
+    def _pending(self, *, private: bool) -> str:
+        tasks = [i for i in self._planner.all(Kind.TASK) if i.done_at is None]
+        if not tasks:
+            return "You have no pending tasks."
+        number = _WORDS[len(tasks)] if len(tasks) < len(_WORDS) else str(len(tasks))
+        said = f"You have {number} pending {'task' if len(tasks) == 1 else 'tasks'}"
+        if private:
+            return f"{said}. Private mode hides the details."
+        lines = [f"- {i.text}" for i in tasks[:MOST]]
+        if len(tasks) > MOST:
+            lines.append(f"{len(tasks) - MOST} more are on the Planner page.")
+        return "\n".join([f"{said}:", *lines])
 
     def _reminders(self, now: datetime, zone: str, *, cancel: bool, private: bool) -> str:
         if private:

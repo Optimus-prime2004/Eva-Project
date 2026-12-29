@@ -59,12 +59,12 @@ _DO = r"(?:pann[ui]\w*|pannunga|seiy?\w*|vai\w*|vei|podu|பண்ணு\w*|ப�
 _VOLUME = r"(?:volume|sound|audio|வால்யூம்|வால்யும்|வாலியம்|சவுண்ட்|சத்தத்தை|சத்தம்|ஒலியை|ஒலி)"
 _LIGHT = r"(?:(?:screen\s+)?brightness|screen\s+light|பிரைட்னஸ்|பிரைட்னெஸ்|வெளிச்சத்தை|வெளிச்சம்)"
 _MORE = (
-    r"(?:up|increase|raise|higher|louder|brighter|more|kootu|koottu|kooda|kuuda|jaast?h?i|"
+    r"(?:up|increase|raise|higher|louder|brighter|more|koott?u|koott?idu|yeth?thidu|kooda|kuuda|jaast?h?i|"
     r"adhigam|athigam|yeth?th?u|ஏத்து|ஏற்று|கூட்டு|கூட|அதிகம்|அதிகமாக்கு|அதிகப்படுத்து|ஜாஸ்தி)"
 )
 _LESS = (
-    r"(?:down|decrease|reduce|lower|quieter|softer|dim|dimmer|less|kammi|korai|kurai|koraichu|"
-    r"kuraichu|குறை|குறைச்சு|குறைத்து|கம்மி)"
+    r"(?:down|decrease|reduce|lower|quieter|softer|dim|dimmer|less|kammi|"
+    r"k[ou]rai(?:chu|chidu|chudu|du|yu)?|குறை|குறைச்சு|குறைத்து|கம்மி)"
 )
 _BIT = r"(?:\s+(?:a\s+(?:bit|little)|konjam|கொஞ்சம்|please))*"
 _NUMBER = r"(?P<n>\d{1,3})\s*(?:%|percent|per\s?cent|சதவீதம்|பர்சென்ட்)?"
@@ -104,13 +104,13 @@ _UNMUTE = re.compile(
     re.I,
 )
 _MUSIC = (
-    r"(?:music|songs?|track|media|video|paattu|paatu|pattu|padal|மியூசிக்|மியூசிக்கை|பாட்டு|பாட்டை|"
+    r"(?:music|songs?|track|media|video|paa?tt?[ua]|padal|மியூசிக்|மியூசிக்கை|பாட்டு|பாட்டை|"
     r"பாடல்|பாடலை|வீடியோ|வீடியோவை)"
 )
 _KEYS = (
     (re.compile(
         rf"(?:play|pause|resume|continue|stop)\s+(?:the\s+|this\s+|my\s+)?{_MUSIC}|"
-        rf"{_MUSIC}(?:\s*(?:ah|a))?\s+(?:play|pause|resume|stop|niruthu|பாஸ்|ப்ளே|பிளே|நிறுத்து)"
+        rf"{_MUSIC}(?:\s*(?:ah|a))?\s+(?:play|pause|resume|stop|niru(?:th|dh)+(?:u|idu|unga)|பாஸ்|ப்ளே|பிளே|நிறுத்து)"
         rf"(?:\s+{_DO})?", re.I), "play_pause"),
     (re.compile(
         rf"(?:play\s+(?:the\s+)?|go\s+to\s+the\s+)?(?:next|adutha|அடுத்த)\s+{_MUSIC}(?:\s+(?:play\s+)?{_DO})?|"
@@ -124,7 +124,7 @@ _KEYS = (
 _ALL = re.compile(
     rf"(?:minimi[sz]e|hide)\s+(?:all|everything|all\s+(?:the\s+|my\s+)?windows)|"
     rf"show\s+(?:me\s+)?(?:the\s+)?desktop|(?:ellaa?|all)\s+windows?(?:\s*(?:ayum|um))?\s+minimi[sz]e"
-    rf"(?:\s+{_DO})?|(?:எல்லா|அனைத்து)\s+(?:விண்டோ\S*|சாளர\S*)\s+(?:மினிமைஸ்|குறை)(?:\s+{_DO})?",
+    rf"(?:\s+{_DO})?|(?:எல்லா|அனைத்து)\s+(?:விண்டோ\S*|சாளர\S*)\s+(?:மினிமைஸ்|குறை|சிறிதாக்கு|சுருக்கு)(?:\s+{_DO})?",
     re.I,
 )
 _NAME = r"(?P<a>[^,.;!?]{2,40}?)"
@@ -165,7 +165,9 @@ _PAGE_NAMES = {
     "microphone": "privacy-microphone", "microphone privacy": "privacy-microphone",
 }  # fmt: skip
 _OPEN_VERB = r"(?:open|show(?:\s+me)?|go\s+to|launch|start)"
-_OPEN_AFTER = rf"(?:open(?:\s+{_DO})?|thira(?:ndhu)?|ஓபன்(?:\s+{_DO})?|திற)"
+_OPEN_AFTER = (
+    rf"(?:open(?:\s+{_DO})?|th[io]ra(?:ndhu)?(?:\s+kaa?ttu)?|kaa?ttu|காட்டு|ஓபன்(?:\s+{_DO})?|திற)"
+)
 _SETTINGS = (
     re.compile(
         rf"{_OPEN_VERB}\s+(?:the\s+|my\s+)?(?P<p>.*?)\s*(?:settings?(?:\s+page)?|செட்டிங்ஸ்)", re.I
@@ -185,7 +187,7 @@ _SITE_NAMES = {
 }  # fmt: skip
 _SITE = "(?P<s>" + "|".join(sorted(map(re.escape, _SITE_NAMES), key=len, reverse=True)) + ")"
 _IN = r"(?:\s*-?\s*(?:la|le|il|ல|லே|இல்))?"
-_WORDS = r"(?P<w>\S.*?)"
+_WORDS = r"(?P<w>(?!th[io]ra)\S.*?)"  # "chrome thorandhu kaattu" opens it
 _LOOK = (
     r"(?:search|find|thedu|theadu|தேடு|தேடுங்க|சர்ச்|play|ப்ளே|podu|போடு|paaru|kaattu|காட்டு|"
     r"google)"

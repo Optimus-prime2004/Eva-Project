@@ -83,10 +83,12 @@ HOW: dict[Intent, str] = {
 
 # "... pannu da", "..., please": how somebody is spoken to, not part of the request.
 _TAIL = re.compile(
-    r"(?<=[a-z\u0b80-\u0bff])(?:(?:,\s*eva|,?\s+(?:please|pls))|"
+    r"(?<=[a-z\u0b80-\u0bff])(?:(?:,\s*eva|,?\s+(?:please|pls))|(?<=\w)\s+for me|"
     r"(?<=pannu|kaatu|sollu)\s+(?:da|di|pa|bro))\W*$",
     re.I,
 )
+# "open panni kudu", "open pannidunga": the same as "open pannu".
+_GIVE = re.compile(r"\bpanni(?:\s+(?:kudu|kodu|kudunga|tha|tharu\w*|vidu|vidunga)|dunga|du)$", re.I)
 # Polite openings, taken off before matching: "Eva, can you please open ...".
 _LEAD = re.compile(
     r"^(?:(?:hey|hi|ok|okay|eva|ஈவா|please|pls|kindly|can you|could you|would you|will you|"
@@ -208,7 +210,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"^(?:open|launch|start|run)\s+(?!an?\b|the (?:conversation|chat|door)\b|through\b|"
             r"source\b|with\b|by\b|from\b|me\b|(?<!open )my\b)(?=.{2,40}$)"
             r"[\w.+-]+(?:\s+[\w.+-]+){0,3}$",
-            r"\bopen\s+pann[ui]\w*|\bstart\s+pann[ui]\w*|ஓபன்\s+(?:பண்ணு|செய்)|\bthira(?:ndhu)?\b|திற(?:க்க|ந்து)?$",
+            r"\bopen\s+pann[ui]\w*|\bstart\s+pann[ui]\w*|ஓபன்\s+(?:பண்ணு|செய்)|\bth[io]ra(?:ndhu)?(?:\s+kaa?ttu)?$|திற(?:க்க|ந்து)?$",
         ),
     ),
     (Intent.CODE_DEBUG, _all(r"\b(?:error|bug|mistake)\b.*\bin (?:this|the) (?:file|code)\b")),
@@ -290,6 +292,12 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
         _all(
             r"\b(?:battery|disk space|free space|free memory|memory usage|ram usage|cpu usage)\b",
             r"^(?:show )?(?:system|pc|laptop|computer) (?:info|information|status)\b",
+            r"^(?:show )?(?:my )?(?:cpu|gpu|ram|processor|graphics card) "
+            r"(?:info|information|status|load)\W*$",
+            r"^how (?:much|busy|full) .*\b(?:ram|memory|disk|storage|cpu|gpu|processor)\b"
+            r".*\b(?:free|left|used|busy|have)\b",
+            r"^how (?:busy|full) is (?:the |my )?(?:cpu|gpu|processor|memory|ram|disk)\W*$",
+            r"^(?:which|what) (?:gpu|cpu|processor|graphics card) do i have\W*$",
             r"\b(?:battery|ram|memory|disk|storage|space)\b.*\b(?:evlo|evvalo|evvalavu)\b",
             r"பேட்டரி|(?:மெமரி|நினைவகம்|டிஸ்க்|சேமிப்பிடம்)\s.*எவ்வளவு",
         ),
@@ -329,7 +337,8 @@ _TOPIC = re.compile(r"\b(?:explained|meaning|definition)\W*$", re.I)
 
 def plain_request(text: str) -> str:
     """The request without "Eva, could you please"."""
-    return _TAIL.sub("", _LEAD.sub("", " ".join(text.split()))).strip()
+    asked = _TAIL.sub("", _LEAD.sub("", " ".join(text.split()))).strip()
+    return _GIVE.sub("pannu", asked)
 
 
 def recognise(text: str) -> Intent:
@@ -339,7 +348,7 @@ def recognise(text: str) -> Intent:
     for intent, patterns in _RULES:
         if any(p.search(asked) for p in patterns):
             question = _HOW if intent in _ASKED_ABOUT else _QUESTION
-            if intent is Intent.SYSTEM and _WORKING.match(asked):
+            if intent is Intent.SYSTEM and _WORKING.match(asked) and "do i have" not in asked:
                 return Intent.CONVERSATION
             if intent in _ACTIONS and question.match(asked):
                 return Intent.CONVERSATION

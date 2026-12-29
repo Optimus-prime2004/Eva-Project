@@ -83,7 +83,7 @@ def add_app(program: str) -> Protected:
 _VERB = re.compile(
     r"^(?:open|launch|start|run)\s+(?:up\s+)?(?:the\s+|my\s+)?(?P<a>.+?)(?:\s+(?:app|program|"
     r"application))?$|^(?P<b>.+?)(?:[\s-]*(?:ah|ai|a|ஐ|ை))?\s+(?:open|start|ஓபன்)\s+(?:pannu|"
-    r"pannunga|pannuda|pannidu|panu|பண்ணு|பண்ணுங்க|செய்)$|^(?P<c>.+?)(?:[\s-]*(?:ah|ai|a))?\s+thira(?:ndhu)?$|"
+    r"pannunga|pannuda|pannidu|panu|பண்ணு|பண்ணுங்க|செய்)$|^(?P<c>.+?)(?:[\s-]*(?:ah|ai|a))?\s+th[io]ra(?:ndhu)?(?:\s+kaa?ttu)?$|"
     r"^(?P<d>.+?)\s+திற(?:க்கவும்|ந்து விடு|ங்க)?$",
     re.I,
 )

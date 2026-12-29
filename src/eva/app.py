@@ -58,6 +58,7 @@ from eva.infra.security.recovery import (
     try_code,
 )
 from eva.infra.speech.client import AllVoices, EvaRecogniser, EvaVoices, speech_home
+from eva.infra.speech.wake import wake_phrases
 from eva.infra.storage.fresh_start import FreshStartReport, put_back, set_aside
 from eva.infra.storage.migrator import MigrationError
 from eva.infra.storage.reset import ResetReport, factory_reset
@@ -626,7 +627,8 @@ def _voice_kit() -> VoiceKit:
     if home is None:
         return VoiceKit(Speakers(), Microphone(), WindowsVoices(), WindowsRecogniser())
     voices = AllVoices(EvaVoices(home), WindowsVoices())
-    return VoiceKit(Speakers(), Microphone(), voices, EvaRecogniser(home))
+    recogniser = EvaRecogniser(home)
+    return VoiceKit(Speakers(), Microphone(), voices, recogniser, wake_phrases(home))
 
 
 def _open_or_recover(

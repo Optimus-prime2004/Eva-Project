@@ -80,8 +80,8 @@ STATE_TONE = {
     CapabilityState.UNAVAILABLE: None,
 }
 INTRO = (
-    "Everything Eva keeps stays on this PC. Nothing is sent to the internet. If you switch on an "
-    "AI model, Eva talks to it on this PC only."
+    "Everything Eva keeps stays on this PC. If you switch on an AI model, Eva talks to it on this "
+    "PC only. A web search leaves this PC through your browser, and only after you approve it."
 )
 PROTECTIONS = (
     ("shield_check", "Approval before action",
@@ -91,8 +91,14 @@ PROTECTIONS = (
      "Reminders, request details, your name, what Eva remembers and your workspaces are encrypted "
      "with a key that your Windows account protects.", "On", "success"),
     ("no_network", "Internet",
-     "Eva never connects to it. The only connection Eva can make is to an AI model on this PC.",
+     "Eva never connects to it. The only connection Eva can make is to an AI model on this PC. "
+     "Web pages open in your browser, after you approve the exact address.",
      "None", "success"),
+    ("microphone", "Microphone",
+     "Off until you switch it on. The wake phrase and two claps need it open in the background; "
+     "both are off until you choose them under Settings, Hands-free. Sound is handled on this PC, "
+     "never saved, and the microphone closes when Eva pauses or locks, or Windows does.",
+     "Your choice", None),
     ("history", "Conversation",
      "Kept only until you close Eva or start a new conversation. It is never saved.",
      "This session", None),

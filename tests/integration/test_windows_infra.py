@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import re
 import sys
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -146,3 +148,12 @@ def test_monotonic_time_counts_while_the_pc_sleeps() -> None:
     import time
 
     assert time.get_clock_info("monotonic").implementation == "QueryPerformanceCounter()"
+
+
+def test_the_pc_is_described_with_processor_and_graphics(tmp_path: Path) -> None:
+    from eva.infra.windows.system import describe_pc
+
+    said = describe_pc(tmp_path)
+    assert re.search(r"^Processor: \d{1,3}% busy\.$", said, re.M)
+    assert re.search(r"^Memory: [\d.]+ GB free of [\d.]+ GB\.$", said, re.M)
+    assert "Graphics: " in said

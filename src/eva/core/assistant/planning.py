@@ -37,6 +37,11 @@ class Show:
 
 
 @dataclass(frozen=True)
+class Pending:
+    """How much is still to be done, before what it is."""
+
+
+@dataclass(frozen=True)
 class Finish:
     text: str
 
@@ -63,7 +68,7 @@ class Reminders:
     cancel: bool = False
 
 
-type Plan = Save | NeedTime | Show | Finish | Focus | FocusEnd | Agenda | Reminders
+type Plan = Save | NeedTime | Show | Pending | Finish | Focus | FocusEnd | Agenda | Reminders
 
 
 def _re(pattern: str) -> re.Pattern[str]:
@@ -149,6 +154,17 @@ _AGENDA = (
     _re(r"^(?:innai?k+u?i?|inn?iki|today)\s+(?:enna\s+)?(?:velai|plan|schedule)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
     _re(r"^(?:இன்னைக்கு|இன்று|இன்றைக்கு)\s+(?:எனக்கு\s+)?(?:என்ன\s+)?(?:வேலை|வேலைகள்|திட்டம்)\s*(?:என்ன\s*)?(?:இருக்\S*|உள்ள\S*)?$"),
 )  # fmt: skip
+_WORK = r"(?:work|works|velai|vela|tasks?|to-?dos?|வேலை|வேலைகள்|டாஸ்க்)"
+_LEFT = r"(?:pending|baak?ki|bakki|left|remaining|பாக்கி|மிச்சம்|பெண்டிங்)"
+_IS = r"(?:ah|a|aa|ஆ|ஆக)?\s*(?:iru\w*|இருக்\S*|உள்ள\S*)?"
+_PENDING = (
+    _re(rf"^(?:what|which)(?:'s| is| are)?\s+(?:my\s+)?(?:{_WORK}\s+)?(?:is\s+|are\s+)?(?:still\s+)?{_LEFT}(?:\s+{_WORK})?(?:\s+today)?$"),
+    _re(rf"^(?:what|how many)\s+(?:{_LEFT}\s+)?{_WORK}\s+(?:do i (?:still )?have|are)(?:\s+{_LEFT})?(?:\s+today)?$"),
+    _re(rf"^do i (?:still )?have\s+(?:any\s+)?{_LEFT}\s+{_WORK}(?:\s+today)?$"),
+    _re(r"^what do i (?:still )?(?:have|need) to do(?:\s+today)?$"),
+    _re(rf"^(?:enn?akku\s+|innai?k+u?i?\s+|எனக்கு\s+|இன்னைக்கு\s+)*(?:enna|evlo|evvalavu|என்ன|எவ்வளவு)\s+{_WORK}\s+{_LEFT}\s*{_IS}$"),
+    _re(rf"^(?:{_LEFT}\s+{_WORK}|{_WORK}\s+{_LEFT})\s*{_IS}\s*(?:enna|evlo|sollu|என்ன|சொல்லு)?$"),
+)  # fmt: skip
 _AS_ASKED = _re(r"^what")  # "what's on my list" is a request; other questions aren't
 
 
@@ -180,6 +196,8 @@ def planned(text: str, now: datetime, zone: str) -> Plan | None:
     """What was asked for, or None if it is none of these."""
     asked = plain_request(text).rstrip(".!? ")
     lines = plain_request(text.split("\n", 1)[0])
+    if any(p.search(asked) for p in _PENDING):  # before "how ...", which asks about a thing
+        return Pending()
     if not asked or _NOT.search(asked):
         return None
     if any(p.search(asked) for p in _AGENDA):
