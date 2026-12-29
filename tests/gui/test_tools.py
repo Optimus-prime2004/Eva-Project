@@ -45,6 +45,12 @@ class Launcher:
 
     def look(self) -> None: ...
 
+    def open_page(self, browser: str, url: str) -> None:
+        self.pages = [*getattr(self, "pages", []), (browser, url)]
+
+    def open_settings(self, page: str) -> None:
+        self.settings = page
+
     def built_in(self) -> list[App]:
         return [App("calculator", "Calculator", r"C:\made-up\calc.exe", ("calc",))]
 

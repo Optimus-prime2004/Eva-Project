@@ -36,7 +36,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S603", "S108", "S311", "N802"]
 # Tables of patterns, one to a line: broken lines would be harder to read.
-"src/eva/core/assistant/{planning,finding,phrases}.py" = ["E501"]
+"src/eva/core/assistant/{planning,finding,phrases,desktop}.py" = ["E501"]
 "src/eva/core/voice/session.py" = ["E501"]
 "src/eva/core/code/checks.py" = ["E501"]
 "tests/unit/test_{code,planning,documents}.py" = ["E501"]

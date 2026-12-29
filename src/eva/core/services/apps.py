@@ -67,6 +67,14 @@ class Launcher(Protocol):
 
     def start(self, program: str) -> None: ...
 
+    def open_page(self, browser: str, url: str) -> None:
+        """One https address, to one browser."""
+        ...
+
+    def open_settings(self, page: str) -> None:
+        """A page of Windows' settings, by the name Eva has for it."""
+        ...
+
 
 def add_app(program: str) -> Protected:
     return Protected(Purpose.CHANGE_SECURITY, "app", {"program": program})
@@ -115,6 +123,13 @@ def _closeness(said: str, name: str) -> float:
     return SequenceMatcher(None, said, name).ratio()
 
 
+BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe"}
+
+
+def _file(program: str) -> str:
+    return program.replace("/", "\\").rsplit("\\", 1)[-1].casefold()
+
+
 class AppService:
     def __init__(
         self,
@@ -144,6 +159,33 @@ class AppService:
     def read(self, tx: Tx) -> list[App]:
         built_in = self._launcher.built_in() if self._launcher else []
         return [*built_in, *self._own(tx)]
+
+    def browsers(self, tx: Tx) -> list[App]:
+        """Web browsers Windows lists, the owner's usual one first. Not one they added: a page's
+        address goes to it, so only a program known to be a browser counts."""
+        if self._launcher is None:
+            return []
+        usual = [a for a in self._launcher.built_in() if a.id == "browser"]
+        others = [
+            a
+            for a in self._launcher.installed()
+            if _file(a.program) in BROWSERS and a.program not in {u.program for u in usual}
+        ]
+        return [*usual, *others]
+
+    def is_browser(self, app: App) -> bool:
+        with self._store.transaction() as tx:
+            return any(b.program == app.program for b in self.browsers(tx))
+
+    def browser(self, name: str = "") -> App | None:
+        """The one meant by its name, or the usual one."""
+        self._guard()
+        with self._store.transaction() as tx:
+            found = self.browsers(tx)
+        if not name:
+            return found[0] if found else None
+        meant = self.named(name)
+        return next((b for b in found if meant and b.program == meant.program), None)
 
     def check(self, path: str) -> str:
         """The real file the owner is about to allow: what the approval names."""

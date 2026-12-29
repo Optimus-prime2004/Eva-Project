@@ -15,7 +15,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from eva.core.ai.dialogue import (
@@ -44,6 +44,18 @@ from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
 from eva.core.ai.model import PROBLEM_TEXT, Ask, ModelProblem
 from eva.core.assistant.conversation import NOTHING_DONE, CommandService, Turn
+from eva.core.assistant.desktop import (
+    Desktop,
+    Level,
+    MinimiseAll,
+    Mute,
+    Page,
+    Press,
+    SettingsPage,
+    Window,
+    desktop,
+    search_here,
+)
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
 from eva.core.assistant.phrases import (
@@ -66,13 +78,16 @@ from eva.core.assistant.planning import (
 )
 from eva.core.assistant.plans import PlanAnswers
 from eva.core.assistant.sorting import sort_ask, worth_sorting
+from eva.core.assistant.steps import DO, Step, error, split
+from eva.core.assistant.timeparse import parse_when
 from eva.core.code.checks import Code, check, language_of, pasted
-from eva.core.domain.models import JsonValue, Origin
+from eva.core.domain.models import ActionProposal, JsonValue, Origin
 from eva.core.policy.decisions import PolicyContext
 from eva.core.policy.preview import clock_text
-from eva.core.services.apps import AppService
+from eva.core.services.apps import App, AppService
 from eva.core.services.controls import LockedError
 from eva.core.services.memory import MemoryRefusedError, MemoryService, check_memory
+from eva.core.services.pc import PcProblem, PcService
 from eva.core.services.planner import Kind
 from eva.core.services.workspaces import SCREEN_ID, Attachment
 
@@ -98,7 +113,8 @@ NO_APP = (
     "I can't find that program on this PC. I can open what Windows lists as installed, and these: "
     "{known}. You can add another under Settings, Programs."
 )
-ONLY_OPENS = "I can open programs, but not close or remove them."
+ONLY_OPENS = "I can open and close programs, but not remove them. Say which one to close."
+BROWSER_LASTS = timedelta(minutes=10)
 _CLOSES = re.compile(
     r"\b(?:close|kill|quit|exit|uninstall|shut|remove|delete|terminate|get rid of|mood[ui]\w*|"
     r"niru[th]+[ui]\w*|(?:stop|off) pann\w*)\b|"
@@ -179,8 +195,11 @@ class Assistant:
         private: Callable[[], bool],
         plans: PlanAnswers,
         apps: AppService,
+        pc: PcService,
         system: SystemReport | None = None,
     ) -> None:
+        self._pc = pc
+        self._browser = "", datetime.min  # the one last asked for here, and when
         self._plans = plans
         self._apps = apps
         self._commands = commands
@@ -231,6 +250,7 @@ class Assistant:
         self.interrupt()
         self._dialogue.reset()
         self._attached, self._about = None, ""
+        self._browser = "", datetime.min
         self.temporary = temporary
         self._commands.new_session()
 
@@ -318,10 +338,18 @@ class Assistant:
         ctx = self._context()
         text = in_one_script(text)
         plan = planned(text, ctx.now, ctx.zone)
+        wanted = desktop(text) if plan is None else None
+        if wanted is not None and (turn := self._desktop(wanted, text, origin)) is not None:
+            return turn
+        if plan is None and (parts := self._parts(text)):
+            return Turn(PAUSED_REPLY) if ctx.paused else Turn("", steps=parts)
         name = None if plan is not None else self._apps.asked_for(text)
         find = None if plan is not None else finding(text)
         if plan is None and name is None and find is None:
-            return None
+            here = search_here(text)
+            if here is None or self._attached or recognise(text) is not Intent.CONVERSATION:
+                return None
+            return self._desktop(here, text, origin)
         if ctx.paused and not isinstance(plan, FocusEnd):
             return Turn(PAUSED_REPLY)
         if plan is not None:
@@ -331,6 +359,86 @@ class Assistant:
         if name is None or not (recognise(text) is Intent.OPEN_APP or self._is_program(name)):
             return None
         return self._open(name, origin, unsure=_unsure(text))
+
+    def _parts(self, text: str) -> tuple[Step, ...]:
+        """Several requests in one sentence, or the one for a project's newest error."""
+        if _unsure(text) or self._attached is not None:
+            return ()
+        try:
+            if several := split(text, self._known_step):
+                return several
+        except LockedError:
+            return ()
+        alone = error(text)
+        return tuple(alone) if alone and (len(alone) > 1 or alone[0].name) else ()
+
+    def _known_step(self, part: str) -> Step | None:
+        wanted = desktop(part)
+        if isinstance(wanted, Window) and self._apps.named(wanted.name) is None:
+            wanted = None
+        name = self._apps.asked_for(part)
+        if wanted is not None or (name and self._apps.named(name)):
+            return Step(DO, part, acts=True)
+        ctx = self._context()
+        if planned(part, ctx.now, ctx.zone) is not None or finding(part) is not None:
+            return Step(DO, part)
+        if recognise(part) is Intent.REMINDER and parse_when(part):
+            return Step(DO, part, acts=True)
+        return Step(DO, part, acts=True) if search_here(part) is not None else None
+
+    def _desktop(self, wanted: Desktop, text: str, origin: Origin) -> Turn | None:
+        """A control of this PC or a web page. None: it was about something else after all."""
+        named = self._apps.asked_for(text)
+        if isinstance(wanted, Page) and not wanted.words and named and self._is_program(named):
+            return None  # "open WhatsApp", where that is a program and not only a website
+        try:
+            app = self._apps.named(wanted.name) if isinstance(wanted, Window) else None
+            if isinstance(wanted, Window) and app is None:
+                return None  # "close the door"
+            if self._context().paused:
+                return Turn(PAUSED_REPLY)
+            proposal = self._exactly(wanted, app)
+        except LockedError:
+            return Turn(SETUP_FOR_APPS)
+        except PcProblem as problem:
+            return Turn(str(problem))
+        unsure = _unsure(text)
+        if not unsure:
+            ctx = replace(self._context(), origin=origin)
+            if (said := self._pc.at_once(proposal, ctx)) is not None:
+                self._commands.reset()
+                return Turn(said, did=True)
+        return self._commands.propose(proposal, origin, doubtful=unsure)
+
+    def _exactly(self, wanted: Desktop, app: App | None) -> ActionProposal:
+        match wanted:
+            case Level(what, to, by):
+                return self._pc.level(what, to, by)
+            case Mute(on):
+                return self._pc.mute(on)
+            case Press(key):
+                return self._pc.simple("media", key)
+            case MinimiseAll():
+                return self._pc.simple("minimise_all", "")
+            case SettingsPage(page):
+                return self._pc.simple("settings", page)
+            case Window(what, _) if app is not None:
+                return self._pc.window(app, what)
+            case Page(site, words, name):
+                browser = self._apps.browser(name or self._last_browser())
+                if browser is None:
+                    raise PcProblem(
+                        f"I can't find {name} on this PC." if name
+                        else "I can't find a web browser on this PC."
+                    )  # fmt: skip
+                self._browser = browser.name, self._context().now
+                return self._pc.page(site, words, browser)
+        raise PcProblem("I can't do that here.")
+
+    def _last_browser(self) -> str:
+        """The browser this conversation has just been about, or "" for the usual one."""
+        name, since = self._browser
+        return name if name and self._context().now - since < BROWSER_LASTS else ""
 
     def _is_program(self, name: str) -> bool:
         """ "Open WhatsApp" is about the program, not about sending something with it."""
@@ -349,6 +457,8 @@ class Assistant:
         except LockedError:
             return Turn(SETUP_FOR_APPS)
         if app is not None:
+            if self._apps.is_browser(app):
+                self._browser = app.name, self._context().now
             return self._commands.propose(self._apps.proposal(app), origin, doubtful=unsure)
         if len(likely) == 1:  # nearly the name: ask, and never guess
             meant = self._apps.proposal(likely[0])

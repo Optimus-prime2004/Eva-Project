@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from eva.core.domain.models import JsonValue, Origin
-from eva.core.policy import apps, files, reminders
+from eva.core.policy import apps, files, pc, reminders, web
 from eva.core.policy.decisions import Clarify, Deny, Offer, PolicyContext
 
 type Validator = Callable[[Mapping[str, JsonValue], PolicyContext], Offer | Deny | Clarify]
@@ -63,7 +63,7 @@ def _denied(prefix: str, code: str, reason: str) -> ActionSpec:
 
 
 def default_registry() -> Registry:
-    """Reminders, starting a program on the owner's list, and changing one workspace file."""
+    """Reminders, programs, small controls of this PC, web pages, and changing a workspace file."""
     offerable = [
         ActionSpec(
             "reminder.create",
@@ -85,6 +85,20 @@ def default_registry() -> Registry:
             Availability.OFFERABLE,
             allowed_origins=ASKED_HERE,
             validate=apps.validate_open,
+        ),
+        ActionSpec(
+            "pc.control",
+            1,
+            Availability.OFFERABLE,
+            allowed_origins=ASKED_HERE,
+            validate=pc.validate_pc,
+        ),
+        ActionSpec(
+            "web.open",
+            1,
+            Availability.OFFERABLE,
+            allowed_origins=ASKED_HERE,
+            validate=web.validate_web,
         ),
         # Only from the comparison on screen: a spoken or typed sentence can't ask for it.
         ActionSpec("file.change", 1, Availability.OFFERABLE, validate=files.validate_change),

@@ -28,6 +28,7 @@ from eva.core.assistant.interpreter import (
 from eva.core.assistant.phrases import agreed, declined
 from eva.core.assistant.planning import Save
 from eva.core.assistant.samples import unknown_phrase_reply
+from eva.core.assistant.steps import Step
 from eva.core.domain.models import ActionProposal, ActionRequest, Origin
 from eva.core.ids import new_id
 from eva.core.policy.decisions import Clarify, Offer, PolicyContext
@@ -54,6 +55,8 @@ class Turn:
     project: str = ""  # the workspace that memory was offered for, or "" for everything
     plan: Save | None = None  # a note, task or calendar entry, if the owner presses Save
     find: Find | None = None  # files to look for, on another thread; reply_text says so meanwhile
+    steps: tuple[Step, ...] = ()  # to be done one after the other, instead of an answer
+    did: bool = False  # a small control was carried out, as the owner allowed for all of them
     forget: bool = False  # what was said is to leave the screen as well
 
 

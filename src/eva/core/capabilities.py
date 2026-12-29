@@ -54,6 +54,8 @@ def capabilities(
     workspaces: bool = False,
     screen: bool = False,
     programs: bool = False,
+    quick: bool = False,
+    wake: str = "",
 ) -> tuple[Capability, ...]:
     """``model``: the local AI model the owner chose, if any."""
     now = {"approvals": DEMO_CHECK if demo else HELLO_CHECK if verified else HELLO_MISSING}
@@ -85,7 +87,32 @@ def capabilities(
         )
     if programs:
         now["apps"] = Capability(
-            "apps", "Opening programs", _ON, "Only programs on Eva's list, each time you approve."
+            "apps",
+            "Opening programs",
+            _ON,
+            "Programs Windows lists as installed or you added, each time you approve.",
+        )
+        now["pc"] = Capability(
+            "pc",
+            "Controlling this PC",
+            _ON,
+            "Volume, brightness, media keys and windows. "
+            + ("Small ones without asking, as you chose." if quick else "Each time you approve."),
+        )
+        now["web"] = Capability(
+            "web",
+            "Opening web pages",
+            _ON,
+            "In your browser, after you approve the exact address. Your browser goes online; Eva "
+            "doesn't.",
+        )
+    if wake:
+        now["wake_word"] = Capability(
+            "wake_word",
+            "Wake phrase and clapping",
+            _ON,
+            f"On: {wake}. The microphone stays open in standby. The sound is checked on this PC "
+            "and never kept.",
         )
     return tuple(now.get(c.key, c) for c in _CAPABILITIES)
 
@@ -112,7 +139,14 @@ _CAPABILITIES: tuple[Capability, ...] = (
         _OFF,
         "Off. Eva doesn't use the microphone until you switch this on.",
     ),
-    Capability("wake_word", "Wake word and clap", _NA, "Not built. Eva never listens by itself."),
+    Capability(
+        "wake_word",
+        "Wake phrase and clapping",
+        _OFF,
+        "Off. While it is off, Eva never listens by itself.",
+    ),
+    Capability("pc", "Controlling this PC", _NA, "Not available here."),
+    Capability("web", "Opening web pages", _NA, "Not available here."),
     Capability("camera", "Camera", _NA, "This version never uses the camera."),
     Capability(
         "screen",

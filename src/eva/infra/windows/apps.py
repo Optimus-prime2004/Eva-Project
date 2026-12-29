@@ -1,6 +1,7 @@
 """Finding and starting programs. An ``.exe`` file by its full path, or a Microsoft Store app by its
 id, with nothing after it: there is no command line here that a message, a file or a model could
-reach."""
+reach. The two exceptions are fixed forms: a browser gets one checked https address, and Windows'
+settings get the name of one page from Eva's own list."""
 
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ import subprocess
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from eva.core.services.apps import App, AppError
+from eva.core.policy.pc import PAGES
+from eva.core.policy.web import typed_address
+from eva.core.services.apps import BROWSERS, App, AppError
 from eva.infra.windows import installed
 from eva.infra.windows.installed import STORE, STORE_ID
 
@@ -210,13 +213,32 @@ class WindowsApps:
             if not self._start_store(program.removeprefix(STORE)):
                 raise AppError("Windows didn't start it.")
             return
+        self._launch([program])
+
+    def open_page(self, browser: str, url: str) -> None:
+        self.check(browser)
+        if Path(browser).name.casefold() not in BROWSERS and browser not in {
+            app.program for app in self.built_in() if app.id == "browser"
+        }:
+            raise AppError("That isn't a web browser.")
+        if typed_address(url) != url:  # so it can't be taken for an option either
+            raise AppError("That isn't a web address.")
+        self._launch([browser, url])
+
+    def open_settings(self, page: str) -> None:
+        if page not in PAGES:
+            raise AppError("Windows has no such settings page.")
+        explorer = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "explorer.exe"
+        self._launch([str(explorer), f"ms-settings:{page}"])
+
+    def _launch(self, command: list[str]) -> None:
         kept = {
             k: v
             for k, v in os.environ.items()
             if not k.upper().startswith(("EVA_", "PYTHON", "QT_", "VIRTUAL_ENV", "OLLAMA_"))
         }
         self._run(
-            [program],
+            command,
             cwd=str(Path.home()),
             env=kept,
             stdin=subprocess.DEVNULL,

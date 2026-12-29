@@ -261,6 +261,8 @@ _NAMES = {
     "reminder.cancel": "Reminder cancellation",
     "app.open": "Opening a program",
     "file.change": "File change",
+    "pc.control": "Control of this PC",
+    "web.open": "Opening a web page",
 }
 _DECISIONS = {
     "requested": "requested",

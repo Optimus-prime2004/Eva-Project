@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -55,6 +56,11 @@ class Match:
     path: str
     line: int
     text: str
+
+
+MOST_LOGS = 10
+_LOG = re.compile(r"\.(?:log|out|err)$|(?:error|traceback|crash)[^/]*\.txt$", re.I)
+_FAILED = re.compile(r"Traceback|\b\w*(?:Error|Exception)\b|\bERROR\b|\bFATAL\b|\berror:|\bpanic:")
 
 
 class UnfinishedError(FolderError):
@@ -177,6 +183,28 @@ class WorkspaceService:
         reader, root = self._need_reader(), self._find(workspace_id).root
         return lambda: reader.search(root, words, canceled)
 
+    def latest_error(
+        self, workspace_id: str, canceled: Callable[[], bool]
+    ) -> Callable[[], tuple[float, str] | None]:
+        """The newest log that tells of an error, to be found on any thread: when it was written,
+        and its path."""
+        reader, root = self._need_reader(), self._find(workspace_id).root
+
+        def look() -> tuple[float, str] | None:
+            logs = [f for f in reader.files(root) if _LOG.search(f.path)]
+            for entry in sorted(logs, key=lambda f: -f.changed)[:MOST_LOGS]:
+                if canceled():
+                    return None
+                try:
+                    text = reader.read(root, entry.path, canceled)
+                except FolderError:
+                    continue
+                if _FAILED.search(text):
+                    return entry.changed, entry.path
+            return None
+
+        return look
+
     def opener(
         self,
         workspace_id: str,
@@ -193,6 +221,8 @@ class WorkspaceService:
                 whole[: limit * 4], source=is_source(path)
             )  # more than a model will ever see of it
             cut_short = len(text) > limit or len(whole) > limit * 4
+            if cut_short and _LOG.search(path):  # what matters in a log is its end
+                text, removed = redact(whole[-limit:])
             return Attachment(workspace.id, path, text[:limit], removed, cut_short)
 
         return read

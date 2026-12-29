@@ -80,6 +80,10 @@ class _CheckFailedError(Exception):
         self.code = code
 
 
+class NotDoneError(Exception):
+    """Windows was asked, and looking afterwards shows that it didn't happen."""
+
+
 class ExecutionService:
     def __init__(
         self,
@@ -126,7 +130,7 @@ class ExecutionService:
                 return ExecutionResult(S.EXECUTING, None, "outcome_unknown")
             if isinstance(exc, UnfinishedError):  # nor is it as it was: the owner must know
                 return ExecutionResult(S.EXECUTING, None, "file_unfinished")
-            code = "execution_error"
+            code = "not_confirmed" if isinstance(exc, NotDoneError) else "execution_error"
         return self._fail(request_id, code, now, began=began)
 
     def _check(

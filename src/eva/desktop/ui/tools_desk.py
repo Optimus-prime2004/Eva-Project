@@ -33,6 +33,7 @@ from eva.core.application import (
     add_app,
     matching,
 )
+from eva.core.assistant.steps import Step, endings
 from eva.core.code.changes import compare, put_back
 from eva.core.code.checks import Code, check, language_of
 from eva.desktop.ui.screen_desk import ScreenDesk
@@ -45,6 +46,10 @@ CLOSED = "Eva can't do that now. Unlock and resume it first."
 SETUP = "Set up Windows Hello first."
 NO_WORKSPACE = "Eva can look only in folders you open to it. Add one under Workspaces."
 NOT_FOUND = "I found no file like that in your workspaces."
+NO_LOG = (
+    "I found no log with an error in it. Paste the error here, or press the screen button and pick "
+    "the part that shows it."
+)
 FOCUS_OVER = "Your focus time is over. Take a break."
 NO_TEXT = "I found no text in that part of the screen."
 SCREEN_READ = (
@@ -318,6 +323,87 @@ class ToolsDesk(QObject):
         self._controller.show_note("Looking through your workspaces")
         self._now_busy(finds=True)
         self._worker.submit(look, done)
+
+    def find_project(self, step: Step, done: Callable[[list[Workspace], str], None]) -> None:
+        """Among the folders the owner opened to Eva: by its name, or by what it is written in."""
+        try:
+            places = self._core.workspaces.all()
+            looks = [(p, self._core.workspaces.look(p.id)) for p in places]
+        except FolderError, LockedError:
+            done([], CLOSED)
+            return
+        if not places:
+            done([], NO_WORKSPACE)
+            return
+        wanted = step.name.casefold()
+        kinds = endings(step.language)
+
+        def look() -> list[Workspace]:
+            fits = []
+            for place, files in looks:
+                if wanted and wanted not in place.name.casefold():
+                    continue
+                try:
+                    if any(f.path.casefold().endswith(kinds) for f in files()):
+                        fits.append(place)
+                except FolderError:
+                    continue
+            return fits
+
+        what = " ".join(filter(None, (step.language.capitalize(), step.name)))
+        none = f"I found no {what + ' ' if what else ''}project in the folders you opened to me."
+        self._look_for(look, lambda found: done(found or [], none))
+
+    def find_error(
+        self, place: Workspace | None, done: Callable[[Workspace | None, str, str], None]
+    ) -> None:
+        """The newest log with an error in it, in one project or in all of them."""
+        try:
+            places = [place] if place is not None else self._core.workspaces.all()
+            now = self._round + 1  # what this search will be, once it starts
+            looks = [(p, self._core.error_finder(p.id, lambda: self._round != now)) for p in places]
+        except FolderError, LockedError:
+            done(None, "", CLOSED)
+            return
+        if not places:
+            done(None, "", NO_WORKSPACE)
+            return
+
+        def look() -> tuple[float, Workspace, str] | None:
+            found = []
+            for where, newest in looks:
+                try:
+                    log = newest()
+                except FolderError:
+                    continue
+                if log is not None:
+                    found.append((log[0], where, log[1]))
+            return max(found, key=lambda f: f[0]) if found else None
+
+        def told(log: tuple[float, Workspace, str] | None) -> None:
+            if log is None:
+                done(None, "", NO_LOG)
+            else:
+                done(log[1], log[2], "")
+
+        self._look_for(look, told)
+
+    def _look_for[T](self, look: Callable[[], T], done: Callable[[T | None], None]) -> None:
+        self._round += 1
+        now = self._round
+
+        def looked(found: T | None, problem: Exception | None) -> None:
+            if self._round != now:
+                return
+            self._controller.show_note("")
+            self._now_busy(finds=False)
+            done(found)
+            if problem is not None:
+                raise problem  # for the log
+
+        self._controller.show_note("Looking through your workspaces")
+        self._now_busy(finds=True)
+        self._worker.submit(look, looked)
 
     def _places(self) -> list[Workspace]:
         """While a conversation is about one workspace, only that one."""

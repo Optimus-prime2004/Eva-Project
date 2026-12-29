@@ -18,16 +18,23 @@ _STORE = re.compile(r"store:[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z0-9._\-]{1,
 _PROGRAM = re.compile(r'[A-Za-z]:\\[^<>:"/|?*\x00-\x1f]+\.exe', re.I)
 
 
+def valid_program(program: str) -> bool:
+    """A full path of an .exe file, or a Store app's id; both can be shown as they are."""
+    return bool(
+        len(program) <= 260
+        and (_PROGRAM.fullmatch(program) or _STORE.fullmatch(program))
+        and safe_to_display(program)
+        and ".." not in program
+    )
+
+
 def validate_open(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offer | Deny:
     app_id, name, program = (params.get(k) for k in ("app_id", "name", "program"))
     if (
         set(params) != {"app_id", "name", "program"}
         or not (isinstance(app_id, str) and _ID.fullmatch(app_id))
         or not (isinstance(name, str) and 0 < len(name) <= 60 and safe_to_display(name))
-        or not (isinstance(program, str) and len(program) <= 260)
-        or not (_PROGRAM.fullmatch(program) or _STORE.fullmatch(program))
-        or not safe_to_display(program)
-        or ".." in program
+        or not (isinstance(program, str) and valid_program(program))
     ):
         return Deny("invalid_params", "That isn't a program Eva can open.")
     preview = Preview(

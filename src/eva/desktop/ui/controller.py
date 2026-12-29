@@ -79,6 +79,7 @@ from eva.desktop.ui.file_desk import FileDesk
 from eva.desktop.ui.hands_free import HandsFree, HandsSettings
 from eva.desktop.ui.orb import Look, Orb, OrbState
 from eva.desktop.ui.screen_desk import ScreenDesk
+from eva.desktop.ui.steps import StepRunner
 from eva.desktop.ui.tools_desk import Found, ToolsDesk
 from eva.desktop.ui.voice_desk import VoiceDesk, VoiceKit, VoiceSettings
 
@@ -111,6 +112,7 @@ _FAILURE_TEXT = {
     ),
     "execution_error": "Something went wrong while doing that. Nothing was changed.",
     "not_verified": "Eva could not verify that it was you, so nothing was changed.",
+    "not_confirmed": "Windows was asked, but it didn't happen as far as I can see.",
     "verification_expired": (
         "The Windows Hello answer came after the request expired. Nothing was changed."
     ),
@@ -276,6 +278,7 @@ class DesktopController(QObject):
         self.files = FileDesk(self)
         self.tools = ToolsDesk(self, core, screen or ScreenDesk(None, None))
         self.tools.busy_changed.connect(self._refresh_presence)
+        self.steps = StepRunner(self)
         self.ticked.connect(self.tools.tick)
         self.voice = VoiceDesk(kit or VoiceKit(), self)
         self.voice.listening_changed.connect(self._listening)
@@ -718,6 +721,7 @@ class DesktopController(QObject):
         text = text.strip()
         if not text:
             return None
+        self.steps.cancel()
         self._drop_answer()  # a new message replaces the one still being answered
         self.voice.hush()
         self.messages.append(ChatMessage("you", text))
@@ -728,6 +732,11 @@ class DesktopController(QObject):
             self.conversation_changed.emit()
             self._after_control()
             raise
+        if turn.steps:
+            self.conversation_changed.emit()
+            self.steps.start(turn.steps, origin)
+            self._refresh_presence()
+            return turn
         self.take(turn)
         return turn
 
@@ -773,6 +782,8 @@ class DesktopController(QObject):
             self.controls_changed.emit()
             self.approvals_changed.emit()
             self.activity_changed.emit()
+        if turn.did:
+            self.activity_changed.emit()
         if turn.request is not None:
             self.approvals_changed.emit()
             self.activity_changed.emit()
@@ -791,6 +802,7 @@ class DesktopController(QObject):
             self.take(turn, by_model=True)
         self._refresh_presence()
         if turn is None or turn.job is None:
+            self.steps.answered(reply is not None and turn is not None)
             self._tidy()
 
     def _tidy(self) -> None:
@@ -834,6 +846,7 @@ class DesktopController(QObject):
     def new_conversation(self, *, temporary: bool = False) -> None:
         """Start again: the core forgets any unanswered question and starts a new session, and
         the screen clears. Requests already waiting for approval stay in their windows."""
+        self.steps.cancel()
         self._drop_answer()
         self.tools.cancel()
         self.voice.hush()
@@ -929,11 +942,13 @@ class DesktopController(QObject):
             self.tools.look_for_programs()
         else:
             self.hands.forget()
+            self.steps.cancel()
             self.tools.cancel()
             self._drop_answer()
 
     def _silence(self) -> None:
         self.voice.silence()
+        self.steps.cancel()
         self.tools.cancel()
         self._drop_answer()
 
@@ -1615,6 +1630,13 @@ def _approved_text(view: RequestView | None) -> str:
         return "Approved once. The reminder was canceled."
     if view.action_type == "app.open":
         return f"Approved once. {rows.get('Program', 'The program')} is starting."
+    if view.action_type == "web.open":
+        site, browser = rows.get("Website", "The page"), rows.get("Browser", "your browser")
+        if words := rows.get("Search for"):
+            return f"Approved once. Searching {site} for {words} in {browser}."
+        return f"Approved once. {site} is opening in {browser}."
+    if view.action_type == "pc.control":
+        return f"Approved once. {view.said}" if view.said else "Approved once. Done."
     if view.action_type == "file.change":
         name = rows.get("File", "The file")
         return f"Approved once. {name} was changed. You can undo it under Workspaces."

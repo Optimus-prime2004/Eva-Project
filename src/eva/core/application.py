@@ -101,6 +101,7 @@ from eva.core.services.identity import (
     setting_change,
 )
 from eva.core.services.memory import Memory, MemoryRefusedError, MemoryService
+from eva.core.services.pc import PcControls, PcExecutor, PcService, WebExecutor, done_text
 from eva.core.services.planner import Item, Kind, PlannerError, PlannerService
 from eva.core.services.retention import (
     RetentionPreview,
@@ -110,15 +111,18 @@ from eva.core.services.retention import (
 )
 from eva.core.services.scheduler import Delivered, ReminderScheduler
 from eva.core.services.settings import (
+    CLAP,
     DEFAULT_HOTKEY,
     DISPLAY_NAME_MAX,
     HOTKEY_CHOICES,
     MICROPHONE,
+    QUICK,
     RETENTION_CHOICES,
     SCREEN,
     SOUND_EVENTS,
     TEXT_SCALES,
     THEMES,
+    WAKE,
     SettingError,
     SettingsService,
     valid_hotkey,
@@ -181,6 +185,7 @@ class RequestView:
     lifetime_seconds: int  # from creation to expiry, for showing how much time is left
     approval_label: str = HELLO_APPROVAL_LABEL
     demo: bool = False
+    said: str = ""  # what to say once it is done, for a control of this PC
 
 
 @dataclass(frozen=True)
@@ -287,6 +292,7 @@ class EvaCore:
         folders: FolderReader | None = None,
         system: SystemReport | None = None,
         launcher: Launcher | None = None,
+        controls: PcControls | None = None,
     ) -> None:
         ZoneInfo(zone)  # an unknown zone fails here, not at the first reminder
         self._store = store
@@ -300,6 +306,12 @@ class EvaCore:
         )
         executors = default_executors()
         executors["app.open"] = AppOpenExecutor(self._apps, launcher)
+        self._pc = PcService(
+            store, clock, recorder, controls, launcher, self._apps,
+            lambda: self._settings.get(QUICK) is True,
+        )  # fmt: skip
+        executors["pc.control"] = PcExecutor(self._pc)
+        executors["web.open"] = WebExecutor(self._pc)
         executors["file.change"] = FileChangeExecutor(folders)
         self._recorder = recorder
         self._vault = vault
@@ -342,6 +354,7 @@ class EvaCore:
             lambda: self._controls.private,
             PlanAnswers(self._planner, self._focus, self._still_due),
             self._apps,
+            self._pc,
             system,
         )
 
@@ -357,9 +370,12 @@ class EvaCore:
         folders: FolderReader | None = None,
         system: SystemReport | None = None,
         launcher: Launcher | None = None,
+        controls: PcControls | None = None,
     ) -> EvaCore:
         device_id = _ensure_device(store, clock, device_name)
-        return cls(store, clock, audit_mac, zone, device_id, vault, folders, system, launcher)
+        return cls(
+            store, clock, audit_mac, zone, device_id, vault, folders, system, launcher, controls
+        )
 
     # -- state --------------------------------------------------------------------------------
 
@@ -410,8 +426,18 @@ class EvaCore:
             model=self._assistant.model,
             microphone=self._settings.get(MICROPHONE) is True,
             screen=self._settings.get(SCREEN) is True,
-            programs=self._apps.available,
+            programs=self._apps.available and self._pc.available,
+            quick=self._settings.get(QUICK) is True,
+            wake=self._wakes_by(),
             workspaces=self._workspaces.available,
+        )
+
+    def _wakes_by(self) -> str:
+        on = (self._settings.get(WAKE) is True, self._settings.get(CLAP) is True)
+        if self._settings.get(MICROPHONE) is not True:
+            return ""
+        return " and ".join(
+            n for n, is_on in zip(("wake phrase", "two claps"), on, strict=True) if is_on
         )
 
     # -- the owner ------------------------------------------------------------------------------
@@ -978,6 +1004,11 @@ class EvaCore:
         """The same in two steps, for a file that takes a while: read it on another thread..."""
         return self._workspaces.opener(workspace_id, path, ATTACHMENT_CHARS, canceled)
 
+    def error_finder(
+        self, workspace_id: str, canceled: Callable[[], bool]
+    ) -> Callable[[], tuple[float, str] | None]:
+        return self._workspaces.latest_error(workspace_id, canceled)
+
     def file_opened(self, attachment: Attachment) -> None:
         """...and then use it, if its folder is still open to Eva."""
         self._workspaces.attached(attachment)
@@ -1230,6 +1261,7 @@ class EvaCore:
             lifetime_seconds=round((request.expires_at - request.created_at).total_seconds()),
             approval_label=DEMO_APPROVAL_LABEL if self.demo else HELLO_APPROVAL_LABEL,
             demo=self.demo,
+            said=done_text(request.params) if request.action_type == "pc.control" else "",
         )
 
 

@@ -69,6 +69,7 @@ from eva.infra.storage.store import (
 )
 from eva.infra.windows.apps import WindowsApps
 from eva.infra.windows.autostart import Autostart, start_command
+from eva.infra.windows.control import WindowsControls
 from eva.infra.windows.ocr import WindowsReader
 from eva.infra.windows.system import describe_pc, window_areas
 from eva.infra.workspace import LocalFolders
@@ -266,7 +267,7 @@ def compose(
     core = EvaCore.create(
         store, clock, keyring.audit_mac, zone, vault=vault,
         folders=LocalFolders(lambda: [layout.root]), system=lambda: describe_pc(layout.root),
-        launcher=WindowsApps(),
+        launcher=WindowsApps(), controls=WindowsControls(),
     )  # fmt: skip
     if examples:  # now: Eva may be locked as soon as Windows has been asked about its lock screen
         seed_demo(core)

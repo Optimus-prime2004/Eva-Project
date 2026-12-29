@@ -1,0 +1,172 @@
+"""Doing several requested steps one after the other.
+
+Every step goes the ordinary way, with its own approval where one is needed. The next one starts
+only when the one before it really ended well; Stop, a no, a failure or a new message ends the rest.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QObject, QTimer
+
+from eva.core.application import Workspace
+from eva.core.assistant.steps import ERROR, PROJECT, Step
+from eva.core.domain.models import Origin
+from eva.core.domain.states import RequestState
+
+if TYPE_CHECKING:
+    from eva.desktop.ui.controller import DesktopController
+
+_OPEN = {RequestState.PENDING_APPROVAL, RequestState.AUTHORIZED, RequestState.EXECUTING}
+EXPLAIN = (
+    "Explain the latest error in this file: what it means, what most likely causes it, and how to "
+    "correct it."
+)
+
+
+class StepRunner(QObject):
+    def __init__(self, controller: DesktopController) -> None:
+        super().__init__(controller)
+        self._controller = controller
+        self._steps: tuple[Step, ...] = ()
+        self._at = 0
+        self._round = 0
+        self._origin = Origin.LOCAL_UI
+        self._request = ""  # the approval this step waits for
+        self._answers = False  # a model is writing this step's answer
+        self._place: Workspace | None = None  # the project found on the way
+        controller.approvals_changed.connect(self._look)
+
+    @property
+    def running(self) -> bool:
+        return bool(self._steps)
+
+    def start(self, steps: tuple[Step, ...], origin: Origin) -> None:
+        self.cancel()
+        self._steps, self._origin, self._place = steps, origin, None
+        if len(steps) > 1:
+            listed = "; ".join(f"{i}. {s.text}" for i, s in enumerate(steps, 1))
+            self._controller.say(f"I'll do this in {len(steps)} steps: {listed}.")
+        self._go(0)
+
+    def cancel(self) -> bool:
+        """Whatever was still to come isn't done. Whether anything was."""
+        left = self.running and self._at + 1 < len(self._steps)
+        self._round += 1
+        self._steps, self._request, self._answers = (), "", False
+        return left
+
+    def _go(self, at: int) -> None:
+        now, self._at = self._round, at
+        self._request, self._answers = "", False
+
+        def begin() -> None:
+            if self._round == now:
+                self._begin(self._steps[at])
+
+        QTimer.singleShot(0, self, begin)
+
+    def _begin(self, step: Step) -> None:
+        controller, now = self._controller, self._round
+        if step.kind == PROJECT:
+
+            def found(places: list[Workspace], problem: str) -> None:
+                if self._round != now:
+                    return
+                if len(places) == 1:
+                    self._place = places[0]
+                    controller.say(self._numbered(f"I found it: {places[0].name}."))
+                    self._done()
+                elif places:
+                    names = ", ".join(p.name for p in places)
+                    self._stop(f"Several projects fit: {names}. Say which one you mean.")
+                else:
+                    self._stop(problem)
+
+            controller.tools.find_project(step, found)
+        elif step.kind == ERROR:
+            self._explain(now)
+        else:
+            turn = controller.core.submit_text(step.text, self._origin)
+            if turn.request is not None:
+                self._request = turn.request.id
+            controller.take(replace(turn, reply_text=self._numbered(turn.reply_text)))
+            if self._round != now or turn.request is not None:
+                return
+            if turn.job is not None:
+                self._answers = True
+            elif step.acts and not turn.did:
+                self._stop("")
+            else:
+                self._done()
+
+    def _explain(self, now: int) -> None:
+        controller = self._controller
+
+        def found(place: Workspace | None, path: str, problem: str) -> None:
+            if self._round != now:
+                return
+            if place is None:
+                self._stop(problem)
+                return
+            controller.attach(place.id, path, lambda said: opened(path, said))
+
+        def opened(path: str, problem: str) -> None:
+            if self._round != now:
+                return
+            if problem:
+                self._stop(problem)
+                return
+            controller.say(self._numbered(f"The newest error is in {path}."))
+            turn = controller.core.submit_text(EXPLAIN, self._origin)
+            self._answers = turn.job is not None
+            controller.take(turn)
+            if turn.job is None:
+                self._stop("")
+
+        controller.tools.find_error(self._place, found)
+
+    def _numbered(self, text: str) -> str:
+        return (
+            text if len(self._steps) < 2 else f"Step {self._at + 1} of {len(self._steps)}. {text}"
+        )
+
+    def _look(self) -> None:
+        """An approval was decided, somewhere: was it this step's, and how did it end?"""
+        if not self._request:
+            return
+        view = self._controller.request_view(self._request)
+        if view is not None and view.state in _OPEN:
+            return
+        if view is not None and view.state is RequestState.COMPLETED:
+            self._done()
+        else:
+            self._stop("")
+
+    def answered(self, well: bool) -> None:
+        """The model finished, or couldn't."""
+        if self._answers:
+            if well:
+                self._done()
+            else:
+                self._stop("")
+
+    def _done(self) -> None:
+        self._request, self._answers = "", False
+        if self._at + 1 < len(self._steps):
+            self._go(self._at + 1)
+            return
+        many = len(self._steps) > 1
+        self.cancel()
+        if many:
+            QTimer.singleShot(0, self, lambda: self._controller.say("That was the last step."))
+
+    def _stop(self, why: str) -> None:
+        at, count = self._at + 1, len(self._steps)
+        self.cancel()
+        rest = f"I stopped at step {at} of {count}, and did nothing after it." if count > 1 else ""
+        said = " ".join(filter(None, (why, rest)))
+        if said:
+            QTimer.singleShot(0, self, lambda: self._controller.say(said))
