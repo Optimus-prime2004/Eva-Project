@@ -226,3 +226,36 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e
 | 118 | Type "I didn't call mom, remind me to call mom at 5 pm". Answer "no", then try again and answer "yes" | Eva asks first. "No" ends it. "Yes" opens the approval window, and nothing more | |
 | 119 | Type "அம்மாவுக்கு நினைவூட்ட வேண்டாம்" and "remind panna vendam" | "OK. I haven't done anything." | |
 | 120 | With the AI on, ask something in Tamil and something in Tanglish | The answer carries the note "Its Tamil is often wrong". Tell us how bad it is | |
+
+---
+
+## Part H: hands-free Eva and your PC
+
+Use the same demo folder and made-up text. Items 121 to 131 use your microphone: Eva listens only after you switch it on, records nothing, and stops when you lock, pause or close it. Items 132 to 140 need no microphone.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e2-demo
+```
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 121 | Settings, **Voice**: switch the microphone on. Under **Talk hands-free** switch on **Two claps** and **Keep listening after an answer** | The top bar shows that Eva waits for claps, and Windows shows its microphone sign | |
+| 122 | Press **Try it** beside **Try your claps** and clap twice, three or four times over. Then **Use these** | Eva counts your claps and saves settings that fit. Nothing starts | |
+| 123 | Close Eva's window, so that it stays in the notification area. Clap twice | The Reactor comes up over your desktop and Eva says "Yes, ...?" The program you were in keeps the keyboard | |
+| 124 | Say "Open calculator". When the approval window is up, first say "yes", then approve it there | The spoken yes approves nothing. After your approval Calculator opens and Eva says "Done." | |
+| 125 | Without clapping again say "What is my day like?", then "That's all" | An answer, then "Alright.", and the Reactor goes away | |
+| 126 | Clap twice and say nothing | After a few seconds Eva goes back to waiting | |
+| 127 | Ask for something long. While Eva talks, press the square on the Reactor. Do it again and clap twice | It is silent at once, both times | |
+| 128 | Clap twice, then press **Win+L** | The Reactor is gone and the microphone sign too. In a normal folder Eva listens again only after you unlock Eva itself | |
+| 129 | Clap twice and say "Stop listening completely" | "The microphone is off now", and Windows' sign is gone. Claps do nothing | |
+| 130 | Switch it on again. Work for an hour with music, typing and talking nearby | Count how often Eva wakes by itself. Tell us the number and what the sound was | |
+| 131 | In Tanglish: "Chrome open pannu", "volume konjam kammi pannu", "enna work pending irukku" | Often right, not always. When unsure Eva asks "Did you mean ...?" Write down what went wrong | |
+| 132 | Press **Win+Alt+V** with the microphone off | Eva says how to switch the microphone on. It opens nothing | |
+| 133 | Switch on **Start with Windows**, sign out and in again | Eva is in the notification area, without a window. In a normal folder it is locked | |
+| 134 | Type "open chrome", "open word", "open whatsapp" (or programs you have) and approve one | The window shows the exact program. A name you don't have is not guessed | |
+| 135 | Type "volume down", "mute", "brightness up" and approve | Each does just that | |
+| 136 | Settings: switch on **Small controls without asking** (Windows Hello in a normal folder). Type "volume up", then "close notepad" with unsaved text in Notepad | The volume changes at once. Closing still asks, and Notepad asks you about the text | |
+| 137 | Type "search YouTube for machine learning tutorials" and approve | The window shows the full address first. Your browser opens it | |
+| 138 | Type "open notepad and then mute the sound" | Eva shows both steps, and asks for approval at each one. **Stop** ends the rest | |
+| 139 | Type "how much battery is left", "how much memory is free" | Correct numbers | |
+| 140 | On the Reactor try the size button, drag it, and press Esc | Compact, large and full screen. It comes back where you left it. Esc ends the conversation | |

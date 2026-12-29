@@ -39,12 +39,13 @@ from PySide6.QtWidgets import (  # noqa: E402
     QScrollArea,
     QWidget,
 )
-from tests.gui.fakes import FakeGrabber, FakeModel, FakeReader, Room  # noqa: E402
+from tests.gui.fakes import CLAPS, FakeGrabber, FakeModel, FakeReader, Room  # noqa: E402
 from tests.owner import FakeHello  # noqa: E402
 
 from eva.app import KEY_MISSING_TEXT, WITH_CODE_TEXT, Composition, compose, seed_demo  # noqa: E402
 from eva.core.application import CodeCheck, HelloStatus, Kind  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
+from eva.core.voice.session import Stage  # noqa: E402
 from eva.desktop.ui.core3d.core import CoreModel  # noqa: E402
 from eva.desktop.ui.core3d.renderer import QUALITIES, Renderer  # noqa: E402
 from eva.desktop.ui.dialogs import ConfirmDialog  # noqa: E402
@@ -192,6 +193,7 @@ def walkthrough(app: QApplication, data: Path, mode: str) -> None:
         files = data.with_name(f"{mode}-files")
         _walk_assistant(c, model, room, files, folder, mode)
         _walk_tools(c, model, files, folder, mode)
+        _walk_hands(c, room, folder, mode)
     finally:
         c.shutdown()
     if mode == "violet":
@@ -403,6 +405,47 @@ def _walk_tools(c: Composition, model: FakeModel, files: Path, folder: Path, mod
     say(c, "what does this error mean?")
     wait_for(lambda: controller.messages[-1].text == model.says, f"[{mode}] an error is explained")
     save(window, folder, "69-screen-text.png")
+
+
+def _walk_hands(c: Composition, room: Room, folder: Path, mode: str) -> None:
+    """A conversation without the window: on stand-ins for the microphone and the voices."""
+    window, controller = c.window, c.controller
+    hands, overlay = controller.hands, window.hands
+    controller.new_conversation()
+    controller.detach()
+    room.speakers.waits = False
+    controller.set_setting("voice.microphone", True)
+    controller.set_setting("hands.clap", True)
+    controller.set_setting("hands.follow", True)
+    wait_for(lambda: hands.stage is Stage.STANDBY, f"[{mode}] Eva waits for two claps")
+    window.show_page(window.settings_page)
+    save_full_page(window.settings_page, folder, "70-settings-hands-free.png")
+    window.hide()
+
+    def listens() -> bool:
+        return hands.stage is Stage.LISTENING and not controller.voice.hears_itself()
+
+    room.microphone.hears(CLAPS)
+    wait_for(listens, f"[{mode}] two claps start a conversation")
+    pump(1.5)
+    check(overlay.isVisible() and not window.isVisible(), f"[{mode}] only the Reactor shows")
+    save_floating(overlay, folder, "71-hands-free-listening.png")
+    room.say("open calculator")
+    wait_for(lambda: hands.stage is Stage.APPROVAL, f"[{mode}] a spoken request asks for approval")
+    pump(0.3)
+    save_floating(overlay, folder, "72-hands-free-approval.png")
+    room.say("no")  # nothing is started here
+    wait_for(listens, f"[{mode}] a spoken no denies it, and Eva goes on listening")
+    room.speakers.waits = True
+    room.say("what is my day like?")
+    wait_for(lambda: hands.stage is Stage.SPEAKING, f"[{mode}] the answer is spoken")
+    pump(0.4)
+    save_floating(overlay, folder, "73-hands-free-speaking.png")
+    room.speakers.waits = False
+    controller.stop_all()
+    controller.set_setting("voice.microphone", False)
+    check(not hands.microphone_open, f"[{mode}] switching the microphone off closes it")
+    window.show()
 
 
 def _walk_demo(c: Composition, folder: Path, mode: str) -> None:

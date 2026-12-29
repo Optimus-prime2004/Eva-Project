@@ -4,7 +4,7 @@
 
 **Phase:** E0 and E1a are on GitHub `main` (`ef15ea1`). E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`.
 **Automated checks:** see the newest run in `TEST_REPORT.md`.
-**Next step:** the owner's check (items 91 to 120) and their decision on a merge into `main`.
+**Next step:** the owner's check (items 91 to 140), their yes or no to the wake-phrase and voice models, and their decision on a merge into `main`.
 
 ## Milestones
 
@@ -20,6 +20,7 @@
 | E2 Local AI, memory, workspaces | Built. The models' Tamil is poor | `STATUS.md`, `SECURITY.md` §10.1 |
 | E3 (owner's brief of 2026-12-28) Screen text, code help, files | Built; tried on made-up files and pictures only | `superpowers/plans/2026-12-28-e3-e4-build.md` |
 | E4 (same brief) Programs, notes, tasks, calendar, focus timer | Built | same |
+| Hands-free assistant and PC control (owner's brief of 2026-12-29) | Built, except the wake phrase and owner's voice, which wait for a model. Not tried with a real microphone | `STATUS.md`, `SECURITY.md` §10.1, `TEST_REPORT.md` |
 | Android app and pairing (E3 in the first plan) | Not started | — |
 | Messaging, calls, other calendars (E4 in the first plan) | Not started | — |
 | E5 Remote session and encrypted delivery | Not started | — |

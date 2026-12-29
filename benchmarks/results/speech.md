@@ -33,6 +33,36 @@ Spoken by Eva's voices and by Windows' Indian English voice. "Understood" means 
 
 Wrong actions suggested (each would still need approval): at most 1 per column. Names that survived: English 4 of 5 clean; Tanglish 0 of 1. Eva has no contacts, so nothing picks out a person's name yet.
 
+## Hands-free commands (2026-12-29)
+
+Computer voices again; no recording of the owner. "Right" means the action and every detail. Eva may ask "Did you mean ...?"; the last column counts those that were right after one yes.
+
+| Commands | Voice | Right at once | Right with the question |
+|---|---|---|---|
+| **50 Tanglish, held out until the rules were final** | Tamil | 16 | **18** |
+| 40 Tanglish, used for tuning | Tamil | 6 | 14 |
+| 40 Tanglish, used for tuning | Windows' English (India) | 4 | 20 |
+| 15 Tamil, used for tuning | Tamil | 8 | 12 |
+| 15 English, first try | Kokoro | 14 | 14 |
+| 15 English, first try | Windows' English (India) | 14 | 14 |
+
+Of the 50 held-out sentences 33 are understood when typed, without an AI model. 5 of the 50 offered a wrong action, mostly a reminder with a misspelt text: the approval window shows it. None of 43 ordinary typed sentences was taken for a command.
+
+One run of a whole conversation with the real recognisers and voices, a made-up microphone at real speed and nothing played (`run_hands_free.py flow`):
+
+| | |
+|---|---|
+| Two claps to the greeting | at once, after Eva has waited a few seconds |
+| End of a sentence to its words | 1.0 to 2.2 s, 0.9 s of it the pause that ends a sentence |
+| Words to the approval window | 0.04 to 0.07 s |
+| Words to Eva's question aloud | 1.5 to 1.9 s |
+| Approval to "Done." aloud | 0.04 s, after the result was checked |
+| Waiting for claps, made-up quiet room | 0.10 % of one core; microphone off: 0.0 % |
+| Claps missed: loud and quiet room / soft / loud and noisy room | 2.7 % / 28.5 % / 3.0 % of 400 made-up pairs each |
+| False wakes | 0 in 0.5 h of recorded speech: too short for a rate per hour, and speech only |
+
+The third request in that run, "Chrome open pannu", was misheard and not understood; the same clip was understood in an earlier run. Not measured: a real microphone, music, typing, doors, television, battery, hours of use.
+
 ## Speed and memory, with nothing else running
 
 | | |

@@ -6,6 +6,12 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-29 (hands-free Eva and PC control, on `Vallidev`):
+  - Talk without touching the PC: two claps or Win+Alt+V, the Reactor over the desktop with subtitles, spoken answers, follow-up requests, back to waiting. Everything that listens is off until you switch it on.
+  - Start with Windows, in the notification area.
+  - Installed programs by name; web pages and searches; volume, brightness, media, windows and closing programs; several steps in one request. What needs approval still does.
+  - Tanglish and Tamil are understood better by sound. Eva asks "Did you mean ...?" about a misheard command and does nothing by itself.
+  - Small talk, "what work is pending", and a fuller description of the PC.
 - 2026-12-29 (languages, and the first parts of E3 and E4, on `Vallidev`):
   - Speech in English, Tamil and Tanglish with local models, and English and Tamil voices. Spoken Tanglish is experimental. The core moves by the voice's real frequencies.
   - Planner: notes, tasks, calendar entries, a focus timer and today's overview.
@@ -93,6 +99,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Fixed
 
+- 2026-12-29: requests made by voice could never be approved ("origin not allowed"). A spoken "Stop" was lost while Eva was still making out the sentence before it. With sound effects off, a conversation by voice was silent.
 - 2026-12-22 (correction pass, each with a test that failed first):
   - **The global shortcut (Win+Alt+E) did nothing in every earlier build.** Windows accepted it, but Eva ignored the press.
   - A second Eva could start while a factory reset was removing files. Eva now holds its lock from before the log opens until the last file is gone.

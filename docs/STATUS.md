@@ -1,15 +1,15 @@
 # EVA — Status
 
-Snapshot: 2026-12-29. **E0 and E1a are on GitHub `main`** (`ef15ea1`). **E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`**, independently reviewed, and wait for the owner's check (`manual-test-checklist-windows.md`, items 91 to 120).
+Snapshot: 2026-12-29. **E0 and E1a are on GitHub `main`** (`ef15ea1`). **E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`**, independently reviewed, and wait for the owner's check (`manual-test-checklist-windows.md`, items 91 to 140).
 
 ## What works, and how well
 
 | Fully working | Experimental: works, often wrong | Not available, and Eva says so |
 |---|---|---|
-| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 5 of 25 test commands understood | WhatsApp, calls, email, booking |
-| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** about 1 word in 3 wrong; 13 of 25 commands understood | Wake phrase and clap: an interface only, nothing listens |
+| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 18 of 50 new test commands right, 2 of them after "Did you mean ...?" | WhatsApp, calls, email, booking |
+| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** about 1 word in 3 wrong; 13 of 25 commands understood | Wake phrase and "only my voice": built up to the model, which waits for the owner's yes (`DEPENDENCY_REQUEST.md`) |
 | Reminders, notes, tasks, calendar entries, focus timer, "what is my day like?" | **Tamil and Tanglish answers and translations from the AI model:** often wrong, sometimes nonsense. Every one carries a warning | Cloud AI: not built, never a fallback |
-| Opening a program from a list, after approval | **Voices:** clear enough for the recognisers; nobody has judged how natural they sound | Other calendars, contacts, phone |
+| Opening installed programs by name, web pages and searches, closing programs, volume, brightness, media and windows, after approval; several steps in one request | **Voices:** clear enough for the recognisers; nobody has judged how natural they sound | Other calendars, contacts, phone |
 | Files: find, read (text, code, PDF, Word), summarise, ask about; one change after approval, with undo | **Reading text from the screen:** English only, some letters wrong; tried on made-up pictures only | Running code |
 | English speech: 6.4 % wrong words on recordings of people | **Code help:** as good as a small model; check it | Reading Tamil from the screen |
 | Answers in English from a model on this PC | **Secret detection:** by pattern; can miss some | |
@@ -37,6 +37,9 @@ Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and 
 | Programs (E4) | Calculator, Notepad, browser, VS Code, File Explorer and ones you add. Each start needs approval, takes no arguments, and never goes through a shell. A program that changed on disk is refused | `test_programs_files.py`, `gui/test_tools.py` |
 | Files (E3) | Finds files by name, text or "latest" in the folders you added; reads text, code, PDF and Word in a process of its own; changes one file only after you approve every line, keeps the old text for Undo | `test_programs_files.py`, `gui/test_tools.py` |
 | Screen text (E3) | Off until you switch it on. You pick a part of the screen each time; Windows reads the text on this PC and the picture is dropped | `gui/test_tools.py` |
+| Hands-free | Off until switched on. Two claps or Win+Alt+V bring up the Reactor over the desktop; a request, a spoken answer, the next request without waking Eva again, then back to waiting. The microphone closes on Pause, Lock, Lockdown, a Windows lock and exit. A spoken yes approves nothing. **Tried only with a made-up microphone:** real rooms and real claps are for the owner to check | `gui/test_hands_free.py`, `gui/test_whole_flow.py`, `test_activation.py`, `../benchmarks/run_hands_free.py` |
+| PC controls and web pages | Volume, mute, brightness, media keys, windows, Settings pages, PC information. Small controls can run without asking once Windows Hello allowed it. Closing a program and opening a page always ask. An address is built by Eva, never by a model | `test_pc_and_web.py`, `test_windows_control.py`, `test_steps.py`, `gui/test_steps_run.py` |
+| Start with Windows | Off until switched on; starts in the notification area, locked if there is an owner | `test_autostart.py` |
 | Speech (E1b) | Hold to talk; Automatic, English, Tamil or Tanglish; English and Tamil voices with captions. Runs in a process of its own that ends after 90 s, a lock, a pause or Stop | `test_heard.py`, `test_speech.py`, `gui/test_talking.py` |
 | Themes and text | Arc Blue (dark), Royal Violet (dark), Arctic (light) and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
 | Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
@@ -65,7 +68,7 @@ Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and 
 
 ## Not in this build
 
-Always-on listening, wake phrase, camera, cloud AI, connections to other calendars, Android app and pairing, messaging, calls, remote sessions, telephony, updates, packaging and code signing.
+Wake phrase, telling voices apart, camera, cloud AI, connections to other calendars, Android app and pairing, messaging, calls, remote sessions, telephony, updates, packaging and code signing.
 
 ## Pending
 
