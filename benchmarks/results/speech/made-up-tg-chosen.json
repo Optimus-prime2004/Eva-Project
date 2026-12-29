@@ -1,0 +1,2476 @@
+{
+ "eva-chosen": {
+  "peak_memory_mb": 341,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 0.79,
+  "clean": {
+   "clips": 25,
+   "sound_error_percent": 29.5,
+   "typed_kind": "25/25",
+   "kind": "7/25",
+   "details": "6/25",
+   "wrong_action": "0/25",
+   "names_kept": "0/1",
+   "seconds_median": 0.23
+  },
+  "fast": {
+   "clips": 13,
+   "sound_error_percent": 26.4,
+   "typed_kind": "13/13",
+   "kind": "3/13",
+   "details": "2/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 0.15
+  },
+  "slow": {
+   "clips": 13,
+   "sound_error_percent": 23.1,
+   "typed_kind": "13/13",
+   "kind": "5/13",
+   "details": "4/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 0.22
+  },
+  "noise 10 dB": {
+   "clips": 13,
+   "sound_error_percent": 25.8,
+   "typed_kind": "13/13",
+   "kind": "4/13",
+   "details": "3/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 0.16
+  },
+  "noise 5 dB": {
+   "clips": 13,
+   "sound_error_percent": 35.4,
+   "typed_kind": "13/13",
+   "kind": "3/13",
+   "details": "2/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 0.18
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்களம் 4 மணிக்கு dentist க்கு call பண்ண remind பண்ணு",
+     "seconds": 1.6,
+     "length": 3.38,
+     "voice": "eva:ta",
+     "sound": [
+      2,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku 10 am ku invoice anuppa remind pannu",
+     "heard": "டென் எ்கூ invoice அன்யூபா remind பண்ணு",
+     "seconds": 0.34,
+     "length": 4.59,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      28,
+      54
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்பது குப்ரியவ பிக்க பண்ண remind பண்ணு",
+     "seconds": 0.31,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "madhiyam 12 manikku lunch saapida remind pannu",
+     "heard": "12 மணிக்கு lunch சாபி தா remind பண்ணு",
+     "seconds": 0.41,
+     "length": 4.41,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      13,
+      54
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு door லப் பண்ண ஞாபகம் படுத்தத்து",
+     "seconds": 0.21,
+     "length": 2.72,
+     "voice": "eva:ta",
+     "sound": [
+      6,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "10 nimisham kazhichu tea kudikka remind pannu",
+     "heard": "நிமிஷம் கேஹி சூ டி குதக்கா remind பண்ணு",
+     "seconds": 0.43,
+     "length": 4.02,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      17,
+      47
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நாளைக்கு remind பண்ணு",
+     "seconds": 0.2,
+     "length": 1.38,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "reminders list pannu",
+     "heard": "reminders list பண்ணு",
+     "seconds": 0.3,
+     "length": 2.45,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      0,
+      21
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "stop பண்ணே",
+     "seconds": 0.08,
+     "length": 0.71,
+     "voice": "eva:ta",
+     "sound": [
+      2,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "calculator open pannu",
+     "heard": "open பண்ணு",
+     "seconds": 0.28,
+     "length": 2.45,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      11,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "files பப்ளோரர் open பண்ணுங்கள்",
+     "seconds": 0.14,
+     "length": 1.39,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "note pannu parcel pakkathu veetla irukku",
+     "heard": "பன்யூ பார்சல் பக்கத்து வீடலாம் இருக்கும்",
+     "seconds": 0.29,
+     "length": 3.77,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      19,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கனும்ட்ட டூலிஸ்ட்ல போடு",
+     "seconds": 0.16,
+     "length": 2.0,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "25 minutes focus timer start pannu",
+     "heard": "5 minutes focus timer start பண்ணு",
+     "seconds": 0.3,
+     "length": 4.03,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      9,
+      47
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என்னோச்சா காட்டு",
+     "seconds": 0.09,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "kadaisi file ah kaattu",
+     "heard": "ராய்ச பாய்ல் ஆ க டூ",
+     "seconds": 0.23,
+     "length": 2.7,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      15,
+      23
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "டிவ குஹா் ஸ்டெப்ல ஹை சூல்ல",
+     "seconds": 0.17,
+     "length": 2.03,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Anita ku mail pannu",
+     "heard": "அனி தாக மேல் பனூ",
+     "seconds": 0.23,
+     "length": 2.27,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      11,
+      20
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "குட் மார்னிங் டேமல்ல translate பண்ணு",
+     "seconds": 0.21,
+     "length": 2.2,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "\"naan varen\" nu english la eppadi sollanum?",
+     "heard": "வறேன் நியூ english லேபாதி சோலெனவ்",
+     "seconds": 0.37,
+     "length": 4.32,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      21,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "டுப்ள கட் ஈமெல்ஸ் கண்டுபிடிக்க SQL விதி எழுது",
+     "seconds": 0.23,
+     "length": 3.0,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Australia oda capital enna?",
+     "heard": "ஒதா கேபட்டல் என்ன்னா",
+     "seconds": 0.25,
+     "length": 2.93,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      19,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 0.08,
+     "length": 0.75,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "good evening Eva",
+     "heard": "குட் ஈவனிங் ஈவா",
+     "seconds": 0.19,
+     "length": 2.01,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      7,
+      19
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்தக்கம் பர் இல்ல memory எவ்வளோ ப்ரீயா இருக்கு",
+     "seconds": 0.21,
+     "length": 2.37,
+     "voice": "eva:ta",
+     "sound": [
+      14,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "fast": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்கழம் 4 மணிக்கு டெடிஸ்ட்க call பண்ண remind பண்ணு",
+     "seconds": 0.26,
+     "length": 2.8,
+     "voice": "eva:ta",
+     "sound": [
+      6,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை 5:30 மணிக்கு பிரரியவ பிக்கப் பண்ணு remind பண்ணு",
+     "seconds": 0.22,
+     "length": 2.77,
+     "voice": "eva:ta",
+     "sound": [
+      14,
+      60
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கட்டோ லப் பண்ணஞாபகம் படுத்து",
+     "seconds": 0.18,
+     "length": 2.35,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      52
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நாளைக்கு ர remind பண்ணு",
+     "seconds": 0.1,
+     "length": 1.1,
+     "voice": "eva:ta",
+     "sound": [
+      3,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "ஸ்டேப் பண்ணு",
+     "seconds": 0.09,
+     "length": 0.64,
+     "voice": "eva:ta",
+     "sound": [
+      3,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "பாயலிட்ஸ் ப்ளோவர் open பண்ணுங்க",
+     "seconds": 0.14,
+     "length": 1.35,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்ட வாங்கனும்னுட்ட டூலிஸ்ட்ல போடும்",
+     "seconds": 0.16,
+     "length": 1.72,
+     "voice": "eva:ta",
+     "sound": [
+      11,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என் நோச்சா காட்டு",
+     "seconds": 0.12,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      4,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "டிவ்ய ஹாட்ஸ்ப்ல ஹை சொல்லு",
+     "seconds": 0.12,
+     "length": 1.72,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "குட் மார்னிங் வா்டேபிள் லெச்சன்ஸ் லேட் பண்ணு",
+     "seconds": 0.15,
+     "length": 1.85,
+     "voice": "eva:ta",
+     "sound": [
+      19,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "டுப்ளக்கெட் இஈமேல்ஸ் கண்டுபிடிக்க SQL விரி எழுத",
+     "seconds": 0.23,
+     "length": 2.54,
+     "voice": "eva:ta",
+     "sound": [
+      17,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 0.07,
+     "length": 0.67,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்த கொ பயூர் memory எவ்வளோ பீயா இருக்கு",
+     "seconds": 0.23,
+     "length": 2.08,
+     "voice": "eva:ta",
+     "sound": [
+      14,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "slow": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்காலம் 4 மணிக்கு தியேட்டரிஸ்ட்க்கு call பண்ணற remind பண்ணு",
+     "seconds": 0.36,
+     "length": 4.63,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      62
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்போது குப்பிய ஒ பிக்க பண்ண remind பண்ணு",
+     "seconds": 0.36,
+     "length": 4.29,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு door lock பண்ணா ஞாபகம் படிச்சு",
+     "seconds": 0.27,
+     "length": 3.33,
+     "voice": "eva:ta",
+     "sound": [
+      4,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "ந அழக்கற remind பண்ணு",
+     "seconds": 0.15,
+     "length": 1.55,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "stop பண்ணு",
+     "seconds": 0.1,
+     "length": 0.9,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "ஃபை லிக்ஸ்ஃப்ளோரர் open பண்ணுங்க",
+     "seconds": 0.22,
+     "length": 2.07,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கணும்னுட்டு டூ list ல போடும்",
+     "seconds": 0.22,
+     "length": 2.51,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என் நோசா காட்டு",
+     "seconds": 0.11,
+     "length": 1.2,
+     "voice": "eva:ta",
+     "sound": [
+      3,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "திவ்ய கு ஹாட்ஸ் எப்ல ஹை சொல்லு",
+     "seconds": 0.18,
+     "length": 2.52,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "குட் மார்னிங் ஆ டேமல்லை ட்ரென்ஸ்லே பண்ணு",
+     "seconds": 0.22,
+     "length": 2.92,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "ஜூப்ல க இமெயல்ஸ் கண்டுபிடிக்க SQL கு விரி எழுது",
+     "seconds": 0.42,
+     "length": 3.87,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 0.09,
+     "length": 0.86,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்த க வியூதர்ல memory எவ்வளோ ப்ரீ இருக்கு",
+     "seconds": 0.29,
+     "length": 2.74,
+     "voice": "eva:ta",
+     "sound": [
+      17,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "noise 10 dB": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்கிழம் 4 மணிக்குடண்டஸ் க்கு call பண்ண remind பண்ணு",
+     "seconds": 0.26,
+     "length": 3.38,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்பது குப்படி பிக்கப் பண்ண remind பண்ணு",
+     "seconds": 0.31,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு தோர் லாக பண்ண ஞாபகம் படுத்தும்",
+     "seconds": 0.23,
+     "length": 2.72,
+     "voice": "eva:ta",
+     "sound": [
+      7,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நாளைக்குற remind பண்ணு",
+     "seconds": 0.14,
+     "length": 1.38,
+     "voice": "eva:ta",
+     "sound": [
+      2,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "stop பண்ணு",
+     "seconds": 0.07,
+     "length": 0.71,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "பைலட் ஃப்ளோர open பண்ணுற",
+     "seconds": 0.14,
+     "length": 1.39,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கணும் நட்டை டூலிஸ்ட் ல போடும்",
+     "seconds": 0.16,
+     "length": 2.0,
+     "voice": "eva:ta",
+     "sound": [
+      11,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என்னோச்சா காட்டு",
+     "seconds": 0.07,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "தீப குஹாப் ல ஹிக் சொல்ல",
+     "seconds": 0.15,
+     "length": 2.03,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "கூத் மார்ர்னிங் தேமல்லடன் பண்ணு",
+     "seconds": 0.17,
+     "length": 2.2,
+     "voice": "eva:ta",
+     "sound": [
+      20,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "டூப்ல கத் ஈமெல் கண்டுபிடிக்க SQL விடி எழுது",
+     "seconds": 0.27,
+     "length": 3.0,
+     "voice": "eva:ta",
+     "sound": [
+      17,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 0.13,
+     "length": 0.75,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்தக்கம் புரே ஆ இல்ல memory எவ்ளவு ப்ரீ ஆ இருக்கு",
+     "seconds": 0.23,
+     "length": 2.37,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "noise 5 dB": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்கிழம் 4 மணிக்கு பசக்கு போல் பண்ண remind பண்ணு",
+     "seconds": 0.27,
+     "length": 3.38,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்பது பப்படி அவ பிக்கப் பண்ண remind பண்ணே",
+     "seconds": 0.23,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "sound": [
+      11,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு தோ லாக பண்ண ஞாபகம் படும்",
+     "seconds": 0.24,
+     "length": 2.72,
+     "voice": "eva:ta",
+     "sound": [
+      10,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நளைக்கிற remind பண்ணு",
+     "seconds": 0.13,
+     "length": 1.38,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "ஸ்டா பண்ணல",
+     "seconds": 0.08,
+     "length": 0.71,
+     "voice": "eva:ta",
+     "sound": [
+      6,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "ஃைவ்ளோர் open பண்ணுங்க",
+     "seconds": 0.13,
+     "length": 1.39,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கணும் முட்டை டூலிஸ்ட் ல போடுடும்",
+     "seconds": 0.18,
+     "length": 2.0,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என்னோசா காட்டு",
+     "seconds": 0.08,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      4,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "பஹாப்ல ஹிக சொல்லு",
+     "seconds": 0.16,
+     "length": 2.03,
+     "voice": "eva:ta",
+     "sound": [
+      18,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "கூத் மோர்னிங் தமல்லடென்லட் பண்ணு",
+     "seconds": 0.18,
+     "length": 2.2,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "கண்டுபிடிக்க வெ எ",
+     "seconds": 0.26,
+     "length": 3.0,
+     "voice": "eva:ta",
+     "sound": [
+      34,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 0.11,
+     "length": 0.75,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இதுக்கும் புரே ஆ இல்ல memory எவ்வளவு ப்ரீ",
+     "seconds": 0.22,
+     "length": 2.37,
+     "voice": "eva:ta",
+     "sound": [
+      28,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ]
+  }
+ },
+ "eva-automatic": {
+  "peak_memory_mb": 1173,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 8.86,
+  "clean": {
+   "clips": 25,
+   "sound_error_percent": 28.6,
+   "typed_kind": "25/25",
+   "kind": "5/25",
+   "details": "5/25",
+   "wrong_action": "0/25",
+   "names_kept": "0/1",
+   "seconds_median": 2.34
+  },
+  "fast": {
+   "clips": 13,
+   "sound_error_percent": 26.4,
+   "typed_kind": "13/13",
+   "kind": "3/13",
+   "details": "2/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 2.01
+  },
+  "slow": {
+   "clips": 13,
+   "sound_error_percent": 23.1,
+   "typed_kind": "13/13",
+   "kind": "5/13",
+   "details": "4/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 2.45
+  },
+  "noise 10 dB": {
+   "clips": 13,
+   "sound_error_percent": 29.6,
+   "typed_kind": "13/13",
+   "kind": "4/13",
+   "details": "3/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 1.77
+  },
+  "noise 5 dB": {
+   "clips": 13,
+   "sound_error_percent": 34.8,
+   "typed_kind": "13/13",
+   "kind": "3/13",
+   "details": "2/13",
+   "wrong_action": "1/13",
+   "names_kept": "0/1",
+   "seconds_median": 2.18
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்களம் 4 மணிக்கு dentist க்கு call பண்ண remind பண்ணு",
+     "seconds": 1.94,
+     "length": 3.38,
+     "voice": "eva:ta",
+     "sound": [
+      2,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku 10 am ku invoice anuppa remind pannu",
+     "heard": "Now I could then am cool in voice and you probably mind panu",
+     "seconds": 5.83,
+     "length": 4.59,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      35,
+      54
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்பது குப்ரியவ பிக்க பண்ண remind பண்ணு",
+     "seconds": 0.28,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "madhiyam 12 manikku lunch saapida remind pannu",
+     "heard": "Madhyam 12 Manikulant Sapida Remind Panu",
+     "seconds": 3.27,
+     "length": 4.41,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      11,
+      54
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு door லப் பண்ண ஞாபகம் படுத்தத்து",
+     "seconds": 0.23,
+     "length": 2.72,
+     "voice": "eva:ta",
+     "sound": [
+      6,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "10 nimisham kazhichu tea kudikka remind pannu",
+     "heard": "10-minute-long-time-long-time-long-time-long-time-long-time-",
+     "seconds": 5.28,
+     "length": 4.02,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      47,
+      47
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நாளைக்கு remind பண்ணு",
+     "seconds": 0.14,
+     "length": 1.38,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "reminders list pannu",
+     "heard": "Reminders list panu",
+     "seconds": 2.04,
+     "length": 2.45,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      2,
+      21
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "stop பண்ணே",
+     "seconds": 1.68,
+     "length": 0.71,
+     "voice": "eva:ta",
+     "sound": [
+      2,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "calculator open pannu",
+     "heard": "Calculator Open Pan New",
+     "seconds": 2.13,
+     "length": 2.45,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      5,
+      22
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "files பப்ளோரர் open பண்ணுங்கள்",
+     "seconds": 2.45,
+     "length": 1.39,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "note pannu parcel pakkathu veetla irukku",
+     "heard": "பன்யூ பார்சல் பக்கத்து வீடலாம் இருக்கும்",
+     "seconds": 0.33,
+     "length": 3.77,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      19,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கனும்ட்ட டூலிஸ்ட்ல போடு",
+     "seconds": 0.19,
+     "length": 2.0,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "25 minutes focus timer start pannu",
+     "heard": "25 minutes focus timer start panu",
+     "seconds": 2.74,
+     "length": 4.03,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      2,
+      47
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என்னோச்சா காட்டு",
+     "seconds": 1.53,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "kadaisi file ah kaattu",
+     "heard": "Call Riser if I'll agate",
+     "seconds": 2.06,
+     "length": 2.7,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      16,
+      23
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "டிவ குஹா் ஸ்டெப்ல ஹை சூல்ல",
+     "seconds": 3.41,
+     "length": 2.03,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Anita ku mail pannu",
+     "heard": "அனி தாக மேல் பனூ",
+     "seconds": 3.11,
+     "length": 2.27,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      11,
+      20
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "குட் மார்னிங் டேமல்ல translate பண்ணு",
+     "seconds": 0.21,
+     "length": 2.2,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "\"naan varen\" nu english la eppadi sollanum?",
+     "heard": "N'an Warain, New English La'epadi Solanum.",
+     "seconds": 5.27,
+     "length": 4.32,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      10,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "டுப்ள கட் ஈமெல்ஸ் கண்டுபிடிக்க SQL விதி எழுது",
+     "seconds": 5.97,
+     "length": 3.0,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Australia oda capital enna?",
+     "heard": "Australia or the capital N",
+     "seconds": 3.24,
+     "length": 2.93,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      4,
+      28
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 2.66,
+     "length": 0.75,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "good evening Eva",
+     "heard": "Good evening Eva.",
+     "seconds": 2.34,
+     "length": 2.01,
+     "voice": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enIN_HeeraM",
+     "sound": [
+      0,
+      19
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்தக்கம் பர் இல்ல memory எவ்வளோ ப்ரீயா இருக்கு",
+     "seconds": 4.72,
+     "length": 2.37,
+     "voice": "eva:ta",
+     "sound": [
+      14,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "fast": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்கழம் 4 மணிக்கு டெடிஸ்ட்க call பண்ண remind பண்ணு",
+     "seconds": 0.4,
+     "length": 2.8,
+     "voice": "eva:ta",
+     "sound": [
+      6,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை 5:30 மணிக்கு பிரரியவ பிக்கப் பண்ணு remind பண்ணு",
+     "seconds": 0.34,
+     "length": 2.77,
+     "voice": "eva:ta",
+     "sound": [
+      14,
+      60
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கட்டோ லப் பண்ணஞாபகம் படுத்து",
+     "seconds": 5.04,
+     "length": 2.35,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      52
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நாளைக்கு ர remind பண்ணு",
+     "seconds": 0.17,
+     "length": 1.1,
+     "voice": "eva:ta",
+     "sound": [
+      3,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "ஸ்டேப் பண்ணு",
+     "seconds": 2.33,
+     "length": 0.64,
+     "voice": "eva:ta",
+     "sound": [
+      3,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "பாயலிட்ஸ் ப்ளோவர் open பண்ணுங்க",
+     "seconds": 3.75,
+     "length": 1.35,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்ட வாங்கனும்னுட்ட டூலிஸ்ட்ல போடும்",
+     "seconds": 0.15,
+     "length": 1.72,
+     "voice": "eva:ta",
+     "sound": [
+      11,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என் நோச்சா காட்டு",
+     "seconds": 0.08,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      4,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "டிவ்ய ஹாட்ஸ்ப்ல ஹை சொல்லு",
+     "seconds": 2.01,
+     "length": 1.72,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "குட் மார்னிங் வா்டேபிள் லெச்சன்ஸ் லேட் பண்ணு",
+     "seconds": 2.08,
+     "length": 1.85,
+     "voice": "eva:ta",
+     "sound": [
+      19,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "டுப்ளக்கெட் இஈமேல்ஸ் கண்டுபிடிக்க SQL விரி எழுத",
+     "seconds": 2.63,
+     "length": 2.54,
+     "voice": "eva:ta",
+     "sound": [
+      17,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 1.11,
+     "length": 0.67,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்த கொ பயூர் memory எவ்வளோ பீயா இருக்கு",
+     "seconds": 2.25,
+     "length": 2.08,
+     "voice": "eva:ta",
+     "sound": [
+      14,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "slow": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்காலம் 4 மணிக்கு தியேட்டரிஸ்ட்க்கு call பண்ணற remind பண்ணு",
+     "seconds": 0.53,
+     "length": 4.63,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      62
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்போது குப்பிய ஒ பிக்க பண்ண remind பண்ணு",
+     "seconds": 0.51,
+     "length": 4.29,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு door lock பண்ணா ஞாபகம் படிச்சு",
+     "seconds": 0.56,
+     "length": 3.33,
+     "voice": "eva:ta",
+     "sound": [
+      4,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "ந அழக்கற remind பண்ணு",
+     "seconds": 3.59,
+     "length": 1.55,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "stop பண்ணு",
+     "seconds": 3.1,
+     "length": 0.9,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "ஃபை லிக்ஸ்ஃப்ளோரர் open பண்ணுங்க",
+     "seconds": 2.45,
+     "length": 2.07,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கணும்னுட்டு டூ list ல போடும்",
+     "seconds": 0.24,
+     "length": 2.51,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என் நோசா காட்டு",
+     "seconds": 0.1,
+     "length": 1.2,
+     "voice": "eva:ta",
+     "sound": [
+      3,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "திவ்ய கு ஹாட்ஸ் எப்ல ஹை சொல்லு",
+     "seconds": 2.58,
+     "length": 2.52,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "குட் மார்னிங் ஆ டேமல்லை ட்ரென்ஸ்லே பண்ணு",
+     "seconds": 2.91,
+     "length": 2.92,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "ஜூப்ல க இமெயல்ஸ் கண்டுபிடிக்க SQL கு விரி எழுது",
+     "seconds": 3.79,
+     "length": 3.87,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 1.31,
+     "length": 0.86,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்த க வியூதர்ல memory எவ்வளோ ப்ரீ இருக்கு",
+     "seconds": 2.74,
+     "length": 2.74,
+     "voice": "eva:ta",
+     "sound": [
+      17,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "noise 10 dB": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்கிழம் 4 மணிக்குடண்டஸ் க்கு call பண்ண remind பண்ணு",
+     "seconds": 0.38,
+     "length": 3.38,
+     "voice": "eva:ta",
+     "sound": [
+      8,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்பது குப்படி பிக்கப் பண்ண remind பண்ணு",
+     "seconds": 0.42,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "sound": [
+      9,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு தோர் லாக பண்ண ஞாபகம் படுத்தும்",
+     "seconds": 0.34,
+     "length": 2.72,
+     "voice": "eva:ta",
+     "sound": [
+      7,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நாளைக்குற remind பண்ணு",
+     "seconds": 4.6,
+     "length": 1.38,
+     "voice": "eva:ta",
+     "sound": [
+      2,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "stop பண்ணு",
+     "seconds": 2.46,
+     "length": 0.71,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      11
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "பைலட் ஃப்ளோர open பண்ணுற",
+     "seconds": 1.77,
+     "length": 1.39,
+     "voice": "eva:ta",
+     "sound": [
+      15,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கணும் நட்டை டூலிஸ்ட் ல போடும்",
+     "seconds": 2.67,
+     "length": 2.0,
+     "voice": "eva:ta",
+     "sound": [
+      11,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "In the name of the",
+     "seconds": 1.22,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "தீப குஹாப் ல ஹிக் சொல்ல",
+     "seconds": 2.26,
+     "length": 2.03,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "கூத் மார்ர்னிங் தேமல்லடன் பண்ணு",
+     "seconds": 2.35,
+     "length": 2.2,
+     "voice": "eva:ta",
+     "sound": [
+      20,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "Dublokat emails contributed a sequel video.",
+     "seconds": 2.15,
+     "length": 3.0,
+     "voice": "eva:ta",
+     "sound": [
+      24,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 1.12,
+     "length": 0.75,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இந்தக்கம் புரே ஆ இல்ல memory எவ்ளவு ப்ரீ ஆ இருக்கு",
+     "seconds": 0.17,
+     "length": 2.37,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "noise 5 dB": [
+    {
+     "said": "saayangalam 4 manikku dentist ku call panna remind pannu",
+     "heard": "சாயங்கிழம் 4 மணிக்கு பசக்கு போல் பண்ண remind பண்ணு",
+     "seconds": 0.44,
+     "length": 3.38,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      62
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "5:30 pm ku Priya va pick up panna remind pannu",
+     "heard": "மாலை ஐந்து முப்பது பப்படி அவ பிக்கப் பண்ண remind பண்ணே",
+     "seconds": 0.4,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "sound": [
+      11,
+      60
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false,
+     "names": [
+      false
+     ]
+    },
+    {
+     "said": "night 10 manikku door lock panna nyabagam paduthu",
+     "heard": "night 10 மணிக்கு தோ லாக பண்ண ஞாபகம் படும்",
+     "seconds": 0.33,
+     "length": 2.72,
+     "voice": "eva:ta",
+     "sound": [
+      10,
+      52
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "naalaiku remind pannu",
+     "heard": "நளைக்கிற remind பண்ணு",
+     "seconds": 3.63,
+     "length": 1.38,
+     "voice": "eva:ta",
+     "sound": [
+      5,
+      23
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "stop pannu",
+     "heard": "ஸ்டா பண்ணல",
+     "seconds": 2.85,
+     "length": 0.71,
+     "voice": "eva:ta",
+     "sound": [
+      6,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "file explorer open pannunga",
+     "heard": "ஃைவ்ளோர் open பண்ணுங்க",
+     "seconds": 1.87,
+     "length": 1.39,
+     "voice": "eva:ta",
+     "sound": [
+      12,
+      29
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "muttai vaanganum nu to-do list la podu",
+     "heard": "முட்டை வாங்கணும் முட்டை டூலிஸ்ட் ல போடுடும்",
+     "seconds": 2.27,
+     "length": 2.0,
+     "voice": "eva:ta",
+     "sound": [
+      13,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "en notes ah kaattu",
+     "heard": "என்னோசா காட்டு",
+     "seconds": 1.22,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "sound": [
+      4,
+      19
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "Divya ku whatsapp la hi sollu",
+     "heard": "பஹாப்ல ஹிக சொல்லு",
+     "seconds": 2.18,
+     "length": 2.03,
+     "voice": "eva:ta",
+     "sound": [
+      18,
+      31
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "good morning ah tamil la translate pannu",
+     "heard": "கூத் மோர்னிங் தமல்லடென்லட் பண்ணு",
+     "seconds": 2.32,
+     "length": 2.2,
+     "voice": "eva:ta",
+     "sound": [
+      16,
+      41
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "duplicate emails kandupidikka SQL query ezhudhu",
+     "heard": "Dupla Pet Enos Contributor Sequels, video",
+     "seconds": 2.27,
+     "length": 3.0,
+     "voice": "eva:ta",
+     "sound": [
+      31,
+      50
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "eppadi irukka?",
+     "heard": "எப்படி இருக்கா",
+     "seconds": 1.1,
+     "length": 0.75,
+     "voice": "eva:ta",
+     "sound": [
+      0,
+      15
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "indha computer la memory evlo free ah irukku?",
+     "heard": "இதுக்கும் புரே ஆ இல்ல memory எவ்வளவு ப்ரீ",
+     "seconds": 2.58,
+     "length": 2.37,
+     "voice": "eva:ta",
+     "sound": [
+      28,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ]
+  }
+ }
+}

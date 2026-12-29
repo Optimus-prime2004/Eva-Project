@@ -1,19 +1,22 @@
 # EVA — Status
 
-Snapshot: 2026-12-28. **E0 and E1a (identity) are accepted and on GitHub `main`** (`ef15ea1`). **E1b (new look, voice, sound) and E2 (local AI, memory, workspaces) are built on `Vallidev`** and wait for the owner's check and for model approval (`DEPENDENCY_REQUEST.md`). They have had automated tests but no independent review.
+Snapshot: 2026-12-29. **E0 and E1a are on GitHub `main`** (`ef15ea1`). **E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`**, independently reviewed, and wait for the owner's check (`manual-test-checklist-windows.md`, items 91 to 120).
 
-## E1b and E2 at a glance
+## What works, and how well
 
-| Fully working | Working with a placeholder or a limit | Waiting |
+| Fully working | Experimental: works, often wrong | Not available, and Eva says so |
 |---|---|---|
-| Reactor core with 11 looks, gyroscope start-up, Vector mark, Arc Blue, Royal Violet, Arctic | **Answers:** from the installed Ollama models; weak in Tamil and Tanglish | **Tamil and Tanglish speech recognition:** needs a model |
-| Control centre, workspace layout, quick ask, floating assistant, full screen | **Eva's voice:** Windows voices, not Eva's final one; no Tamil | **A final female voice, and any Tamil voice:** needs a model |
-| Original start-up and everyday sounds, each can be switched off | **Push-to-talk:** Windows' US English recogniser, tried only with computer voices | **First use of the microphone:** the owner's decision |
-| Reminders in English, Tamil and Tanglish, always through the approval window | **Core's bars:** show loudness, not frequencies | **Wake phrase and clap:** an interface only; nothing listens |
-| Memory: save, change, delete, temporary conversation | **Translation:** by the AI model when it is on, otherwise sample phrases | **Cloud AI:** not built, and never a fallback |
-| Workspaces: one folder, read only, secrets taken out | **Secret detection:** by pattern; can miss some | **Notes, calendar, opening apps, file search, screen, WhatsApp, email, booking:** recognised, then "isn't available", nothing done |
+| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 5 of 25 test commands understood | WhatsApp, calls, email, booking |
+| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** about 1 word in 3 wrong; 13 of 25 commands understood | Wake phrase and clap: an interface only, nothing listens |
+| Reminders, notes, tasks, calendar entries, focus timer, "what is my day like?" | **Tamil and Tanglish answers and translations from the AI model:** often wrong, sometimes nonsense. Every one carries a warning | Cloud AI: not built, never a fallback |
+| Opening a program from a list, after approval | **Voices:** clear enough for the recognisers; nobody has judged how natural they sound | Other calendars, contacts, phone |
+| Files: find, read (text, code, PDF, Word), summarise, ask about; one change after approval, with undo | **Reading text from the screen:** English only, some letters wrong; tried on made-up pictures only | Running code |
+| English speech: 6.4 % wrong words on recordings of people | **Code help:** as good as a small model; check it | Reading Tamil from the screen |
+| Answers in English from a model on this PC | **Secret detection:** by pattern; can miss some | |
 
-Safety rules for all of this: `SECURITY.md` §10.1.
+Nothing is simulated in a normal folder. In a demo folder the authentication is, and the five sample translations are labelled as samples.
+
+Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and `answers-qwen3-4b.md` (unedited answers) in the same folder. Safety rules: `SECURITY.md` §10.1.
 
 ## Works now (tested)
 
@@ -29,6 +32,12 @@ Safety rules for all of this: `SECURITY.md` §10.1.
 | Fresh start (E1a) | When nothing opens the data: Eva moves it into a folder beside the old one and starts again. Nothing is deleted | `test_fresh_start.py`, `gui/test_startup_identity.py` |
 | Demo folders (E1a) | `run.ps1 -Demo`: a folder of its own with made-up reminders, labelled in every window. A demo never opens a normal folder, or the other way round | `test_demo_folder.py`, `gui/test_startup_identity.py` |
 | Upgrade from E0 (E1a) | Adds the new tables after a copy; the E0 version refuses the result. A copy put back never opens without Windows Hello or the recovery code. Tested on folders made with the released E0 code | `test_identity.py`, `test_recovery.py`, `test_migration_restore.py` |
+| A "no" in a message (E2) | A plain refusal does nothing. If a message holds any word that may take a request back, Eva asks "Create a reminder? ... Say yes or no" first. Yes only opens the approval window | `test_ways_to_say_it.py` (169 refusals, 110 ordinary sentences) |
+| Planner (E4) | Notes, tasks and calendar entries, encrypted, saved only when you press Save; focus timer; today's overview. Private mode hides them in the chat | `test_planning.py`, `test_planner.py`, `gui/test_tools.py` |
+| Programs (E4) | Calculator, Notepad, browser, VS Code, File Explorer and ones you add. Each start needs approval, takes no arguments, and never goes through a shell. A program that changed on disk is refused | `test_programs_files.py`, `gui/test_tools.py` |
+| Files (E3) | Finds files by name, text or "latest" in the folders you added; reads text, code, PDF and Word in a process of its own; changes one file only after you approve every line, keeps the old text for Undo | `test_programs_files.py`, `gui/test_tools.py` |
+| Screen text (E3) | Off until you switch it on. You pick a part of the screen each time; Windows reads the text on this PC and the picture is dropped | `gui/test_tools.py` |
+| Speech (E1b) | Hold to talk; Automatic, English, Tamil or Tanglish; English and Tamil voices with captions. Runs in a process of its own that ends after 90 s, a lock, a pause or Stop | `test_heard.py`, `test_speech.py`, `gui/test_talking.py` |
 | Themes and text | Arc Blue (dark), Royal Violet (dark), Arctic (light) and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
 | Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
 | Typed chat | Fixed rules come first: help, reminders, sample translation, stop, pause. With the AI model on, other text is answered by the model on this PC; with it off, it gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
@@ -56,15 +65,15 @@ Safety rules for all of this: `SECURITY.md` §10.1.
 
 ## Not in this build
 
-Always-on listening, wake phrase, camera, screen capture, file changes, cloud AI, company mode, Android app and pairing, messaging, calls, calendar, OS controls, remote sessions, telephony, updates, packaging and code signing.
+Always-on listening, wake phrase, camera, cloud AI, connections to other calendars, Android app and pairing, messaging, calls, remote sessions, telephony, updates, packaging and code signing.
 
 ## Pending
 
-1. The owner's check of E1b and E2: `manual-test-checklist-windows.md`, items 91 to 105.
-2. The owner's answer to `DEPENDENCY_REQUEST.md`.
-3. An independent review before any merge into `main`.
+1. The owner's check of E1b and E2: `manual-test-checklist-windows.md`, items 91 to 120. No real microphone, real screen or real program has been used yet.
+2. The owner's ear for the voices, and a Tamil speaker's eye for Eva's Tamil words.
+3. The owner's decision on merging into `main`.
 
-**Before you open your real data with this version or with `main`:** data from E0 is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it. E1b and E2 change nothing in the database's structure.
+**Before you open your real data with this version or with `main`:** data from E0 is upgraded at that moment, and the E0 version can't open it afterwards. Eva keeps a copy from before the upgrade for 7 days, or until you delete it. E1b to E4 change nothing in the database's structure.
 
 ## Known limitations
 
@@ -94,7 +103,10 @@ Always-on listening, wake phrase, camera, screen capture, file changes, cloud AI
 | L21 | Eva can't close a Windows Hello prompt; an old one can stay on screen. Answering it does nothing | None: Windows offers no way |
 | L22 | Windows Hello was tried with a PIN only, on this PC only. Fingerprint, face, a PIN reset and a locked-out PIN are untested | Owner's checklist; stable Windows before E7 |
 | L23 | A program that already runs under your Windows account can read Eva's data without Windows Hello | `SECURITY.md` §7.3; `enhanced-privacy-evaluation.md` |
-| L25 | The first AI answer takes about 15 s while the model loads; later ones about a second | Smaller or faster model; keeps the model for 5 minutes |
+| L25 | The first AI answer takes 15 to 20 s while the model loads; later ones start within a second | You choose how long the model stays loaded |
+| L27 | No model tried writes good Tamil. The recommended one translated "Friday" wrongly | Another model, after the owner approves a download; a warning on every such answer |
+| L28 | A thinking answer takes 40 s or more on this PC | Off unless asked for |
+| L29 | Before a sale: Kokoro's folder holds espeak-ng data (GPL-3.0); Rasa's voice needs a credit line (CC BY 4.0); `qwen2.5:3b` must not be sold | Check in E7 |
 | L26 | Two Evas or a model beside other programs can run short of memory (12 GB) | Eva gives the model back when idle or locked, and says so when there is no room |
 | L24 | While Windows refuses to report its lock screen, Eva can't be unlocked at all. No real refusal has been seen; tests simulate it | By design (`SECURITY.md` §7.1). Restart the PC if it lasts; no data is lost |
 

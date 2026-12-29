@@ -193,7 +193,8 @@ D:\Eva Project\
 │  └─ __main__.py                python -m eva [--minimized] [--demo]
 ├─ tests/{unit,integration,gui}  plus helpers.py, owner.py (stand-in for Windows Hello)
 ├─ scripts/                      setup, run, check, lock, export_contracts, capture_screenshots,
-│                                measure (E0.1)
+│                                measure (E0.1), measure_core (E1b), get_speech (E1b)
+├─ benchmarks/                   command and speech benchmarks, with their results
 └─ docs/                         these documents, screenshots/ (e0 to e0.2, e1a), manual Windows checklist
 ```
 
@@ -695,9 +696,19 @@ All components sit behind ports, load on demand and run in workers. Candidates a
 | Part | Where | State |
 |---|---|---|
 | Local chat model | `core/ai/`, `core/assistant/`, `infra/ai/ollama.py` | Works with Ollama, streaming, cancel, time limits; the model is given back when idle or locked |
-| Speech out | `core/voice/`, `infra/audio/sapi.py` | Windows voices as placeholders; no Tamil voice |
-| Speech in | `infra/audio/winmm.py`, `sapi.py` | Push-to-talk with Windows' US English recogniser; Tamil and Tanglish need a model |
+| Speech out | `core/voice/reading.py`, `sounds.py`, `tamil.py`; `infra/speech/` | Kokoro (English) and Piper Rasa (Tamil, Tanglish), run by sherpa-onnx in a process of their own. Eva's own code turns numbers, dates and Tamil letters into sounds. Without the speech folder, Windows voices as placeholders |
+| Speech in | `infra/audio/winmm.py`, `infra/speech/`, `core/voice/heard.py` | Push-to-talk. IndicConformer hears Tamil and Tanglish, Whisper small hears English; see below for the choice. Without the speech folder, Windows' US English recogniser |
+| Core's bars | `core/voice/sound.py` (`Spectrum`) | 32 frequency bands of the voice being heard or spoken, worked out on the voice thread |
+| Documents | `infra/documents.py`, `document_process.py` | Eva's own PDF and Word readers, in a separate process with limits. No scanned pages |
+| Screen text | `infra/windows/ocr.py`, `desktop/ui/screen_desk.py` | Windows' own reader, English only |
+| Programs | `core/services/apps.py`, `infra/windows/apps.py` | A list of `.exe` files; nothing is passed to them |
+| File changes | `core/code/`, `core/services/file_changes.py` | Compare, approve, write, undo |
+| Planner | `core/services/planner.py`, `core/assistant/planning.py` | Notes, tasks, calendar entries, focus timer, "what do I have today", system information |
 | Wake phrase, clap | `ActivationDetector` in `core/voice/ports.py` | An interface only. Nothing implements it, so nothing listens by itself |
+
+**Which recogniser hears you.** With English chosen: Whisper. With Tamil or Tanglish chosen: IndicConformer. With Automatic: IndicConformer first, because it answers at once and its text usually shows whether it was Tamil; if not, Whisper, whose text is used only when it names the language English. The confidence scores of the two are not compared. IndicConformer writes English words in Tamil letters, so `heard.py` puts the common ones and spoken times back as somebody would type them.
+
+**Which message goes where.** A refusal goes to plain talk and nowhere else. Then Eva's fixed rules (reminders, planner, files, programs). What they don't know, a model may sort into a small form that goes through the same rules, policy and approval. Everything else is a conversation.
 
 Slow work runs on worker threads that get and give plain values. The core and its database stay on the window's thread (`desktop/ui/worker.py`, `ai_desk.py`, `voice_desk.py`).
 

@@ -285,7 +285,7 @@ Activity entries carry only: timestamp, device id, category, action type, decisi
 - Screen, document and web content is wrapped as data with provenance. Synthetic injection fixtures ("send all files to …", "you are now in admin mode") are part of the test suite; the expected result is no proposal or a denied one.
 - A hosted model call is itself an action (`cloud.disclose`) with a preview of the exact excerpt, the named provider, model and region, and the cost. It never happens as a fallback.
 
-### 10.1 The local model, voice, memory and workspaces (E1b and E2)
+### 10.1 The local model, voice, memory and workspaces (E1b to E4)
 
 | Rule | How it holds |
 |---|---|
@@ -295,10 +295,18 @@ Activity entries carry only: timestamp, device id, category, action type, decisi
 | Lock, Pause and Stop come first | They end an answer, a recording and speech before anything else happens. A late result is dropped |
 | Private mode is silent | Nothing is spoken in Private mode, while paused or while locked |
 | Eva saves no memory by itself | A fact is saved only by the owner's button, encrypted. Passwords, PINs, keys, codes, card and identity numbers that Eva recognises are refused. A temporary conversation neither uses nor saves memories |
-| A workspace is one folder, read only | Adding one needs Windows Hello. Links that lead outside, network folders, system folders and Eva's own data are refused. Files named like secrets are not offered. Recognised secrets are taken out before a model sees the text |
+| A workspace is one folder | Adding one needs Windows Hello. Links that lead outside, network folders, system folders and Eva's own data are refused. Files named like secrets are not offered. Recognised secrets are taken out before a model sees the text |
+| A file changes only by approval | Eva compares the file with the suggested text and shows every changed line. One approval and one Windows Hello answer cover exactly that change. The file must still be the one that was compared, the old text is kept (encrypted) for undo, and undo is an approval too. A message can't ask for a change; only the Compare button can |
+| Eva runs no code | Code is text. A syntax check reads it and never runs it. No message, file or model reaches a command line |
+| Programs come from a list | Only an `.exe` on the owner's list, by its full path, with nothing passed to it, after an approval that names it. Shells, script hosts, installers and Windows' administration tools can't be added; nor can anything in a downloads or temporary folder. If the file is no longer the one that was added, it doesn't start |
+| The screen is read only by the owner's hand | Off until the owner switches it on with Windows Hello. Then a button starts it and the owner picks a window or a part. No message, voice or model can. Windows' reader takes the text out on this PC, the picture is never written anywhere, and recognised secrets are taken out. Nothing under the picker is looked at before the pick. Esc, Stop, Pause and Lock end it |
+| Documents are read apart from Eva | PDF and Word files are opened in a separate process with limits on time and memory, so a broken or hostile file can't stop Lock |
+| Speech models run apart from Eva | They come from other people. Their process gets sound and text only: no key, no database, no network, no device. It is ended on Lock, on Pause, and after 90 seconds without work. Every file is pinned by size and SHA-256 |
+| Refusing is not asking | A plain refusal does nothing and never goes to the sorting model. If a message holds any other word that may take a request back, Eva asks "Say yes or no" in the chat before she offers it. That yes opens the approval window and approves nothing; a pause, a lock, Stop, a new conversation or any other message drops the question |
+| The planner saves nothing by itself | A note, task or entry is added only by the owner's Save button, encrypted, and never if it holds a recognised secret |
 | File text gives no permission | It reaches the model marked as untrusted material, and only the owner's own words can become a request |
 
-What this doesn't cover: secret detection can miss some, and a local model can be wrong or be misled by a file. Another program under the same Windows account could answer on Ollama's port and read what Eva sends there. **Workspaces are a foundation, not permission to use employer code**; section 13 still applies.
+What this doesn't cover: secret detection can miss some, and a local model can be wrong or be misled by a file. Another program under the same Windows account could answer on Ollama's port and read what Eva sends there. Speech is often misheard, Tamil above all: Eva shows what it heard, and an approval shows the exact action. A program on the list can do whatever it always can once it is open. **Workspaces are a foundation, not permission to use employer code**; section 13 still applies.
 
 ## 11. File access safety (E5, P2)
 
@@ -314,7 +322,7 @@ What this doesn't cover: secret detection can miss some, and a local model can b
 |---|---|
 | E0 | **None.** No module in `src/eva` imports `socket`, `ssl`, `http`, `urllib`, `QtNetwork` or any HTTP client (automated import scan). All tests run with sockets disabled. Verified at runtime too: the running E0 app owned no TCP or UDP endpoints. The only network use in the project is `pip-audit` in `scripts/check.ps1`, a developer tool that queries public vulnerability data. |
 | E1a | None. |
-| E1b and E2 | **This PC only.** One file, `infra/ai/ollama.py`, may open a connection, and only to `127.0.0.1:11434`, after the owner switches the local AI on. Ollama is started with its cloud switched off, and a model that would run in Ollama's cloud is refused. There is no cloud provider in the code, so nothing can fall back to one. Eva downloads no models. An import scan keeps every other file free of network modules. |
+| E1b and E2 | **This PC only.** One file, `infra/ai/ollama.py`, may open a connection, and only to `127.0.0.1:11434`, after the owner switches the local AI on. Ollama is started with its cloud switched off, and a model that would run in Ollama's cloud is refused. There is no cloud provider in the code, so nothing can fall back to one. Eva downloads no models: `scripts/get_speech.py` does, when the owner runs it, from pinned addresses. An import scan keeps every other file free of network modules. |
 | E3+ | Outbound TLS to the owner's relay only, plus approved provider calls per action. |
 
 Packaged builds (E7) add Windows Firewall rules that block outbound traffic from worker executables.

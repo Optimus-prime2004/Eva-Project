@@ -6,6 +6,15 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-29 (languages, and the first parts of E3 and E4, on `Vallidev`):
+  - Speech in English, Tamil and Tanglish with local models, and English and Tamil voices. Spoken Tanglish is experimental. The core moves by the voice's real frequencies.
+  - Planner: notes, tasks, calendar entries, a focus timer and today's overview.
+  - Opening programs from a list, after approval. Finding and reading files (text, code, PDF, Word) in your workspace folders. Changing a file after you approve every line, with undo. Reading text from a part of the screen you pick.
+  - Many more ways to ask in Tamil and Tanglish. If a message also says no to something, Eva asks before she offers anything.
+  - Thinking longer when you ask for it, and a choice of how long the model stays loaded.
+  - A warning on every Tamil or Tanglish answer of an AI model.
+  - `benchmarks/` with commands, scripts and results; `scripts\get_speech.py`.
+  - No new packages in Eva itself. The speech engine has a Python environment of its own.
 - 2026-12-28 (E1b and E2, on `Vallidev`):
   - A new look: a three-dimensional reactor as Eva's core, a gyroscope at start-up, the Vector mark, and the themes Arc Blue, Royal Violet and Arctic. They replace the kolam and the glass orb.
   - Control centre and workspace layouts, a floating assistant, full screen (F11), Memory and Workspaces pages, code blocks with Copy.

@@ -35,6 +35,7 @@ from eva.core.assistant.assistant import (
     PRIVATE_MEMORY,
     SETUP_FOR_MEMORY,
     TOO_LONG,
+    WEAK_NOTE,
 )
 from eva.core.clock import ManualClock
 from eva.core.services.identity import NotVerifiedError
@@ -578,6 +579,20 @@ def test_a_syntax_error_is_named_without_a_model_and_told_to_one(core: EvaCore) 
     assert "syntax check stops at line 1" in prompt(core.submit_text(BROKEN))
     good = BROKEN.replace("f(:", "f():")
     assert "syntax check" not in prompt(core.submit_text(good))
+
+
+def test_every_model_gets_a_warning_about_its_tamil(core: EvaCore) -> None:
+    for model in ("qwen3:4b-q4_K_M", "anything:1b"):
+        core.settings.set("ai.model", model)
+        for asked, answer in (
+            ("மழை எப்படி உருவாகிறது?", "மழை மேகத்தில் இருந்து வருகிறது."),
+            ("translate to Tamil: the meeting is on Friday", "கூட்டம் வெள்ளிக்கிழமை நடக்கிறது."),
+            ("மழை என்றால் என்ன என்று ஆங்கிலத்தில் சொல்", "Rain is water that falls from clouds."),
+        ):
+            turn = core.finish_job(job(core.submit_text(asked)), Reply(answer))
+            assert turn is not None and WEAK_NOTE in (turn.label or ""), asked
+        turn = core.finish_job(job(core.submit_text("why is the sky blue?")), Reply("Light."))
+        assert turn is not None and WEAK_NOTE not in (turn.label or "")
 
 
 def test_a_long_tamil_question_fits_with_a_file_and_facts(core: EvaCore, folder: Folder) -> None:

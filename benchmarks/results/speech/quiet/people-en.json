@@ -1,0 +1,407 @@
+{
+ "whisper-en": {
+  "peak_memory_mb": 1073,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 15.67,
+  "clean": {
+   "clips": 8,
+   "word_error_percent": 6.4,
+   "char_error_percent": 2.4,
+   "seconds_median": 3.12
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+     "heard": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+     "seconds": 5.67,
+     "length": 10.56,
+     "voice": "person",
+     "word": [
+      1,
+      20
+     ],
+     "char": [
+      1,
+      93
+     ]
+    },
+    {
+     "said": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+     "heard": "All nouns alongside the world's say for you always begin with a capital letter even in the middle of a sentence.",
+     "seconds": 3.51,
+     "length": 8.76,
+     "voice": "person",
+     "word": [
+      2,
+      21
+     ],
+     "char": [
+      5,
+      88
+     ]
+    },
+    {
+     "said": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron.",
+     "heard": "To the north, and within easy reach, is a romantic and fascinating town of Cintra, and which was made famous, to foreigners after a glowing account of its splendor is recorded by Lord Byron.",
+     "seconds": 6.01,
+     "length": 11.46,
+     "voice": "person",
+     "word": [
+      4,
+      33
+     ],
+     "char": [
+      6,
+      154
+     ]
+    },
+    {
+     "said": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+     "heard": "The Cabin's juice changes color depending on how acidic, basic alkaline the chemical is.",
+     "seconds": 2.56,
+     "length": 5.76,
+     "voice": "person",
+     "word": [
+      2,
+      15
+     ],
+     "char": [
+      6,
+      75
+     ]
+    },
+    {
+     "said": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "heard": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "seconds": 2.2,
+     "length": 4.32,
+     "voice": "person",
+     "word": [
+      0,
+      15
+     ],
+     "char": [
+      0,
+      72
+     ]
+    },
+    {
+     "said": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "heard": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "seconds": 3.35,
+     "length": 11.42,
+     "voice": "person",
+     "word": [
+      0,
+      20
+     ],
+     "char": [
+      0,
+      122
+     ]
+    },
+    {
+     "said": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+     "heard": "The Northern Mariana's Emergency Management Office said that there were no damages reported in the nation.",
+     "seconds": 2.89,
+     "length": 10.8,
+     "voice": "person",
+     "word": [
+      1,
+      16
+     ],
+     "char": [
+      1,
+      89
+     ]
+    },
+    {
+     "said": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+     "heard": "20th century research has shown that there are two pools of genetic variation hidden and expressed.",
+     "seconds": 2.54,
+     "length": 6.96,
+     "voice": "person",
+     "word": [
+      0,
+      16
+     ],
+     "char": [
+      0,
+      88
+     ]
+    }
+   ]
+  }
+ },
+ "whisper-auto": {
+  "peak_memory_mb": 930,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 15.72,
+  "clean": {
+   "clips": 8,
+   "word_error_percent": 6.4,
+   "char_error_percent": 2.4,
+   "seconds_median": 3.2
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+     "heard": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+     "seconds": 5.23,
+     "length": 10.56,
+     "voice": "person",
+     "word": [
+      1,
+      20
+     ],
+     "char": [
+      1,
+      93
+     ]
+    },
+    {
+     "said": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+     "heard": "All nouns alongside the world's say for you always begin with a capital letter even in the middle of a sentence.",
+     "seconds": 3.39,
+     "length": 8.76,
+     "voice": "person",
+     "word": [
+      2,
+      21
+     ],
+     "char": [
+      5,
+      88
+     ]
+    },
+    {
+     "said": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron.",
+     "heard": "To the north, and within easy reach, is a romantic and fascinating town of Cintra, and which was made famous, to foreigners after a glowing account of its splendor is recorded by Lord Byron.",
+     "seconds": 6.04,
+     "length": 11.46,
+     "voice": "person",
+     "word": [
+      4,
+      33
+     ],
+     "char": [
+      6,
+      154
+     ]
+    },
+    {
+     "said": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+     "heard": "The Cabin's juice changes color depending on how acidic, basic alkaline the chemical is.",
+     "seconds": 2.63,
+     "length": 5.76,
+     "voice": "person",
+     "word": [
+      2,
+      15
+     ],
+     "char": [
+      6,
+      75
+     ]
+    },
+    {
+     "said": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "heard": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "seconds": 2.38,
+     "length": 4.32,
+     "voice": "person",
+     "word": [
+      0,
+      15
+     ],
+     "char": [
+      0,
+      72
+     ]
+    },
+    {
+     "said": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "heard": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "seconds": 3.4,
+     "length": 11.42,
+     "voice": "person",
+     "word": [
+      0,
+      20
+     ],
+     "char": [
+      0,
+      122
+     ]
+    },
+    {
+     "said": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+     "heard": "The Northern Mariana's Emergency Management Office said that there were no damages reported in the nation.",
+     "seconds": 3.01,
+     "length": 10.8,
+     "voice": "person",
+     "word": [
+      1,
+      16
+     ],
+     "char": [
+      1,
+      89
+     ]
+    },
+    {
+     "said": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+     "heard": "20th century research has shown that there are two pools of genetic variation hidden and expressed.",
+     "seconds": 2.61,
+     "length": 6.96,
+     "voice": "person",
+     "word": [
+      0,
+      16
+     ],
+     "char": [
+      0,
+      88
+     ]
+    }
+   ]
+  }
+ },
+ "eva-automatic": {
+  "peak_memory_mb": 1269,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 19.42,
+  "clean": {
+   "clips": 8,
+   "word_error_percent": 6.4,
+   "char_error_percent": 2.4,
+   "seconds_median": 3.84
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+     "heard": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+     "seconds": 6.92,
+     "length": 10.56,
+     "voice": "person",
+     "word": [
+      1,
+      20
+     ],
+     "char": [
+      1,
+      93
+     ]
+    },
+    {
+     "said": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+     "heard": "All nouns alongside the world's say for you always begin with a capital letter even in the middle of a sentence.",
+     "seconds": 3.92,
+     "length": 8.76,
+     "voice": "person",
+     "word": [
+      2,
+      21
+     ],
+     "char": [
+      5,
+      88
+     ]
+    },
+    {
+     "said": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron.",
+     "heard": "To the north, and within easy reach, is a romantic and fascinating town of Cintra, and which was made famous, to foreigners after a glowing account of its splendor is recorded by Lord Byron.",
+     "seconds": 6.78,
+     "length": 11.46,
+     "voice": "person",
+     "word": [
+      4,
+      33
+     ],
+     "char": [
+      6,
+      154
+     ]
+    },
+    {
+     "said": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+     "heard": "The Cabin's juice changes color depending on how acidic, basic alkaline the chemical is.",
+     "seconds": 3.03,
+     "length": 5.76,
+     "voice": "person",
+     "word": [
+      2,
+      15
+     ],
+     "char": [
+      6,
+      75
+     ]
+    },
+    {
+     "said": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "heard": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "seconds": 2.6,
+     "length": 4.32,
+     "voice": "person",
+     "word": [
+      0,
+      15
+     ],
+     "char": [
+      0,
+      72
+     ]
+    },
+    {
+     "said": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "heard": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "seconds": 4.23,
+     "length": 11.42,
+     "voice": "person",
+     "word": [
+      0,
+      20
+     ],
+     "char": [
+      0,
+      122
+     ]
+    },
+    {
+     "said": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+     "heard": "The Northern Mariana's Emergency Management Office said that there were no damages reported in the nation.",
+     "seconds": 3.76,
+     "length": 10.8,
+     "voice": "person",
+     "word": [
+      1,
+      16
+     ],
+     "char": [
+      1,
+      89
+     ]
+    },
+    {
+     "said": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+     "heard": "20th century research has shown that there are two pools of genetic variation hidden and expressed.",
+     "seconds": 3.06,
+     "length": 6.96,
+     "voice": "person",
+     "word": [
+      0,
+      16
+     ],
+     "char": [
+      0,
+      88
+     ]
+    }
+   ]
+  }
+ }
+}

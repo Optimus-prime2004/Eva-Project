@@ -2,7 +2,7 @@
 
 Eva is a private personal assistant for one person. This repository holds the Windows desktop app; an Android companion comes later. The full vision is in `Eva-Standalone-Plan.md`.
 
-**Current build on `Vallidev`: E1b and E2** (`main` holds E1a). Eva is a tray app you can type or, if you allow it, talk to. It sets reminders only after you approve them in a separate window with Windows Hello. With Ollama installed it can also answer questions, in a local AI model on this PC: nothing you write goes to the internet. It remembers only what you save, reads only the folders you add, locks when Windows locks, and has an emergency pause, a Private mode and a Lockdown. The voices are Windows placeholders for now. `docs/STATUS.md` says exactly what works, what is limited and what is waiting.
+**Current build on `Vallidev`: E1b, E2 and the first parts of E3 and E4** (`main` holds E1a). Eva is a tray app you can type or, if you allow it, talk to. It sets reminders, opens programs and changes a file only after you approve that in a separate window with Windows Hello. It keeps notes, tasks and a small calendar. With Ollama installed it can also answer questions, in a local AI model on this PC: nothing you write goes to the internet. It remembers only what you save, reads only the folders you add, locks when Windows locks, and has an emergency pause, a Private mode and a Lockdown. English speech works well, Tamil speech with mistakes, and spoken Tanglish is experimental. `docs/STATUS.md` says exactly what works, what is limited and what is waiting.
 
 ![Eva's home screen in the Arc Blue theme, with its three-dimensional core](docs/screenshots/e1b/dark/50-home.png)
 
@@ -40,7 +40,13 @@ A demo and a normal folder can't be turned into each other. Starting this versio
 
 Eva opens its window and puts an icon in the system tray. The first start shows a short welcome, then offers to set up Windows Hello and your recovery code. Closing the window keeps Eva running in the tray; use **Quit Eva** in the tray menu to stop it. Press **Win+Alt+E** anywhere for quick ask (Settings lets you choose another shortcut). Only one Eva runs per data folder; a second start shows a short notice and exits.
 
-**Local AI (optional).** Install [Ollama](https://ollama.com) and a model yourself, then switch on "AI on this PC" in Settings. Eva never downloads a model. Check a model's licence before selling anything built on it.
+**Local AI (optional).** Install [Ollama](https://ollama.com) and a model yourself, then switch on "AI on this PC" in Settings. Eva never downloads a model. Check a model's licence before selling anything built on it. `qwen3:4b-q4_K_M` (Apache-2.0, 2.6 GB) understood most in our tests, but writes poor Tamil, like every model tried.
+
+**Speech (optional).** `scripts\get_speech.py` fetches the speech engine and models, about 750 MB, into `D:\eva-speech`. Every file is pinned and checked, nothing is installed in Windows, and deleting the folder undoes it. Without it Eva uses Windows' own recogniser and voices.
+
+```powershell
+.venv\Scripts\python.exe scripts\get_speech.py
+```
 
 To start straight to the tray, run it directly with `--minimized`:
 
@@ -49,7 +55,7 @@ $env:PYTHONPATH = "D:\Eva Project\src"
 & "D:\Eva Project\.venv\Scripts\pythonw.exe" -m eva --minimized
 ```
 
-Things to type on Home: `help`, `remind me to call the bank at 5 pm`, `remind me to stretch in 20 minutes`, `remind me to pay rent tomorrow at 9 am`, `translate "good morning" to tamil`, `pause everything`.
+Things to type on Home: `help`, `remind me to call the bank at 5 pm`, `remind me to stretch in 20 minutes`, `remind me to pay rent tomorrow at 9 am`, `translate "good morning" to tamil`, `add a task to water the plants`, `what is my day like?`, `open calculator`, `naalaikku kaalai 9 manikku bank-ku call panna remind pannu`, `pause everything`.
 
 ## Check
 
@@ -92,6 +98,14 @@ In each run it starts three Evas side by side in the scratch folder: a demo with
 .venv\Scripts\python.exe scripts\measure_core.py   # how smoothly the core moves, and what it costs
 ```
 
+```powershell
+.venv\Scripts\python.exe benchmarks\run_commands.py                       # typed commands, without a model
+.venv\Scripts\python.exe benchmarks\run_speech.py people --language ta     # recognisers, on public recordings
+.venv\Scripts\python.exe benchmarks\show_answers.py                       # what a model really answers
+```
+
+Results are in `benchmarks/results/`; `speech.md` explains them. No benchmark opens the microphone.
+
 ## Where Eva keeps data
 
 `%LOCALAPPDATA%\Eva` (or the `-DataDir` folder):
@@ -115,6 +129,7 @@ Privacy and security in Eva lets you preview and run clean-up, delete reminder h
 | `src/eva/desktop` | PySide6 user interface |
 | `src/eva/contracts` | Versioned message shapes shared with the future Android app |
 | `tests` | Unit, integration and GUI tests |
+| `benchmarks` | Test commands, measuring scripts and their results |
 | `docs` | Architecture, security, plan, progress, test report, status |
 
 ## Documents
@@ -122,7 +137,7 @@ Privacy and security in Eva lets you preview and run clean-up, delete reminder h
 - `docs/STATUS.md`: what works today and what is pending
 - `docs/ARCHITECTURE.md`: how Eva is built
 - `docs/SECURITY.md`: threat model and safeguards
-- `docs/DEPENDENCY_REQUEST.md`: voice and language models that wait for approval
+- `docs/DEPENDENCY_REQUEST.md`: voice and language models: what was fetched, licences, and what was not
 - `docs/IMPLEMENTATION_PLAN.md`: milestones, the E0 checklist, E0.1 (§11), E0.2 (§12) and the owner's decisions (§10)
 - `docs/enhanced-privacy-evaluation.md`: could Windows Hello protect the encryption key too? (not built)
 - `docs/PROGRESS.md`: progress log

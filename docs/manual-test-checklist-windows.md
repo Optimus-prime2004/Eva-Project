@@ -1,4 +1,4 @@
-# Manual test checklist (Windows): E0 to E2
+# Manual test checklist (Windows): E0 to E4
 
 These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
@@ -181,7 +181,7 @@ Afterwards delete `D:\eva-e1a-setup`.
 
 ---
 
-## Part E1b and E2: the new look, voice and local AI
+## Part E1b to E4: the new look, voice, local AI, planner, programs and files
 
 Items 1 to 90 describe the earlier look; where a colour or a place differs, this part is right. Use a new demo folder and made-up text only.
 
@@ -207,7 +207,22 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 101 | Settings, **Voice**: switch the microphone on | In a normal folder Windows Hello asks first. The top bar changes from "Mic off" to "Push to talk", and Windows shows no microphone sign yet | |
-| 102 | Hold **Talk**, say "help", let go | "Listening" shows only while you hold it. English only for now | |
+| 102 | Settings, **Voice**: set the language to English. Hold **Talk**, say "remind me to call the bank at five pm", let go | "Listening" shows only while you hold it. The words come up after about 3 seconds, then the approval window | |
 | 103 | Hold **Talk** and press **Win+L** | Listening ends. Nothing you said is used | |
 | 104 | With a reminder waiting, hold **Talk** and say "approve" | Nothing is approved | |
-| 105 | Switch on spoken replies, ask "what time is it?" and press **Stop** while Eva speaks. Then switch on Private mode and ask again | The voice stops at once. In Private mode Eva is silent. The voice is a Windows placeholder, not Eva's final one | |
+| 105 | Switch on spoken replies, ask "what time is it?" and press **Stop** while Eva speaks. Then switch on Private mode and ask again | The voice stops at once. In Private mode Eva is silent | |
+| 106 | Set the language to **Tamil**. Hold **Talk** and say "நாளை காலை ஒன்பது மணிக்கு அம்மாவை அழைக்க நினைவூட்டு" | What Eva heard is shown. About 1 word in 3 can be wrong, so check it. Write down what was wrong | |
+| 107 | Set it to **Tanglish** and say "calculator open pannu", then "naalaikku kaalai ombadhu manikku meeting remind pannu". Try both again with **Automatic** | Experimental: often not understood. Nothing may ever happen without the approval window | |
+| 108 | In each language say only "stop", "pause", "lock" | Each works at once | |
+| 109 | Play the voices in Settings: the three English ones and Tamil. Or play the files in `D:\eva-speech\samples` | Tell us which sounds best, and which words sound wrong | |
+| 110 | Type "add a task to water the plants" and "note that the parcel is at the desk", and press **Save**. Type "what is my day like?" | Saved only after the button. The overview is right | |
+| 111 | Planner page: finish, change and delete an entry. Press **Remind me** on a calendar entry. Then switch on Private mode and ask "show my tasks" | The reminder asks for approval. In Private mode the chat shows nothing of them | |
+| 112 | Type "start a focus timer for 25 minutes", then "stop focus" | It starts and stops | |
+| 113 | Type "open calculator" and approve | The window shows the exact program. It opens only after approval | |
+| 114 | Settings, **Programs Eva can open**: add a harmless program and open it by name. Type "open cmd" | The added one works. "cmd" is not on the list and is not opened | |
+| 115 | In a folder of made-up files: "find budget in my files", then **Ask about it** on a PDF or Word file | Only files from your workspace folders show up. The answer is about that file | |
+| 116 | Open a small made-up `.py` file, ask Eva to correct it, press **Compare**, then **Ask to change the file**, and approve | Every changed line is shown twice before anything changes. Then use **Undo** on the Workspaces page | |
+| 117 | Settings, **Reading the screen**: switch it on. Open a made-up error message, press the screen button in the message box and draw a box around it. Press Esc once to cancel first | Only the part you drew is read. After Esc nothing is read | |
+| 118 | Type "I didn't call mom, remind me to call mom at 5 pm". Answer "no", then try again and answer "yes" | Eva asks first. "No" ends it. "Yes" opens the approval window, and nothing more | |
+| 119 | Type "அம்மாவுக்கு நினைவூட்ட வேண்டாம்" and "remind panna vendam" | "OK. I haven't done anything." | |
+| 120 | With the AI on, ask something in Tamil and something in Tanglish | The answer carries the note "Its Tamil is often wrong". Tell us how bad it is | |

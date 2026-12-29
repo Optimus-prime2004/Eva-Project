@@ -41,8 +41,8 @@ class Ask:
 
 CONTEXT_TOKENS = 4096  # what is asked and answered together may take
 
-# The one that understood most in benchmarks/results/sorting.json. Shown as recommended, never
-# chosen for the owner.
+# The one that understood most (benchmarks/results/sorting.json, commands-models.json). Its Tamil is
+# still poor. Shown as recommended, never chosen for the owner.
 BEST_MEASURED = "qwen3:4b-q4_K_M"
 
 

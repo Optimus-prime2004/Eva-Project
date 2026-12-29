@@ -1,0 +1,258 @@
+{
+  "rules": {
+    "dev": {
+      "en": {
+        "intent": "51/51",
+        "details": "31/31",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "49/50",
+        "details": "30/30",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "51/51",
+        "details": "28/28",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "22/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "38/51",
+        "details": "20/27",
+        "date_time": "8/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "36/50",
+        "details": "20/27",
+        "date_time": "11/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "35/50",
+        "details": "22/29",
+        "date_time": "11/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "21/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "model_questions": 0,
+    "model_seconds_median": 0
+  },
+  "qwen2.5:1.5b-instruct-q4_K_M": {
+    "dev": {
+      "en": {
+        "intent": "51/51",
+        "details": "31/31",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "49/50",
+        "details": "30/30",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "51/51",
+        "details": "28/28",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "26/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "41/51",
+        "details": "23/27",
+        "date_time": "9/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "36/50",
+        "details": "20/27",
+        "date_time": "11/12",
+        "wrong_action_offered": 2,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "38/50",
+        "details": "24/29",
+        "date_time": "11/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "26/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "model_questions": 28,
+    "model_seconds_median": 0.36
+  },
+  "qwen2.5:3b-instruct-q4_K_M": {
+    "dev": {
+      "en": {
+        "intent": "51/51",
+        "details": "31/31",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "49/50",
+        "details": "30/30",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "51/51",
+        "details": "28/28",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "26/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "41/51",
+        "details": "23/27",
+        "date_time": "9/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "38/50",
+        "details": "22/27",
+        "date_time": "11/12",
+        "wrong_action_offered": 2,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "38/50",
+        "details": "23/29",
+        "date_time": "11/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "25/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "model_questions": 28,
+    "model_seconds_median": 0.65
+  },
+  "qwen3:4b-q4_K_M": {
+    "dev": {
+      "en": {
+        "intent": "51/51",
+        "details": "31/31",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "49/50",
+        "details": "30/30",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "51/51",
+        "details": "28/28",
+        "date_time": "13/13",
+        "wrong_action_offered": 0,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "26/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "held": {
+      "en": {
+        "intent": "42/51",
+        "details": "23/27",
+        "date_time": "9/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "ta": {
+        "intent": "39/50",
+        "details": "22/27",
+        "date_time": "11/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "tg": {
+        "intent": "41/50",
+        "details": "25/29",
+        "date_time": "11/12",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      },
+      "hard": {
+        "intent": "26/27",
+        "details": "0/0",
+        "date_time": "0/0",
+        "wrong_action_offered": 1,
+        "asked_first": 0
+      }
+    },
+    "model_questions": 28,
+    "model_seconds_median": 1.91
+  }
+}

@@ -2,9 +2,9 @@
 
 ## Current state
 
-**Phase:** E0 and E1a are accepted and on GitHub `main` (`ef15ea1`). E1b (new look, voice, sound) and E2 (local AI, memory, workspaces) are built on `Vallidev`.
-**Automated checks:** see the E1a run in `TEST_REPORT.md` (1,334 tests offscreen; the 543 GUI tests also on the real Windows desktop; ruff, format, mypy strict, pip-audit).
-**Next step:** the owner's check (items 91 to 105), their answer to `DEPENDENCY_REQUEST.md`, and an independent review before any merge into `main`.
+**Phase:** E0 and E1a are on GitHub `main` (`ef15ea1`). E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`.
+**Automated checks:** see the newest run in `TEST_REPORT.md`.
+**Next step:** the owner's check (items 91 to 120) and their decision on a merge into `main`.
 
 ## Milestones
 
@@ -16,10 +16,12 @@
 | E0.2 Conversation reset, reliable deletion, privacy of unsent text, small screens, visual polish | Built; conditionally accepted by the owner's outside review (2026-12-22), which led to the correction pass | `IMPLEMENTATION_PLAN.md` §12, `TEST_REPORT.md`, `screenshots/e0.2/` |
 | Final correction pass: reset ownership, global shortcut, minor issues | Accepted by the owner and merged into `main` (2026-12-22) | `IMPLEMENTATION_PLAN.md` §13, `TEST_REPORT.md` |
 | E1a Identity | Accepted after the owner's own Windows Hello check (items 66 to 90) and merged into `main` (2026-12-28) | `IMPLEMENTATION_PLAN.md` §14, `SECURITY.md` §7, `TEST_REPORT.md`, `screenshots/e1a/` |
-| E1b New look, voice, sound | Built with placeholder voices; models wait for approval | `STATUS.md`, `DEPENDENCY_REQUEST.md`, `screenshots/e1b/` |
-| E2 Local AI, memory, workspaces | Built for chat, code, translation, memory and files; screen reading not started | `STATUS.md`, `SECURITY.md` §10.1 |
-| E3 Android app and pairing | Not started | — |
-| E4 Messaging, calls, calendar, OS controls | Not started | — |
+| E1b New look, voice, sound | Built, with local speech models. Spoken Tanglish is experimental | `STATUS.md`, `../benchmarks/results/speech.md`, `screenshots/e1b/` |
+| E2 Local AI, memory, workspaces | Built. The models' Tamil is poor | `STATUS.md`, `SECURITY.md` §10.1 |
+| E3 (owner's brief of 2026-12-28) Screen text, code help, files | Built; tried on made-up files and pictures only | `superpowers/plans/2026-12-28-e3-e4-build.md` |
+| E4 (same brief) Programs, notes, tasks, calendar, focus timer | Built | same |
+| Android app and pairing (E3 in the first plan) | Not started | — |
+| Messaging, calls, other calendars (E4 in the first plan) | Not started | — |
 | E5 Remote session and encrypted delivery | Not started | — |
 | E6 Telephone gateway, sandbox booking | Not started | — |
 | E7 Security review, updates, recovery | Not started | — |
@@ -127,3 +129,11 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - Same independent reviewer, three rounds: 0 critical, 0 important; verdict "ready" each time. All code points fixed.
 - CPU: 10 runs and one of five minutes per state. Idle is under 1 % of one core everywhere. The earlier 5.26 % did not come back; someone using the window is the likely cause.
 - Pushed to `Vallidev` only. Next: the owner's own test with real Windows Hello prompts (checklist items 66 to 90), then their decision about merging.
+
+### 2026-12-28 and 29 — Languages, speech, and the first parts of E3 and E4
+
+- The owner approved speech models (1 GB) and Qwen3 4B (3 GB). Fetched, pinned and checked: `DEPENDENCY_REQUEST.md`.
+- Built: speech in English, Tamil and Tanglish in a process of its own; planner, programs, files with approved changes and undo, screen text; Tamil and Tanglish wordings for everyday requests.
+- Measured on 357 made-up commands, 100 public recordings of people and made-up speech: `benchmarks/results/`. Half of the commands were set aside and only scored, never read, while the rules were being improved.
+- An independent reviewer read E1b, E2 and every later change in rounds. All critical and important findings were fixed with tests: `superpowers/plans/2026-12-28-e3-e4-build.md`.
+- What the numbers say: typed commands and English speech work well, Tamil speech with mistakes, spoken Tanglish mostly not yet, and no model tried writes good Tamil.

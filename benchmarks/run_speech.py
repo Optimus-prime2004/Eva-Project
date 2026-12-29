@@ -232,20 +232,24 @@ def used(pid: int) -> tuple[float, float]:
     return memory.peak / 1e6, (times[2].value + times[3].value) / 1e7
 
 
-def measure(home: Path, clips: list[Clip], language: str) -> dict[str, object]:
+def measure(
+    home: Path, clips: list[Clip], language: str, only: list[str] | None = None
+) -> dict[str, object]:
     report: dict[str, object] = {}
     commands = {c.id: c for c in load()}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         bench = Bench(Path(folder), None)
-        for name in (*TRIED[language], "eva-automatic"):
+        chosen = {"en": "english", "ta": "tamil", "tg": "tanglish"}[language]  # in Settings
+        for name in only or (*TRIED[language], "eva-automatic", "eva-chosen"):
             ears = EvaRecogniser(home)
             rows: dict[str, list[dict[str, object]]] = defaultdict(list)
             gave_up = 0
             for clip in clips:
                 start = time.perf_counter()
                 try:
-                    if name == "eva-automatic":
-                        heard = ears.hear(clip.pcm, lambda: False, "auto").text
+                    if name in ("eva-automatic", "eva-chosen"):
+                        setting = "auto" if name == "eva-automatic" else chosen
+                        heard = ears.hear(clip.pcm, lambda: False, setting).text
                     else:
                         engine, spoken_in = ENGINES[name]
                         message = {"do": "hear", "engine": engine, "language": spoken_in}
@@ -274,7 +278,9 @@ def measure(home: Path, clips: list[Clip], language: str) -> dict[str, object]:
                     row["typed_kind"] = right_kind(want, typed)
                     row["kind"] = right_kind(want, got)
                     row["details"] = right_kind(want, got) and right_details(want, got)
-                    row["wrong_action"] = got.kind in ("reminder", "app") and not row["details"]
+                    row["wrong_action"] = (
+                        got.kind in ("reminder", "app") and not got.asked and not row["details"]
+                    )
                     if names := names_in(clip.said):
                         row["names"] = [
                             by_sound(n) in by_sound(heard) if language != "en"
@@ -321,12 +327,13 @@ def main() -> int:
     ask.add_argument("--recordings", type=Path, default=Path(r"D:\eva-speech\fleurs"))
     ask.add_argument("--most", type=int, default=24)
     ask.add_argument("--out", type=Path)
+    ask.add_argument("--only", nargs="*", help="eva-automatic, eva-chosen or a recogniser")
     args = ask.parse_args()
     if args.what == "people":
         clips = list(people(args.recordings, args.language, args.most))
     else:
         clips = list(made_up(args.home, args.language, args.most))
-    report = measure(args.home, clips, args.language)
+    report = measure(args.home, clips, args.language, args.only)
     if args.out:
         args.out.write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     return 0

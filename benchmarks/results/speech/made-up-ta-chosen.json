@@ -1,0 +1,1532 @@
+{
+ "eva-chosen": {
+  "peak_memory_mb": 339,
+  "gave_up": 0,
+  "processor_seconds_per_clip": 0.68,
+  "clean": {
+   "clips": 25,
+   "word_error_percent": 27.8,
+   "char_error_percent": 10.2,
+   "typed_kind": "24/25",
+   "kind": "9/25",
+   "details": "9/25",
+   "wrong_action": "0/25",
+   "seconds_median": 0.16
+  },
+  "fast": {
+   "clips": 13,
+   "word_error_percent": 21.9,
+   "char_error_percent": 10.8,
+   "typed_kind": "12/13",
+   "kind": "7/13",
+   "details": "7/13",
+   "wrong_action": "0/13",
+   "seconds_median": 0.15
+  },
+  "slow": {
+   "clips": 13,
+   "word_error_percent": 25.0,
+   "char_error_percent": 10.1,
+   "typed_kind": "12/13",
+   "kind": "7/13",
+   "details": "5/13",
+   "wrong_action": "1/13",
+   "seconds_median": 0.21
+  },
+  "noise 10 dB": {
+   "clips": 13,
+   "word_error_percent": 26.6,
+   "char_error_percent": 10.1,
+   "typed_kind": "12/13",
+   "kind": "6/13",
+   "details": "6/13",
+   "wrong_action": "0/13",
+   "seconds_median": 0.19
+  },
+  "noise 5 dB": {
+   "clips": 13,
+   "word_error_percent": 37.5,
+   "char_error_percent": 14.1,
+   "typed_kind": "12/13",
+   "kind": "3/13",
+   "details": "2/13",
+   "wrong_action": "1/13",
+   "seconds_median": 0.18
+  },
+  "rows": {
+   "clean": [
+    {
+     "said": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "heard": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "seconds": 1.6,
+     "length": 3.03,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      46
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நாளை காலை 10 மணிக்கு பில் அனுப்ப நினைவூட்டு",
+     "heard": "நாளை காலை 10 மணிக்கு பில் அனுப்ப நினைவூற்று",
+     "seconds": 0.19,
+     "length": 2.76,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      7
+     ],
+     "char": [
+      2,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "heard": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "seconds": 0.23,
+     "length": 3.48,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      50
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "மதியம் 12 மணிக்கு சாப்பிட நினைவூட்டு",
+     "heard": "மதியம் 12 மணிக்கு சாப்பிட நினைவட்டு",
+     "seconds": 0.16,
+     "length": 2.4,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      5
+     ],
+     "char": [
+      1,
+      40
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவூட்டு",
+     "heard": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவஓட்டு",
+     "seconds": 0.17,
+     "length": 2.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      1,
+      35
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "10 நிமிடம் கழித்து தேநீர் குடிக்க நினைவூட்டு",
+     "heard": "10 நிமிடம் கழிச்சு தேநீர் குடிக்க நினைவூட்டு",
+     "seconds": 0.17,
+     "length": 2.5,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      42
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நாளை நினைவூட்டு",
+     "heard": "நாளை நினைவட்டு",
+     "seconds": 0.09,
+     "length": 1.2,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      2
+     ],
+     "char": [
+      1,
+      14
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "நினைவூட்டல்கள் என்ன?",
+     "heard": "நினைவூட்டல்கள் என்ன",
+     "seconds": 0.09,
+     "length": 1.22,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      18
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நிறுத்து",
+     "heard": "நிறத்து",
+     "seconds": 0.05,
+     "length": 0.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      1
+     ],
+     "char": [
+      1,
+      8
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "கால்குலேட்டர் திற",
+     "heard": "கால் குள்ளேட்ட திற",
+     "seconds": 0.09,
+     "length": 1.13,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      5,
+      16
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "பிரவுசரை திற",
+     "heard": "பிரவசர தெர",
+     "seconds": 0.07,
+     "length": 0.85,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      4,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "குறிப்பு எழுது: பார்சல் பக்கத்து வீட்டில் இருக்கிறது",
+     "heard": "குறிப்பு எழுதும் பார்சல் பக்கத்து வீட்டில் இருக்கிறது",
+     "seconds": 0.17,
+     "length": 2.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      46
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "முட்டை வாங்க வேண்டும் என்று பட்டியலில் சேர்",
+     "heard": "முட்டை வாங்க வேண்டும் எந்து பட்டியலில் ச",
+     "seconds": 0.15,
+     "length": 2.13,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      5,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "25 நிமிடம் கவனம் டைமர் தொடங்கு",
+     "heard": "25 நிமிடம் கவனம் timer தொடங்கு",
+     "seconds": 0.18,
+     "length": 2.57,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      5,
+      37
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "என் குறிப்புகளை காட்டு",
+     "heard": "என் குறிப்புகளைக் காட்டு",
+     "seconds": 0.1,
+     "length": 1.31,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      2,
+      20
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "report.pdf எங்கே இருக்கு?",
+     "heard": "எங்க இருக்கும்",
+     "seconds": 0.1,
+     "length": 1.44,
+     "voice": "eva:ta",
+     "word": [
+      4,
+      4
+     ],
+     "char": [
+      12,
+      21
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "வாட்ஸ்அப்பில் திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "heard": "WhatsApp ல திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "seconds": 0.14,
+     "length": 1.92,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      4
+     ],
+     "char": [
+      12,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "அனிதாவுக்கு ஈமெயில் அனுப்பு",
+     "heard": "அனிதாவுக்கும் email அனுப்பு",
+     "seconds": 0.09,
+     "length": 1.34,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      3
+     ],
+     "char": [
+      7,
+      25
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழிபெயர்",
+     "heard": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழி பெயர்",
+     "seconds": 0.22,
+     "length": 3.41,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      5
+     ],
+     "char": [
+      0,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "நான் சமைக்க கற்றுக்கொள்கிறேன் என்பதை ஆங்கிலத்தில் மாற்று",
+     "heard": "நான் சமைக்கக் கத்துக் கொள்கிறேன் என்பதை ஆங்கிலத்தில் மாத்தள்",
+     "seconds": 0.22,
+     "length": 3.26,
+     "voice": "eva:ta",
+     "word": [
+      4,
+      6
+     ],
+     "char": [
+      8,
+      51
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க SQL query எழுது",
+     "heard": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க SQL விரி எழுதும்",
+     "seconds": 0.23,
+     "length": 3.51,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      7
+     ],
+     "char": [
+      7,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஒரு ஜோக் சொல்லு",
+     "heard": "ஒரு ஜோக் சொல்லு",
+     "seconds": 0.07,
+     "length": 0.78,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      3
+     ],
+     "char": [
+      0,
+      13
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "heard": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "seconds": 0.19,
+     "length": 2.93,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      41
+     ],
+     "typed_kind": false,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "நன்றி",
+     "heard": "நன்றி",
+     "seconds": 0.06,
+     "length": 0.69,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      5
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "heard": "எனக்கு சிறிய பதில்கள் பிடிக்கும் எந்த நினைவில் வை",
+     "seconds": 0.18,
+     "length": 2.55,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      7
+     ],
+     "char": [
+      3,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "fast": [
+    {
+     "said": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "heard": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "seconds": 0.19,
+     "length": 2.69,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      46
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "heard": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "seconds": 0.18,
+     "length": 2.79,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      50
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவூட்டு",
+     "heard": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவூட்டு",
+     "seconds": 0.15,
+     "length": 2.02,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நாளை நினைவூட்டு",
+     "heard": "நாளை நினைவூட்டு",
+     "seconds": 0.08,
+     "length": 0.94,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      14
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நிறுத்து",
+     "heard": "நிறுத்து",
+     "seconds": 0.06,
+     "length": 0.51,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      8
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "பிரவுசரை திற",
+     "heard": "பிரவசர தர",
+     "seconds": 0.06,
+     "length": 0.74,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      4,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "முட்டை வாங்க வேண்டும் என்று பட்டியலில் சேர்",
+     "heard": "முட்டை வாங்க வேண்டும் எந்து பட்டியலில் சே",
+     "seconds": 0.14,
+     "length": 1.9,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      4,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "என் குறிப்புகளை காட்டு",
+     "heard": "என் குறிப்புகளைக் காட்டு",
+     "seconds": 0.09,
+     "length": 1.06,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      2,
+      20
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "வாட்ஸ்அப்பில் திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "heard": "WhatsApp ல திவ்யாவுக்கு வணக்கம் சொல்ல",
+     "seconds": 0.13,
+     "length": 1.59,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      4
+     ],
+     "char": [
+      13,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழிபெயர்",
+     "heard": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழிபெயர்",
+     "seconds": 0.27,
+     "length": 2.48,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      5
+     ],
+     "char": [
+      0,
+      38
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க SQL query எழுது",
+     "heard": "ஒரே மாதிரி இமெல்களை கண்டுபிடிக்க சீக்வல்க் விர எழுது",
+     "seconds": 0.19,
+     "length": 2.77,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      7
+     ],
+     "char": [
+      14,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "heard": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "seconds": 0.18,
+     "length": 2.6,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      41
+     ],
+     "typed_kind": false,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "heard": "எனக்கு சிறிய படல் பிடிக்கும் என்ந்த நினைவில் வ",
+     "seconds": 0.15,
+     "length": 2.12,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      7
+     ],
+     "char": [
+      9,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ],
+   "slow": [
+    {
+     "said": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "heard": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "seconds": 0.29,
+     "length": 4.36,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      46
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "heard": "மாலை 5:30 மணிக்கு பிதியாவை அழைத்து வர நினைவூட்டு",
+     "seconds": 0.29,
+     "length": 4.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      50
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவூட்டு",
+     "heard": "இரவு 10 மணிக்கு கதவை போட்ட நினைவூட்டு",
+     "seconds": 0.21,
+     "length": 2.98,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      1,
+      35
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நாளை நினைவூட்டு",
+     "heard": "நாள நினைவுட்ட",
+     "seconds": 0.11,
+     "length": 1.32,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      3,
+      14
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "நிறுத்து",
+     "heard": "நிறுத்து",
+     "seconds": 0.06,
+     "length": 0.7,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      1
+     ],
+     "char": [
+      0,
+      8
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "பிரவுசரை திற",
+     "heard": "பவுசரத்தர",
+     "seconds": 0.09,
+     "length": 1.08,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      6,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "முட்டை வாங்க வேண்டும் என்று பட்டியலில் சேர்",
+     "heard": "மட்டை வாங்க வேண்டும் எந்து பட்டியலில் சேர்",
+     "seconds": 0.21,
+     "length": 3.05,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      3,
+      38
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "என் குறிப்புகளை காட்டு",
+     "heard": "என் குறிப்புக்களை காட்டு",
+     "seconds": 0.13,
+     "length": 1.61,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      2,
+      20
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "வாட்ஸ்அப்பில் திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "heard": "WhatsApp ல திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "seconds": 0.3,
+     "length": 2.89,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      4
+     ],
+     "char": [
+      12,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழிபெயர்",
+     "heard": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழி பெயர்",
+     "seconds": 0.32,
+     "length": 3.93,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      5
+     ],
+     "char": [
+      0,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க SQL query எழுது",
+     "heard": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க சீக்வல்க் விதி எழுதும்",
+     "seconds": 0.29,
+     "length": 4.59,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      7
+     ],
+     "char": [
+      15,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "heard": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "seconds": 0.27,
+     "length": 4.04,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      6
+     ],
+     "char": [
+      0,
+      41
+     ],
+     "typed_kind": false,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "heard": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "seconds": 0.21,
+     "length": 3.32,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      44
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 10 dB": [
+    {
+     "said": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "heard": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைத்த நினைவூட்டு",
+     "seconds": 0.2,
+     "length": 3.03,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      7
+     ],
+     "char": [
+      2,
+      46
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "heard": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "seconds": 0.23,
+     "length": 3.48,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      8
+     ],
+     "char": [
+      0,
+      50
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவூட்டு",
+     "heard": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவுட்டது",
+     "seconds": 0.19,
+     "length": 2.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      35
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "நாளை நினைவூட்டு",
+     "heard": "நாளை நினைவூட்டு",
+     "seconds": 0.1,
+     "length": 1.2,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      14
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நிறுத்து",
+     "heard": "தத்து",
+     "seconds": 0.05,
+     "length": 0.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      1
+     ],
+     "char": [
+      4,
+      8
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "பிரவுசரை திற",
+     "heard": "பிரம்சர தெர",
+     "seconds": 0.07,
+     "length": 0.85,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      5,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "முட்டை வாங்க வேண்டும் என்று பட்டியலில் சேர்",
+     "heard": "முட்டை வாங்க வேண்டும் எந்த பட்டியலில் செய்",
+     "seconds": 0.17,
+     "length": 2.13,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      5,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "என் குறிப்புகளை காட்டு",
+     "heard": "என் குறிப்புகளை காத்து",
+     "seconds": 0.11,
+     "length": 1.31,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      2,
+      20
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "வாட்ஸ்அப்பில் திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "heard": "வாட்ஸ்அப்பில்டிவி அவக்கு வணக்கம் சொல்ல",
+     "seconds": 0.3,
+     "length": 1.92,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      4
+     ],
+     "char": [
+      6,
+      38
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழிபெயர்",
+     "heard": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழி பெய",
+     "seconds": 0.24,
+     "length": 3.41,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      5
+     ],
+     "char": [
+      2,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க SQL query எழுது",
+     "heard": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க சீக்கல் வெறி எழுதும்",
+     "seconds": 0.23,
+     "length": 3.51,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      7
+     ],
+     "char": [
+      13,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "heard": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடும்",
+     "seconds": 0.2,
+     "length": 2.93,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      41
+     ],
+     "typed_kind": false,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "heard": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "seconds": 0.19,
+     "length": 2.55,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      7
+     ],
+     "char": [
+      0,
+      44
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    }
+   ],
+   "noise 5 dB": [
+    {
+     "said": "மாலை 4 மணிக்கு பல் மருத்துவரை அழைக்க நினைவூட்டு",
+     "heard": "மாலை 4 மணிக்கு பால் மருத்துவரை அழைக்க நினைவக்கு",
+     "seconds": 0.19,
+     "length": 3.03,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      7
+     ],
+     "char": [
+      4,
+      46
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "மாலை 5:30 மணிக்கு பிரியாவை அழைத்து வர நினைவூட்டு",
+     "heard": "மாலை 5:30 மணிக்கு சிரியாவை அழைத்து வர நினைவூட்டு",
+     "seconds": 0.22,
+     "length": 3.48,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      8
+     ],
+     "char": [
+      1,
+      50
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": false,
+     "wrong_action": true
+    },
+    {
+     "said": "இரவு 10 மணிக்கு கதவை பூட்ட நினைவூட்டு",
+     "heard": "இரவு 10 மணிக்கு கதவை கூட்ட நினை ட்டது",
+     "seconds": 0.18,
+     "length": 2.46,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      6
+     ],
+     "char": [
+      4,
+      35
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "நாளை நினைவூட்டு",
+     "heard": "நாளை நினைவூட்டு",
+     "seconds": 0.09,
+     "length": 1.2,
+     "voice": "eva:ta",
+     "word": [
+      0,
+      2
+     ],
+     "char": [
+      0,
+      14
+     ],
+     "typed_kind": true,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "நிறுத்து",
+     "heard": "இரு",
+     "seconds": 0.05,
+     "length": 0.46,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      1
+     ],
+     "char": [
+      7,
+      8
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "பிரவுசரை திற",
+     "heard": "நிரம்சர தெர",
+     "seconds": 0.07,
+     "length": 0.85,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      2
+     ],
+     "char": [
+      6,
+      11
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "முட்டை வாங்க வேண்டும் என்று பட்டியலில் சேர்",
+     "heard": "முட்டை வாங்க வேண்டும் எந்த பட்டியலில் செய்",
+     "seconds": 0.15,
+     "length": 2.13,
+     "voice": "eva:ta",
+     "word": [
+      2,
+      6
+     ],
+     "char": [
+      5,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "என் குறிப்புகளை காட்டு",
+     "heard": "என் குறிப்புகளை காத்து",
+     "seconds": 0.13,
+     "length": 1.31,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      3
+     ],
+     "char": [
+      2,
+      20
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "வாட்ஸ்அப்பில் திவ்யாவுக்கு வணக்கம் சொல்லு",
+     "heard": "WhatsApp ல த்வி அவக்கு வணக்கம் சொல்லு",
+     "seconds": 0.23,
+     "length": 1.92,
+     "voice": "eva:ta",
+     "word": [
+      4,
+      4
+     ],
+     "char": [
+      17,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "காலை வணக்கம் என்பதை ஆங்கிலத்தில் மொழிபெயர்",
+     "heard": "காலை வணக்கம் என்பதை ஆங்கிலத்தின் மொழி பெயர்",
+     "seconds": 0.22,
+     "length": 3.41,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      5
+     ],
+     "char": [
+      1,
+      38
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஒரே மாதிரி இமெயில்களை கண்டுபிடிக்க SQL query எழுது",
+     "heard": "ஒரே மாதிரி இமெல்களை கண்டுபிடிக்க சீக்கல் இ எழுது",
+     "seconds": 0.22,
+     "length": 3.51,
+     "voice": "eva:ta",
+     "word": [
+      3,
+      7
+     ],
+     "char": [
+      10,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    },
+    {
+     "said": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடு",
+     "heard": "ஆரோக்கியமான காலை உணவுக்கு மூன்று யோசனைகள் கொடும்",
+     "seconds": 0.21,
+     "length": 2.93,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      6
+     ],
+     "char": [
+      2,
+      41
+     ],
+     "typed_kind": false,
+     "kind": true,
+     "details": true,
+     "wrong_action": false
+    },
+    {
+     "said": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினைவில் வை",
+     "heard": "எனக்கு சிறிய பதில்கள் பிடிக்கும் என்று நினையில் வை",
+     "seconds": 0.18,
+     "length": 2.55,
+     "voice": "eva:ta",
+     "word": [
+      1,
+      7
+     ],
+     "char": [
+      1,
+      44
+     ],
+     "typed_kind": true,
+     "kind": false,
+     "details": false,
+     "wrong_action": false
+    }
+   ]
+  }
+ }
+}
