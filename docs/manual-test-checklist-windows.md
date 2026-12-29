@@ -245,7 +245,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e
 | 124 | Say "Open calculator". When the approval window is up, first say "yes", then approve it there | The spoken yes approves nothing. After your approval Calculator opens and Eva says "Done." | |
 | 125 | Without clapping again say "What is my day like?", then "That's all" | An answer, then "Alright.", and the Reactor goes away | |
 | 126 | Clap twice and say nothing | After a few seconds Eva goes back to waiting | |
-| 127 | Ask for something long. While Eva talks, press the square on the Reactor. Do it again and clap twice | It is silent at once, both times | |
+| 127 | Ask for something long. While Eva talks, press the square on the Reactor. Do it again and press **Win+Alt+V** | It is silent at once, both times. Claps don't count while Eva talks, so that its own voice can't wake it | |
 | 128 | Clap twice, then press **Win+L** | The Reactor is gone and the microphone sign too. In a normal folder Eva listens again only after you unlock Eva itself | |
 | 129 | Clap twice and say "Stop listening completely" | "The microphone is off now", and Windows' sign is gone. Claps do nothing | |
 | 130 | Switch it on again. Work for an hour with music, typing and talking nearby | Count how often Eva wakes by itself. Tell us the number and what the sound was | |
