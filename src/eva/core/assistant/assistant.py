@@ -100,7 +100,8 @@ NO_APP = (
 ONLY_OPENS = "I can open programs, but not close or remove them."
 _CLOSES = re.compile(
     r"\b(?:close|kill|quit|exit|uninstall|shut|remove|delete|terminate|get rid of|mood[ui]\w*|"
-    r"niru[th]+[ui]\w*|stop pann\w*)\b|^\W*(?:please )?(?:stop|end)\b|மூடு|நிறுத்து|குளோஸ்",
+    r"niru[th]+[ui]\w*|(?:stop|off) pann\w*)\b|"
+    r"^\W*(?:please |can you |could you )*(?:stop|end)\b|மூடு|நிறுத்து|நிறுத்த வேண்டும்|குளோஸ்",
     re.I,
 )
 NOT_AVAILABLE_LABEL = "Not available yet"

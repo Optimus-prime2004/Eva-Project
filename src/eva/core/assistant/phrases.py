@@ -239,7 +239,7 @@ _NO_AT_ALL = (
         re.I,
     ),
     re.compile(
-        r"வேண்டாம்|வேணாம்|வேண்டா(?![\u0b80-\u0bff])|வேணா(?![\u0b80-\u0bff])|வேண்டியதில்|கூடாது|"
+        r"வேண்டா|வேணா(?!லும்)|வேண்டியதில்|கூடாது|"
         r"இல்ல(?!ம்(?![\u0b80-\u0bff])|த்த(?!ா))|(?:நிறுத்த|நீக்க)(?:ு|ி|வும்)|"
         r"தவிர்(?!க்க(?![\u0b80-\u0bff]))|ரத்து|"
         r"தேவையில்|அவசியமில்|"
@@ -250,7 +250,7 @@ _NO_AT_ALL = (
         r"\bv(?:e|ae|ee)nda++(?!i?k|y)\w*|\bv(?:e|ae)na+(?:[mn]\w*)?\b|\bveena+m\w*|\bvaa?nd?aam\b|"
         r"\w[ae]v(?:e|ae|ee)n(?:da+|a+m)\w*|\btheva\w*ill\w*|"
         r"\b(?:cancel|stop) pann(?!a\b|an)\w*|\bniru[th]+[ui]\w*|\bthooki[dr]u|\bvitt?u[dr]u|"
-        r"k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)\b|\bed?u(?:th|dh)u[dr]u|"
+        r"k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)(?:ng[ae]|m?ma|p?pa|d[ai])?\b|\bed?u(?:th|dh)u[dr]u|"
         r"(?:pann|\bpan|\b(?:seiy?|seyy?|vai?k*|vek*|th[ior]+a?k*|thurak*|anupp?|padu?th*|pod|serkk?|ezhupp?|"
         r"niruth*|thodang|arambik*|sollu?|kud|kodu?))(?:i?d+)?a+(?:(?:dh|th|d)h?(?:a|e|ae|ay|ey|(?:ee|i|aa)ng?\w*|"
         r"(?:ee|aadhi|i)\w*)|ma+l?)\b",
@@ -261,7 +261,7 @@ _NO_AT_ALL = (
 # "remind me to cancel the order" is about the order. The rest are words that only end like a no.
 _NOT_A_NO = re.compile(
     r"\b(?:do\s?n['\u2019]?t|(?:do|must|should|can) ?not|(?:mustn|shouldn|can)['\u2019]?t|never) "
-    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+|\b(?:panama|anupama)\b|\b(?:cancel|stop) panna\b|"
+    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+|\b(?:panama|anupama)\b|\b(?:cancel|stop) panna\b(?! so[nl])|"
     r"\bremind me to (?:stop|cancel|skip|drop|avoid|quit|ignore|leave|remove|delete|turn off|switch off)\b|"
     r"(?<![\u0b80-\u0bff])(?:மாத|நாம|பாத|நாத|ராம)(?![\u0b80-\u0bff])",
     re.I,

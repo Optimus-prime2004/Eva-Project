@@ -211,6 +211,7 @@ def test_a_secret_beside_code_is_found(line: str) -> None:
         "token = request.headers.get('X-Token') or 'none'",
         "password = configure(widget, 'password')",
         "password = prompt('Password', 'Enter it')",
+        "password = getpass('password', 'Enter it')",
         "password = translate('password', 'Passwort')",
         "token = parts[1] if ok else 'nothing'",
         "token = cookies.get('token', '/admin')",

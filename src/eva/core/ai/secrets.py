@@ -189,7 +189,7 @@ _FALLBACK = re.compile(
     # os.getenv("PW", "x"), data.get("password", "x"), config.get("db", "pw", fallback="x")
     rf"""(?i)(?:[\w$.]*env[\w$.]*|config)\(\s{{0,40}}["'][^"'\r\n]{{0,100}}["'],"""
     rf"""\s{{0,40}}(?:default\s*=\s*)?{_ANY}|"""
-    rf"""[\w$.]*(?:get(?!text)\w*|pop|setdefault|fetch|value)\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
+    rf"""[\w$.]*(?:get(?!text|pass)\w*|pop|setdefault|fetch|value)\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
     rf"""[\w$.]+\([^()\r\n]{{0,100}},\s{{0,40}}(?:default|fallback)\s*=\s*{_ANY}|"""
     # os.getenv("PW") or "x", os.environ["PW"] if there else "x"
     r"""[\w$.]+(?:[(\[][^()\[\]\r\n]{0,100}[)\]])?\s{0,20}"""
