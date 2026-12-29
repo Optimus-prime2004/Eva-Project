@@ -424,6 +424,7 @@ class ToolsDesk(QObject):
         self, workspace_id: str, path: str, done: Callable[[Attachment | None, str], None]
     ) -> None:
         """Read a file on another thread: a PDF may take a while."""
+        self._end_reading()  # only the newest counts, and who asked for the one before is told
         self._opening += 1
         now = self._opening
         try:
@@ -458,10 +459,13 @@ class ToolsDesk(QObject):
         self.stop_finding()
         self._opening += 1
         self._now_busy(opens=False)
+        self._end_reading()
+        self.screen.cancel()
+
+    def _end_reading(self) -> None:
         reader, self._reader = self._reader, None
         if reader is not None:
             reader(None, "Stopped. The file wasn't opened.")
-        self.screen.cancel()
 
     # -- changing a file --------------------------------------------------------------------------
 

@@ -27,6 +27,12 @@ EXPLAIN = (
 )
 
 
+def _stopped_at(at: int, count: int) -> str:
+    if at == 0:
+        return "I stopped before the first step, and did nothing."
+    return f"I stopped at step {at} of {count}, and did nothing after it."
+
+
 class StepRunner(QObject):
     def __init__(self, controller: DesktopController) -> None:
         super().__init__(controller)
@@ -37,6 +43,7 @@ class StepRunner(QObject):
         self._origin = Origin.LOCAL_UI
         self._request = ""  # the approval this step waits for
         self._answers = False  # a model is writing this step's answer, or files are looked for
+        self._looks = False  # a project, or the newest error, is looked for
         self._next: Callable[[], None] | None = None  # what follows once Eva has finished talking
         self._place: Workspace | None = None  # the project found on the way
         controller.approvals_changed.connect(self._look)
@@ -55,12 +62,24 @@ class StepRunner(QObject):
             self._controller.say(f"I'll do this in {len(steps)} steps: {listed}.")
         self._go(0)
 
-    def cancel(self) -> bool:
-        """Whatever was still to come isn't done. Whether anything was."""
-        left = self._at + 1 < len(self._steps)
+    def cancel(self) -> None:
+        """Whatever was still to come isn't done."""
         self._round += 1
-        self._steps, self._request, self._answers, self._next = (), "", False, None
-        return left
+        self._steps, self._request, self._next = (), "", None
+        self._answers = self._looks = False
+
+    def interrupt(self) -> str:
+        """The owner breaks in: what was still to come isn't done, as after a new message. Where
+        that was, or ""."""
+        count = len(self._steps)
+        begun = self._at + (self._next is None)  # else this one waits for Eva to finish talking
+        self.cancel()
+        return _stopped_at(begun, count) if begun < count else ""
+
+    def dropped(self) -> None:
+        """What this step waited for was ended: by a file opened meanwhile, or with the AI."""
+        if self._answers or self._looks:
+            self._stop("")
 
     def _later(self, what: Callable[[], None]) -> None:
         """After what Eva is saying now: the next words would cut it off."""
@@ -78,7 +97,7 @@ class StepRunner(QObject):
 
     def _go(self, at: int) -> None:
         self._at = at
-        self._request, self._answers = "", False
+        self._request, self._answers, self._looks = "", False, False
         self._later(lambda: self._begin(self._steps[at]))
 
     def _begin(self, step: Step) -> None:
@@ -88,6 +107,7 @@ class StepRunner(QObject):
             def found(places: list[Workspace], problem: str) -> None:
                 if self._round != now:
                     return
+                self._looks = False
                 if len(places) == 1:
                     self._place = places[0]
                     controller.say(self._numbered(f"I found it: {places[0].name}."))
@@ -98,6 +118,7 @@ class StepRunner(QObject):
                 else:
                     self._stop(problem)
 
+            self._looks = True
             controller.tools.find_project(step, found)
         elif step.kind == ERROR:
             self._explain(now)
@@ -122,6 +143,7 @@ class StepRunner(QObject):
         def found(place: Workspace | None, path: str, problem: str) -> None:
             if self._round != now:
                 return
+            self._looks = False  # the file it opens now is its own
             if place is None:
                 self._stop(problem)
                 return
@@ -140,6 +162,7 @@ class StepRunner(QObject):
             if turn.job is None:
                 self._stop("")
 
+        self._looks = True
         controller.tools.find_error(self._place, found)
 
     def _numbered(self, text: str) -> str:
@@ -182,7 +205,7 @@ class StepRunner(QObject):
     def _stop(self, why: str) -> None:
         at, count = self._at + 1, len(self._steps)
         self.cancel()
-        rest = f"I stopped at step {at} of {count}, and did nothing after it." if count > 1 else ""
+        rest = _stopped_at(at, count) if count > 1 else ""
         said = " ".join(filter(None, (why, rest)))
         if said:
             self._later(lambda: self._controller.say(said))

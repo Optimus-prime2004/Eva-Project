@@ -30,6 +30,12 @@ class FakeHost(Host):
         self.asked: list[tuple[bool, int]] = []
         self.name = ""
         self.breaks = self.ended = False
+        self.up = True
+        self.limits: list[float | None] = []
+
+    @property
+    def running(self) -> bool:
+        return self.up
 
     def ask(
         self,
@@ -38,6 +44,7 @@ class FakeHost(Host):
         canceled: Callable[[], bool],
         longest: float | None = None,
     ) -> tuple[dict[str, Any], bytes]:
+        self.limits.append(longest)
         if self.breaks:
             raise VoiceError(VoiceProblem.FAILED)
         self.asked.append((message["new"], len(sound) // len(tone(1))))
@@ -153,3 +160,13 @@ def test_a_stalled_detector_never_keeps_the_microphone_open(
     assert not again.feed(tone(3000))
     assert time.monotonic() - began < 3
     again.close()
+
+
+def test_a_new_process_gets_time_to_load_the_model(host: FakeHost) -> None:
+    words = WakeWords(host)
+    words.feed(tone(3000))
+    assert host.limits[-1] == wake._LONGEST
+    host.up = False  # it stalled and was ended
+    words.reset()
+    words.feed(tone(3000))
+    assert host.limits[-1] == wake._LOADING > wake._LONGEST

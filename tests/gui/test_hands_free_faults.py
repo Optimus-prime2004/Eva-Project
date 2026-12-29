@@ -63,8 +63,9 @@ def test_a_quick_control_that_failed_ends_the_rest(tools: Tools, pc: FakePc, qtb
     assert tools.controller.pending() == []
 
 
-def heard_whole(eva: Talk) -> list[tuple[str, bool]]:
-    """What the speakers play from now on, and whether it was heard to its end."""
+def heard_whole(eva: Talk, long: str = "") -> list[tuple[str, bool]]:
+    """What the speakers play from now on, and whether it was heard to its end. What has ``long``
+    in it takes until somebody interrupts."""
     log: list[tuple[str, bool]] = []
 
     def play(
@@ -72,7 +73,8 @@ def heard_whole(eva: Talk) -> list[tuple[str, bool]]:
         stopped: Callable[[], bool] = lambda: False,
         at: Callable[[float], None] = lambda _s: None,
     ) -> bool:  # fmt: skip
-        text, end = eva.room.voices.said[-1], time.monotonic() + 0.3
+        text = eva.room.voices.said[-1]
+        end = time.monotonic() + (30 if long and long in text else 0.3)
         while time.monotonic() < end:
             if stopped():
                 log.append((text, False))
@@ -120,7 +122,182 @@ def test_stop_while_a_step_is_spoken_ends_the_rest(
     assert not eva.controller.steps.running and eva.controller.pending() == []
 
 
+@pytest.mark.parametrize("how", ["wake", "headphones", "end", "talk"])
+def test_who_interrupts_eva_between_steps_ends_the_rest(
+    launcher: object, eva: Talk, until: Until, qtbot: QtBot, how: str
+) -> None:
+    """Small controls run at once here, so the next step would be done, not only asked about."""
+    ready(eva, until)
+    controller = eva.controller
+    assert controller.set_setting("pc.quick", True)
+    if how == "headphones":
+        eva.set("hands.headphones", True)
+        until(lambda: controller.hands.microphone_open)
+    controller.hands.activate()
+    until(lambda: listening(eva))
+    log = heard_whole(eva, long="It's")
+    controller.hands._set_stage(Stage.THINKING)
+    controller.steps.start(
+        (Step("do", "what time is it"), Step("do", "volume up", acts=True)), Origin.LOCAL_VOICE
+    )
+    until(lambda: any("It's" in part for part in eva.room.voices.said))
+    until(lambda: controller.voice.speaking)
+    if how == "wake":
+        controller.hands.activate("wake")
+    elif how == "headphones":
+        eva.room.say("what about the weather")
+        until(lambda: not controller.voice.speaking)
+    elif how == "end":
+        controller.hands.end()
+    else:
+        controller.voice.listen()  # Talk is held
+    until(lambda: any("It's" in text and not whole for text, whole in log))
+    qtbot.wait(400)
+    assert eva.core._pc._controls.log == []  # type: ignore[attr-defined]
+    assert not controller.steps.running
+    assert any("stopped at step 1 of 2" in m.text for m in controller.messages)
+
+
+def test_opening_a_file_ends_the_steps_and_says_so(tools: Tools, pc: FakePc, qtbot: QtBot) -> None:
+    place = tools.open_folder()
+    tools.model.waits = True
+    controller = tools.controller
+    controller.steps.start(
+        (Step("do", "what is the capital of France"), Step("do", "open calculator", acts=True)),
+        Origin.LOCAL_UI,
+    )
+    qtbot.waitUntil(lambda: controller.ai.busy, timeout=3000)
+    controller.attach(place.id, "report march.txt")
+    qtbot.waitUntil(lambda: "stopped at step 1 of 2" in shown(tools), timeout=3000)
+    assert not controller.steps.running and not controller.busy
+
+
+@pytest.mark.parametrize("wish", ["file", "project"])
+def test_opening_a_file_during_a_search_ends_the_steps(
+    tools: Tools, pc: FakePc, qtbot: QtBot, wish: str
+) -> None:
+    tools.open_folder()
+    controller, go = tools.controller, threading.Event()
+    controller.tools._worker.submit(lambda: go.wait(3))
+    controller.send(
+        "find the file invoice.txt, then open calculator"
+        if wish == "file"
+        else "find my Python project, then open calculator"
+    )
+    qtbot.waitUntil(lambda: controller.tools.busy, timeout=3000)
+    controller.opened("")  # a file that was being read already
+    go.set()
+    qtbot.waitUntil(lambda: "stopped at step 1 of 2" in shown(tools), timeout=3000)
+    assert not controller.steps.running and not controller.busy
+
+
+def test_a_file_opened_while_another_is_read_is_told_to_the_first(tools: Tools) -> None:
+    place = tools.open_folder()
+    told: list[str] = []
+    tools.controller.attach(place.id, "report march.txt", told.append)
+    tools.controller.attach(place.id, "report march.txt")
+    assert told and "wasn't opened" in told[0]
+
+
+def test_ai_switched_off_ends_the_steps(tools: Tools, pc: FakePc, qtbot: QtBot) -> None:
+    tools.model.waits = True
+    controller = tools.controller
+    controller.steps.start(
+        (Step("do", "what is the capital of France"), Step("do", "open calculator", acts=True)),
+        Origin.LOCAL_UI,
+    )
+    qtbot.waitUntil(lambda: controller.ai.busy, timeout=3000)
+    assert controller.set_setting("ai.provider", "off")
+    qtbot.waitUntil(lambda: "stopped at step 1 of 2" in shown(tools), timeout=3000)
+    assert not controller.steps.running and controller.pending() == []
+
+
+def test_a_conversation_goes_on_when_its_answer_was_dropped(
+    launcher: object, eva: Talk, until: Until
+) -> None:
+    ready(eva, until)
+    eva.core.settings.set("ai.provider", "ollama")
+    eva.core.settings.set("ai.model", "fake:1b")
+    eva.model.waits = True
+    controller = eva.controller
+    controller.hands.activate()
+    until(lambda: listening(eva))
+    controller.hands._set_stage(Stage.THINKING)
+    controller.steps.start(
+        (Step("do", running.EXPLAIN), Step("do", "open chrome", acts=True)), Origin.LOCAL_VOICE
+    )
+    until(lambda: controller.ai.busy)
+    controller.opened("I read the text in the part you picked.")
+    until(said(eva, "stopped at step 1 of 2"))
+    until(lambda: listening(eva))
+
+
+def test_nothing_starts_after_eva_was_closed(
+    launcher: object, eva: Talk, until: Until, qtbot: QtBot
+) -> None:
+    ready(eva, until)
+    controller = eva.controller
+    controller.hands.activate()
+    until(lambda: listening(eva))
+    eva.room.speakers.waits = True
+    controller.hands._set_stage(Stage.THINKING)
+    controller.steps.start(
+        (Step("do", "what time is it"), Step("do", "open chrome", acts=True)), Origin.LOCAL_VOICE
+    )
+    until(lambda: controller.voice.speaking)
+    count = len(controller.messages)
+    controller.shutdown()
+    qtbot.wait(300)
+    assert len(controller.messages) == count and not controller.steps.running
+
+
 # -- a conversation --------------------------------------------------------------------------------
+
+
+def test_private_mode_clears_what_was_heard(eva: Talk, until: Until) -> None:
+    ready(eva, until)
+    eva.controller.hands.activate()
+    until(lambda: listening(eva))
+    eva.room.say("remind me to see the clinic tomorrow at 5 pm")
+    until(lambda: bool(eva.controller.pending()))
+    overlay = eva.window.hands
+    assert "clinic" in overlay.heard.text()
+    eva.controller.set_private(True)
+    assert "clinic" not in overlay.heard.text() + overlay.answer.text() + overlay.captions.text()
+
+
+def test_a_new_conversation_ends_evas_question(
+    launcher: object, eva: Talk, until: Until, qtbot: QtBot
+) -> None:
+    ready(eva, until)
+    eva.controller.hands.activate()
+    until(lambda: listening(eva))
+    eva.room.recogniser.confidence = 0.4
+    eva.room.say("open chrome")
+    until(said(eva, "I heard: open chrome"))
+    until(lambda: listening(eva))
+    eva.room.recogniser.confidence = 0.9
+    eva.controller.new_conversation()
+    eva.room.say("yes")
+    qtbot.wait(600)
+    assert eva.controller.pending() == []
+
+
+def test_in_private_mode_a_television_doesnt_keep_eva_listening(eva: Talk, until: Until) -> None:
+    ready(eva, until)
+    eva.controller.set_private(True)
+    until(lambda: eva.controller.hands.microphone_open)
+    eva.controller.hands.activate()
+    until(lambda: listening(eva))
+    eva.room.recogniser.confidence = 0.4
+    told: list[str] = []
+    eva.controller.hands.said.connect(lambda who, words: told.append(words) if who == "eva" else 0)
+    eva.room.say("some talk on the television")
+    until(lambda: bool(told))
+    until(lambda: listening(eva))
+    eva.room.say("more talk on the television")
+    until(lambda: eva.controller.hands.stage is Stage.STANDBY)
+    assert len(told) == 1
 
 
 def test_in_private_mode_an_unsure_sentence_is_not_shown(eva: Talk, until: Until) -> None:

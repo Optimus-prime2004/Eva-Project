@@ -282,6 +282,7 @@ class DesktopController(QObject):
         self.ticked.connect(self.tools.tick)
         self.voice = VoiceDesk(kit or VoiceKit(), self)
         self.voice.listening_changed.connect(self._listening)
+        self.voice.interrupted.connect(self.interrupted)
         self.voice.speaking_changed.connect(lambda _on: self._refresh_presence())
         self.voice.understood.connect(self._understood)
         self.voice.problem.connect(self.voice_problem)
@@ -339,6 +340,7 @@ class DesktopController(QObject):
         self._closed = True
         self._timer.stop()
         self._settle.stop()
+        self.steps.cancel()  # before the voice ends: the next step waits for that
         self.hands.close()
         self.voice.close(goodbye=goodbye)
         self.ai.close()
@@ -837,6 +839,7 @@ class DesktopController(QObject):
         self.ai.cancel()
         self.tools.stop_finding()
         self._clear_answer()
+        self.steps.dropped()
 
     def _aloud(self, text: str) -> None:
         """Say a reply, if the owner wants that or talks with Eva. In Private mode nothing is
@@ -849,6 +852,7 @@ class DesktopController(QObject):
         """Start again: the core forgets any unanswered question and starts a new session, and
         the screen clears. Requests already waiting for approval stay in their windows."""
         self.steps.cancel()
+        self.hands.moved_on()
         self._drop_answer()
         self.tools.cancel()
         self.voice.hush()
@@ -906,6 +910,12 @@ class DesktopController(QObject):
             self.say(f"Stopped.{done}")
         self._after_control()
 
+    def interrupted(self) -> None:
+        """The owner breaks in while Eva speaks: shown, not said, because now they talk."""
+        if where := self.steps.interrupt():
+            self.messages.append(ChatMessage("eva", where))
+            self.conversation_changed.emit()
+
     def refuse_pending(self) -> bool:
         waiting = self.pending()
         for view in waiting:
@@ -952,8 +962,8 @@ class DesktopController(QObject):
             self.hands.sync()
             self.tools.look_for_programs()
         else:
-            self.hands.forget()
             self.steps.cancel()
+            self.hands.forget()
             self.tools.cancel()
             self._drop_answer()
 
@@ -979,7 +989,9 @@ class DesktopController(QObject):
         if key == "*" or key.startswith(("voice.", "hands.")):
             self.hands.configure(self._hands_settings())
         if key == "ai.provider" and self.setting(key) == "off":
+            self._drop_answer()
             self.ai.release()
+            self.hands.follow()
 
     @property
     def muted(self) -> bool:
@@ -1183,6 +1195,7 @@ class DesktopController(QObject):
             self.say(ANSWER_STOPPED)
         if said:
             self.say(said)
+        self.hands.follow()
         self._refresh_presence()
         self.workspace_changed.emit()
         self.activity_changed.emit()

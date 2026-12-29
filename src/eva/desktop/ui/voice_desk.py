@@ -118,6 +118,7 @@ class Caption:
 
 class VoiceDesk(QObject):
     listening_changed = Signal(bool)
+    interrupted = Signal()  # Talk is held: the owner breaks in
     speaking_changed = Signal(bool)
     sound = Signal(object)  # list[float]: each band of the voice now, 0 to 1
     caption = Signal(object)  # Caption, or None when nothing is being said
@@ -261,6 +262,7 @@ class VoiceDesk(QObject):
         if not self.may_listen:
             self.problem.emit(PROBLEM_TEXT[VoiceProblem.NOT_ALLOWED])
             return False
+        self.interrupted.emit()
         self.hush()  # talking interrupts Eva
         self._hold += 1
         turn, hold = self._turn, self._hold

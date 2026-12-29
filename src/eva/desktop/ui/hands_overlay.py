@@ -335,12 +335,14 @@ class HandsOverlay(QWidget):
 
     def _show_answer(self, *_: object) -> None:
         c = self._controller
+        if self._hides():
+            self._forget()
+            self._fit()
+            return
         if not c.hands.active:
             return
         last = c.messages[-1] if c.messages else None
         text = c.answer or (last.plain if last is not None and last.author == "eva" else "")
-        if self._hides():
-            text = ""
         parts = (part if kind is None else CODE for kind, part in blocks(text))
         self._show(self.answer, _short(" ".join(parts)))
         if self.captions.text():

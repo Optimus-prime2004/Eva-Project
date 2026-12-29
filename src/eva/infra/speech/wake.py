@@ -27,6 +27,7 @@ _SEND = 4  # pieces looked at together
 _AFTER = 24  # quiet pieces until it stops looking
 _LEAST = 90.0  # quieter than this is silence in any room
 _LONGEST = 2.0  # seconds one look may take. It takes a few hundredths
+_LOADING = 15.0  # the same, when its process has to start first
 _AGAIN = 10.0  # seconds until a detector that broke is tried again
 
 
@@ -74,7 +75,10 @@ class WakeWords:
             return False
         try:
             answer, _ = self._host.ask(
-                {"do": "wake", "new": not self._begun}, sound, self._canceled, _LONGEST
+                {"do": "wake", "new": not self._begun},
+                sound,
+                self._canceled,
+                _LONGEST if self._host.running else _LOADING,
             )
         except VoiceError:
             if self._canceled():

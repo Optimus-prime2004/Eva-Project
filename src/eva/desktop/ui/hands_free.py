@@ -82,6 +82,10 @@ class Assistant(Protocol):
 
     @property
     def private(self) -> bool: ...
+    def interrupted(self) -> None:
+        """The owner breaks in on what Eva says: more steps of a request don't follow."""
+        ...
+
     @property
     def name_aloud(self) -> str:
         """The owner's name, or "" in Private mode or when there is none."""
@@ -317,6 +321,7 @@ class HandsFree(QObject):
         if self.active:
             if self.stage in (Stage.SPEAKING, Stage.GREETING):
                 self._listen()
+                self._eva.interrupted()
                 self._voice.hush()
             return True
         going = ear is not None and (self._ear is ear or ear.ended)
@@ -348,6 +353,7 @@ class HandsFree(QObject):
         was = self.active
         self._drop()
         if was:
+            self._eva.interrupted()
             self._voice.hush()
         if not self._voice.may_listen:
             self._close_line()
@@ -490,6 +496,7 @@ class HandsFree(QObject):
         if event is Event.STARTED:
             if self.stage in (Stage.SPEAKING, Stage.GREETING):  # only with headphones on
                 self._set_stage(Stage.LISTENING)
+                self._eva.interrupted()
                 self._voice.hush()
             return
         if self.stage is not Stage.LISTENING:
@@ -574,13 +581,15 @@ class HandsFree(QObject):
         if waiting and kind is Said.YES:
             self._still_there()
             return
-        self._missed = 0
+        hidden = kind is Said.REQUEST and result.confidence < SURE and self._eva.private
+        if not hidden:
+            self._missed = 0
         if waiting:
             self._hear(_Ear(self._taker(math.inf)))
         self.said.emit("you", result.text.strip())
         self._set_stage(Stage.THINKING)
         unsure, self._unsure = self._unsure, ""
-        if kind is Said.REQUEST and result.confidence < SURE and self._eva.private:
+        if hidden:
             self._not_caught(stage)  # what was heard isn't shown in Private mode
         elif (
             stage is Stage.APPROVAL or (about and kind is Said.NO)
