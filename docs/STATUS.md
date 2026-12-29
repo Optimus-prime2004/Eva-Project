@@ -154,5 +154,7 @@ Wake phrase, telling voices apart, camera, cloud AI, connections to other calend
 | M20 | Working out what a misheard command meant runs in the window's own thread | With about 200 programs the window can stand still for up to 0.15 s, once per misheard sentence |
 | M21 | With the wake phrase on and no microphone connected, Eva starts the wake detector again every 15 s before it finds that out | A little processor time until a microphone is there. The wake model isn't on this PC yet |
 | M22 | After the wake detector stalled, the microphone's thread waits up to 15 s while it loads again | Claps and words aren't noticed meanwhile. A lock still closes the microphone at once |
+| M23 | A message typed while Eva is still talking drops its waiting closing words, such as "Several projects fit" | The words don't show; no action is affected |
+| M24 | Calling Eva while a step waits for its approval ends the steps after it, but that approval stays open | "I stopped at step 1 of 2" is true, but could confuse |
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

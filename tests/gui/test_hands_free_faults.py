@@ -196,8 +196,8 @@ def test_why_eva_stopped_is_shown_even_when_interrupted(
     until(lambda: bool(controller.pending()))
     until(lambda: controller.voice.speaking)
     controller.deny(controller.pending()[0].id)
-    if controller.voice.speaking:
-        controller.hands.activate("wake")
+    assert controller.voice.speaking
+    controller.hands.activate("wake")
     until(lambda: any("stopped at step 2 of 2" in m.text for m in controller.messages))
 
 
@@ -292,6 +292,13 @@ def test_nothing_starts_after_eva_was_closed(
     controller.shutdown()
     qtbot.wait(300)
     assert len(controller.messages) == count and not controller.steps.running
+
+
+def test_the_idle_timer_ends_with_eva(eva: Talk, until: Until) -> None:
+    ready(eva, until)
+    until(eva.controller.idle_timer.isActive)
+    eva.controller.shutdown()
+    assert not eva.controller.idle_timer.isActive()  # it leads to the settings, closed by then
 
 
 # -- a conversation --------------------------------------------------------------------------------

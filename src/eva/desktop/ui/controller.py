@@ -340,6 +340,7 @@ class DesktopController(QObject):
         self._closed = True
         self._timer.stop()
         self._settle.stop()
+        self.idle_timer.stop()
         self.steps.cancel()  # before the voice ends: the next step waits for that
         self.hands.close()
         self.voice.close(goodbye=goodbye)
