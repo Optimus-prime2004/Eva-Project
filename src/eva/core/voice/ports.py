@@ -48,6 +48,10 @@ class SpeechToText(Protocol):
         "tanglish". The words as they were said, never a translation."""
         ...
 
+    def prepare(self, language: str) -> None:
+        """Load what the next ``hear`` will need, so that it answers sooner. May do nothing."""
+        ...
+
     def release(self) -> None: ...
 
 
@@ -95,11 +99,20 @@ class TextToSpeech(Protocol):
 
 
 class ActivationDetector(Protocol):
-    """A wake phrase or a clap. Nothing in this build implements it: that would mean listening all
-    the time, which needs the owner's separate decision. When one exists it may only start
-    listening, exactly like holding Talk; it can't identify anyone or approve anything."""
+    """A wake phrase or two claps, listened for only while the owner has that switched on. It may
+    only start a conversation, exactly like pressing a key; it can't identify anyone or approve
+    anything, and keeps no sound."""
 
     def feed(self, pcm: bytes) -> bool: ...
+    def reset(self) -> None:
+        """Forget what was heard so far."""
+        ...
+
+
+class WakePhrases(ActivationDetector, Protocol):
+    """A small model made for a few phrases. It has memory of its own to give back."""
+
+    def close(self) -> None: ...
 
 
 PROBLEM_TEXT: dict[VoiceProblem, str] = {

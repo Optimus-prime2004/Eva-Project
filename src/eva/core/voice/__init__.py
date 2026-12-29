@@ -10,6 +10,7 @@ from eva.core.voice.ports import (
     Voice,
     VoiceError,
     VoiceProblem,
+    WakePhrases,
     Word,
 )
 from eva.core.voice.sound import Spectrum, level, scaled, speech_only
@@ -26,6 +27,7 @@ __all__ = [
     "Voice",
     "VoiceError",
     "VoiceProblem",
+    "WakePhrases",
     "Word",
     "first_short",
     "language_code",

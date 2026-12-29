@@ -177,6 +177,41 @@ class Microphone:
             raise VoiceError(VoiceProblem.NOT_ALLOWED)
         if not held():
             raise VoiceError(VoiceProblem.NOTHING_HEARD)
+        said = bytearray()
+        end = time.monotonic() + most
+
+        def piece(pcm: bytes) -> None:
+            said.extend(pcm)
+            heard(pcm)
+
+        try:
+            self._run(allowed, lambda: held() and time.monotonic() < end, piece, device, opened)
+        except BaseException:
+            forget(said)
+            raise
+        return said
+
+    def listen(
+        self,
+        allowed: Callable[[], bool],
+        heard: Callable[[bytes], None],
+        *,
+        device: str = "",
+        opened: Callable[[], None] = lambda: None,
+    ) -> None:
+        """Hand over every 50 ms of sound for as long as ``allowed``. Keeps nothing itself."""
+        if not allowed():
+            raise VoiceError(VoiceProblem.NOT_ALLOWED)
+        self._run(allowed, lambda: True, heard, device, opened)
+
+    def _run(
+        self,
+        allowed: Callable[[], bool],
+        goes_on: Callable[[], bool],
+        heard: Callable[[bytes], None],
+        device: str,
+        opened: Callable[[], None],
+    ) -> None:
         api, handle = self._api, c_void_p()
         names = self.devices()
         if not names:
@@ -189,8 +224,6 @@ class Microphone:
         size, room = sizeof(Header), int(RATE * _PIECE_SECONDS) * 2
         rooms = [ctypes.create_string_buffer(room) for _ in range(6)]
         headers = [Header(ctypes.cast(r, c_void_p).value, room) for r in rooms]
-        said = bytearray()
-        fine = False
         try:
             for header in headers:
                 if (
@@ -201,8 +234,8 @@ class Microphone:
             if api.waveInStart(handle) != 0:
                 raise VoiceError(VoiceProblem.BLOCKED)
             opened()
-            end, turn, last = time.monotonic() + most, 0, time.monotonic()
-            while held() and time.monotonic() < end:
+            turn, last = 0, time.monotonic()
+            while goes_on():
                 if not allowed():
                     raise VoiceError(VoiceProblem.NOT_ALLOWED)
                 header = headers[turn]
@@ -212,7 +245,6 @@ class Microphone:
                     time.sleep(0.01)
                     continue
                 piece = rooms[turn].raw[: header.recorded]
-                said += piece
                 heard(piece)
                 header.flags &= ~_DONE
                 if api.waveInAddBuffer(handle, byref(header), size) != 0:
@@ -220,16 +252,12 @@ class Microphone:
                 turn, last = (turn + 1) % len(headers), time.monotonic()
             if not allowed():
                 raise VoiceError(VoiceProblem.NOT_ALLOWED)
-            fine = True
-            return said
         finally:
             api.waveInReset(handle)
             for header, buffer in zip(headers, rooms, strict=True):
                 api.waveInUnprepareHeader(handle, byref(header), size)
                 ctypes.memset(buffer, 0, room)
             api.waveInClose(handle)
-            if not fine:
-                forget(said)
 
 
 def forget(sound: bytearray) -> None:

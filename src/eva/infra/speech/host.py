@@ -92,6 +92,9 @@ class Engines:
             self._ears[name] = found
         return self._ears[name]
 
+    def load(self, message: dict[str, Any]) -> None:
+        self._recogniser(str(message["engine"]), str(message.get("language", "")))
+
     def hear(self, message: dict[str, Any], pcm: bytes) -> dict[str, Any]:
         recogniser = self._recogniser(str(message["engine"]), str(message.get("language", "")))
         stream = recogniser.create_stream()
@@ -152,6 +155,9 @@ def main() -> None:
                 engines = Engines(sys.argv[1])
             if message["do"] == "hear":
                 write(answers, {"ok": True, **engines.hear(message, sound)})
+            elif message["do"] == "load":
+                engines.load(message)
+                write(answers, {"ok": True})
             elif message["do"] == "say":
                 facts, pcm = engines.say(message)
                 write(answers, {"ok": True, **facts}, pcm)

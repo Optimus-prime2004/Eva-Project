@@ -71,8 +71,11 @@ from eva.core.application import (
 )
 from eva.core.domain.models import JsonValue, Origin
 from eva.core.domain.states import RequestState
+from eva.core.voice.claps import ClapSettings
+from eva.core.voice.session import Stage
 from eva.desktop.ui.ai_desk import AiDesk, LocalModel
 from eva.desktop.ui.file_desk import FileDesk
+from eva.desktop.ui.hands_free import HandsFree, HandsSettings
 from eva.desktop.ui.orb import Look, Orb, OrbState
 from eva.desktop.ui.screen_desk import ScreenDesk
 from eva.desktop.ui.tools_desk import Found, ToolsDesk
@@ -277,6 +280,9 @@ class DesktopController(QObject):
         self.voice.speaking_changed.connect(lambda _on: self._refresh_presence())
         self.voice.understood.connect(self._understood)
         self.voice.problem.connect(self.voice_problem)
+        self.hands = HandsFree(self.voice, self, self)
+        self.hands.stage_changed.connect(self._hands_stage)
+        self.hands.problem.connect(self.voice_problem)
         self.settings_changed.connect(self._follow_settings)
         self._presence = OrbState.READY
         self._timer = QTimer(self)
@@ -325,6 +331,7 @@ class DesktopController(QObject):
         self._closed = True
         self._timer.stop()
         self._settle.stop()
+        self.hands.close()
         self.voice.close(goodbye=goodbye)
         self.ai.close()
         self.files.close()
@@ -690,7 +697,7 @@ class DesktopController(QObject):
             self._set_presence(OrbState.LOCKDOWN if self._core.lockdown else OrbState.LOCKED)
         elif self._core.paused:
             self._set_presence(OrbState.PAUSED)
-        elif self.voice.listening:
+        elif self.voice.listening or self.hands.stage is Stage.LISTENING:
             self._set_presence(OrbState.LISTENING)
         elif self.ai.busy or self.tools.busy:
             self._set_presence(OrbState.PROCESSING)
@@ -814,9 +821,11 @@ class DesktopController(QObject):
         self._clear_answer()
 
     def _aloud(self, text: str) -> None:
-        """Say a reply, if the owner wants that. In Private mode nothing is said."""
+        """Say a reply, if the owner wants that or talks with Eva. In Private mode nothing is
+        said."""
         if not self._core.private and not self.paused and not self.locked:
-            self.voice.speak(text)
+            self.voice.speak(text, trial=self.hands.active and self.hands.speaks)
+        self.hands.follow()
 
     def new_conversation(self, *, temporary: bool = False) -> None:
         """Start again: the core forgets any unanswered question and starts a new session, and
@@ -853,13 +862,61 @@ class DesktopController(QObject):
         self.voice.chime("recognised")
         self.send(text, Origin.LOCAL_VOICE)
 
+    # What a conversation by voice needs (hands_free.Assistant).
+
+    def hear(self, words: str) -> None:
+        self.voice.chime("recognised")
+        self.send(words, Origin.LOCAL_VOICE)
+
+    def stop_all(self) -> None:
+        busy = self.busy or self.voice.speaking or bool(self.pending())
+        self._silence()
+        canceled = self._core.stop()
+        if busy:
+            done = f" {_requests(canceled)} canceled." if canceled else ""
+            self.say(f"Stopped.{done}")
+        self._after_control()
+
+    def refuse_pending(self) -> bool:
+        waiting = self.pending()
+        for view in waiting:
+            self.deny(view.id)
+        return bool(waiting)
+
+    def microphone_off(self) -> None:
+        self.set_setting("voice.microphone", False)
+
+    @property
+    def busy(self) -> bool:
+        return self.ai.busy or self.tools.busy
+
+    @property
+    def awaiting_approval(self) -> bool:
+        return bool(self.pending())
+
+    @property
+    def name_aloud(self) -> str:
+        return "" if self._core.private else self.display_name() or ""
+
+    @property
+    def silent(self) -> bool:
+        return self.muted or self._core.private
+
+    def _hands_stage(self, stage: Stage) -> None:
+        if stage is Stage.STANDBY and not self.voice.speaking and self.hands.speaks:
+            self.voice.make_ready([self.hands.greeting(), "Alright."])
+        self._refresh_presence()
+
     def _follow_controls(self) -> None:
         """Lock, Pause and Stop reach what can be heard, recorded or written before all else."""
         is_open = not (self._core.locked or self._core.paused)
         if not is_open:
             self.files.forget()
         self.voice.set_open(is_open)
-        if not is_open:
+        if is_open:
+            self.hands.sync()
+        else:
+            self.hands.forget()
             self.tools.cancel()
             self._drop_answer()
 
@@ -881,6 +938,8 @@ class DesktopController(QObject):
         if key == "*" or key.startswith(("voice.", "sound.")):
             self.voice.configure(self._voice_settings())
             self.voice.set_open(not (self._core.locked or self._core.paused))
+        if key == "*" or key.startswith(("voice.", "hands.")):
+            self.hands.configure(self._hands_settings())
         if key == "ai.provider" and self.setting(key) == "off":
             self.ai.release()
 
@@ -901,6 +960,25 @@ class DesktopController(QObject):
             self.voice.silence()
         self.set_setting("voice.speak", speak)
         self.set_setting("sound.on", sounds)
+
+    def _hands_settings(self) -> HandsSettings:
+        def on(key: str) -> bool:
+            return self.setting(f"hands.{key}") is True
+
+        def number(key: str) -> int:
+            value = self.setting(f"hands.{key}")
+            return value if isinstance(value, int) else 0
+
+        return HandsSettings(
+            wake=on("wake"),
+            clap=on("clap"),
+            follow=on("follow"),
+            speak=on("speak"),
+            headphones=on("headphones"),
+            silence=number("silence") / 1000,
+            window=float(number("window")),
+            claps=ClapSettings(number("clap_level"), number("clap_gap") / 1000),
+        )
 
     def _voice_settings(self) -> VoiceSettings:
         def text(key: str) -> str:
@@ -1077,6 +1155,8 @@ class DesktopController(QObject):
     def say(self, text: str, *, done: bool = False, found: tuple[Found, ...] = ()) -> None:
         self.messages.append(ChatMessage("eva", text, done=done, found=found))
         self.conversation_changed.emit()
+        if self.hands.active:  # a conversation by voice hears how it went
+            self._aloud(text.removeprefix("Approved once. "))
 
     # -- approvals ------------------------------------------------------------------------
 
@@ -1502,6 +1582,10 @@ class DesktopController(QObject):
         self.approvals_changed.emit()
         self.activity_changed.emit()
         self._refresh_presence()
+
+
+def _requests(count: int) -> str:
+    return f"{count} request{'s' if count != 1 else ''}"
 
 
 def _approved_text(view: RequestView | None) -> str:

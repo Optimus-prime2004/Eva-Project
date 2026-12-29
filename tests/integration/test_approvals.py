@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -428,3 +428,36 @@ def test_activity_never_contains_reminder_text(svc: Svc) -> None:
     assert MARKER not in repr(rows)
     assert [r.event.decision for r in rows[:2]] == ["requested", "approved"]
     assert rows[-1].event.outcome == "completed" and rows[-1].event.receipt_id
+
+
+# -- spoken requests ----------------------------------------------------------------------
+
+
+def spoken(svc: Svc) -> Submitted:
+    ctx = PolicyContext(Origin.LOCAL_VOICE, False, False, svc.clock.now(), ZONE)
+    due = utc_iso(svc.clock.now() + timedelta(minutes=30))
+    params = {"text": "Call the bank", "due_at_utc": due, "zone": ZONE}
+    result = svc.approvals.submit(ActionProposal("reminder.create", 1, params), ctx, SESSION)
+    assert isinstance(result, Submitted), result
+    return result
+
+
+def test_a_spoken_request_is_approved_in_the_window_and_runs(svc: Svc) -> None:
+    sub = spoken(svc)
+    assert svc.request(sub.request.id).origin is Origin.LOCAL_VOICE
+    result = svc.run(sub)
+    assert result.state is S.COMPLETED, result
+    assert [r.title for r in svc.reminders()] == ["Call the bank"]
+
+
+@pytest.mark.parametrize("ask", [spoken, lambda svc: svc.submit()])
+@pytest.mark.parametrize("origin", [o for o in Origin if o is not Origin.LOCAL_UI])
+def test_only_the_approval_window_approves(
+    svc: Svc, ask: Callable[[Svc], Submitted], origin: Origin
+) -> None:
+    sub = ask(svc)
+    ctx = PolicyContext(origin, False, False, svc.clock.now(), ZONE)
+    result = svc.approvals.approve(sub.request.id, sub.request.content_digest, ctx)
+    assert (result.ok, result.code) == (False, "origin_not_allowed")
+    assert svc.state(sub.request.id) is S.PENDING_APPROVAL
+    assert svc.reminders() == []

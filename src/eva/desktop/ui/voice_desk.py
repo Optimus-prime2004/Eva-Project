@@ -8,9 +8,11 @@ was recorded lives in memory until it is understood, and is then overwritten.
 from __future__ import annotations
 
 import threading
+import time
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -27,6 +29,7 @@ from eva.core.voice import (
     Voice,
     VoiceError,
     VoiceProblem,
+    WakePhrases,
     first_short,
     pick_voice,
     pieces,
@@ -37,6 +40,8 @@ from eva.core.voice import (
 from eva.desktop.ui.sounds import clip
 from eva.desktop.ui.worker import Worker
 
+ECHO = 0.35  # seconds a room goes on sounding after Eva stops
+KNOWN = 8  # short sentences kept ready
 SURE = 0.6  # below this the owner checks the words before they are sent
 
 
@@ -65,6 +70,14 @@ class Recorder(Protocol):
         device: str = "",
         opened: Callable[[], None] = ...,
     ) -> bytearray: ...
+    def listen(
+        self,
+        allowed: Callable[[], bool],
+        heard: Callable[[bytes], None],
+        *,
+        device: str = "",
+        opened: Callable[[], None] = ...,
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -73,6 +86,7 @@ class VoiceKit:
     microphone: Recorder | None = None
     voices: TextToSpeech | None = None
     recogniser: SpeechToText | None = None
+    wake: Callable[[], WakePhrases] | None = None  # makes the detector, when its model is here
 
 
 @dataclass(frozen=True)
@@ -127,6 +141,10 @@ class VoiceDesk(QObject):
         self.speaking = False
         self.voices: list[Voice] = []
         self._looked = False
+        self._sounding = 0  # how many sounds Eva is playing now
+        self._sounded = 0.0  # when the last one ended
+        self._guard = threading.Lock()
+        self._known: dict[tuple[str, str, int], Speech] = {}
 
     # -- what is possible -------------------------------------------------------------------------
 
@@ -189,7 +207,36 @@ class VoiceDesk(QObject):
         if was.sounds and not settings.sounds:
             self._chime += 1
 
+    @property
+    def kit(self) -> VoiceKit:
+        return self._kit
+
+    @property
+    def is_open(self) -> bool:
+        return self._open
+
+    @property
+    def talking(self) -> bool:
+        """Talk is held."""
+        return self._held.is_set()
+
+    def hears_itself(self) -> bool:
+        """Whether the microphone could pick up Eva's own sound now. Asked from any thread."""
+        return self._sounding > 0 or time.monotonic() - self._sounded < ECHO
+
+    @contextmanager
+    def _heard_by_all(self) -> Iterator[None]:
+        with self._guard:
+            self._sounding += 1
+        try:
+            yield
+        finally:
+            with self._guard:
+                self._sounding -= 1
+                self._sounded = time.monotonic()
+
     def _release(self) -> None:
+        self._known.clear()  # they may hold the owner's name
         for engine in (self._kit.recogniser, self._kit.voices):
             if engine is not None:
                 engine.release()
@@ -296,10 +343,38 @@ class VoiceDesk(QObject):
 
     # -- speaking ---------------------------------------------------------------------------------
 
+    def make_ready(self, texts: Sequence[str]) -> None:
+        """Make a few short sentences before they are needed, so that they are said at once."""
+        engine, settings = self._kit.voices, self.settings
+        if engine is None or not self._open:
+            return
+        turn = self._turn
+
+        def work() -> None:
+            known = self.voices or engine.voices()
+            for text in texts[:KNOWN]:
+                voice = pick_voice(known, settings.voice, text)
+                if voice is None or self._turn != turn or not self._open:
+                    return
+                key = (text, voice.id, settings.speed)
+                if key not in self._known:
+                    speech = engine.say(text, voice.id, settings.speed, lambda: not self._open)
+                    if self._open and len(self._known) < 3 * KNOWN:
+                        self._known[key] = speech
+
+        self._mouth.submit(work)  # if it fails, the sentence is made when it is needed
+
+    def _made(
+        self, engine: TextToSpeech, part: str, voice: Voice, speed: int, stopped: Callable[[], bool]
+    ) -> Speech:
+        return self._known.get((part, voice.id, speed)) or engine.say(
+            part, voice.id, speed, stopped
+        )
+
     def speak(self, text: str, *, trial: bool = False) -> None:
-        """Say ``text``, without what must not be heard. ``trial``: the preview in Settings, also
-        while speaking is off. Nothing is said while Talk is held: the microphone would hear it,
-        and Eva's own words could pass for the owner's."""
+        """Say ``text``, without what must not be heard. ``trial``: also while speaking replies is
+        off, for the preview in Settings and a conversation by voice. Nothing is said while Talk is
+        held: the microphone would hear it, and Eva's own words could pass for the owner's."""
         if self._held.is_set() or self.listening:
             return
         engine, speakers, settings = self._kit.voices, self._kit.speakers, self.settings
@@ -330,7 +405,7 @@ class VoiceDesk(QObject):
                     speech = (
                         made.result()
                         if made
-                        else engine.say(part, voice.id, settings.speed, stopped)
+                        else self._made(engine, part, voice, settings.speed, stopped)
                     )
                     if i + 1 < len(ready):
                         after, its_voice = ready[i + 1]
@@ -374,7 +449,8 @@ class VoiceDesk(QObject):
 
         sound = scaled(speech.pcm, self.settings.volume)
         device = self.settings.output
-        speakers.play(sound, speech.rate, device=device, stopped=stopped, at=at)
+        with self._heard_by_all():
+            speakers.play(sound, speech.rate, device=device, stopped=stopped, at=at)
 
     def _said(self, turn: int, bands: list[float], now: Caption) -> None:
         if self._turn == turn and self.speaking:
@@ -408,13 +484,14 @@ class VoiceDesk(QObject):
 
         def work() -> None:
             sound = clip(name, event)
-            speakers.play(
-                scaled(sound.pcm, settings.sound_volume),
-                sound.rate,
-                channels=sound.channels,
-                device=settings.output,
-                stopped=lambda: self._chime != turn,
-            )
+            with self._heard_by_all():
+                speakers.play(
+                    scaled(sound.pcm, settings.sound_volume),
+                    sound.rate,
+                    channels=sound.channels,
+                    device=settings.output,
+                    stopped=lambda: self._chime != turn,
+                )
 
         self._bell.submit(work)
 

@@ -24,7 +24,7 @@ def tone(seconds: float, loud: int) -> array[int]:
 
 
 def room(seconds: float, loud: int, seed: int = 1) -> array[int]:
-    noise = random.Random(seed)  # noqa: S311 - made-up room noise
+    noise = random.Random(seed)
     return array("h", [int(noise.gauss(0, loud)) for _ in range(int(RATE * seconds))])
 
 

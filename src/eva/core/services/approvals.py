@@ -20,12 +20,14 @@ from eva.core.domain.models import (
     Approval,
     ApprovalMethod,
     Decision,
+    Origin,
     digest_material,
 )
 from eva.core.domain.states import TRANSITIONS, RequestState, check_transition
 from eva.core.ids import new_id
 from eva.core.policy.decisions import Clarify, Deny, Offer, PolicyContext, PolicyDecision
 from eva.core.policy.engine import PolicyEngine
+from eva.core.policy.registry import ASKED_HERE
 from eva.core.ports import Store, Tx
 from eva.core.services.activity import ActivityRecorder
 from eva.core.services.executors import Executor
@@ -242,7 +244,8 @@ class ApprovalService:
             if self._expired(request, now, mono):
                 self._close(tx, request, RequestState.EXPIRED, now, "expired", None)
                 return ApprovalResult(False, "expired")
-            if ctx.origin is not request.origin:
+            # Only the approval window approves, and only what was asked for at this PC.
+            if ctx.origin is not Origin.LOCAL_UI or request.origin not in ASKED_HERE:
                 return ApprovalResult(False, "origin_not_allowed")
             if ctx.paused or ctx.locked or ctx.needs_setup:
                 code = "paused" if ctx.paused else "locked" if ctx.locked else "setup_needed"

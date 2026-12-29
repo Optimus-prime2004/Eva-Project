@@ -316,6 +316,12 @@ _SECURITY = {
     "screen.read": "A part of the screen you picked was read on this PC",
     "voice.microphone_on": "Push to talk switched on",
     "voice.microphone_off": "Push to talk switched off",
+    "hands.wake_on": "Listening for the wake phrase switched on",
+    "hands.wake_off": "Listening for the wake phrase switched off",
+    "hands.clap_on": "Listening for two claps switched on",
+    "hands.clap_off": "Listening for two claps switched off",
+    "pc.quick_on": "Quick controls without asking switched on",
+    "pc.quick_off": "Quick controls without asking switched off",
     "ai.local_on": "Local AI switched on",
     "ai.off": "AI switched off",
 }

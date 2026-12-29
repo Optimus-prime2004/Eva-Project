@@ -3,10 +3,14 @@ device, and nothing runs outside this process."""
 
 from __future__ import annotations
 
+import math
+import random
 import threading
 import time
+from array import array
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from queue import Empty, SimpleQueue
 
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QColor, QImage
@@ -16,6 +20,7 @@ from eva.core.application import ModelError, ModelInfo, ModelProblem, Reply
 from eva.core.voice import RATE, Heard, Speech, Voice, VoiceError, VoiceProblem, Word
 from eva.desktop.ui.voice_desk import VoiceKit
 
+QUIET = bytes(1600)  # 50 ms
 LOUD = b"\x00\x20\x00\xe0" * 40  # a square wave
 
 
@@ -141,6 +146,38 @@ class FakeMicrophone:
         self.last = bytearray(LOUD * (RATE // 80))
         return self.last
 
+    line: SimpleQueue[bytes] = field(default_factory=SimpleQueue)
+    lines: int = 0  # how often it was opened to stay open
+
+    def listen(
+        self,
+        allowed: Callable[[], bool],
+        heard: Callable[[bytes], None],
+        *,
+        device: str = "",
+        opened: Callable[[], None] = lambda: None,
+    ) -> None:
+        """Hands over what a test puts in ``line``, else quiet. Runs faster than real time."""
+        if not allowed():
+            raise VoiceError(VoiceProblem.NOT_ALLOWED)
+        self.lines += 1
+        self.open_now = True
+        opened()
+        try:
+            while allowed():
+                try:
+                    heard(self.line.get_nowait())
+                except Empty:
+                    heard(QUIET)
+                    time.sleep(0.01)
+        finally:
+            self.open_now = False
+        raise VoiceError(VoiceProblem.NOT_ALLOWED)
+
+    def hears(self, pcm: bytes) -> None:
+        for at in range(0, len(pcm), len(QUIET)):
+            self.line.put(pcm[at : at + len(QUIET)])
+
 
 @dataclass
 class FakeRecogniser:
@@ -152,7 +189,14 @@ class FakeRecogniser:
 
     def hear(self, pcm: bytes, canceled: Callable[[], bool], language: str = "auto") -> Heard:
         self.asked.append(language)
-        return Heard(self.text, self.confidence)
+        text = self.next.pop(0) if self.next else self.text
+        return Heard(text, self.confidence)
+
+    next: list[str] = field(default_factory=list)  # what it hears, one after another
+    prepared: int = 0
+
+    def prepare(self, language: str) -> None:
+        self.prepared += 1
 
     released: int = 0
 
@@ -187,16 +231,64 @@ class FakeVoices:
         return Speech(LOUD * 200, RATE, (Word(0.0, 0, len(text.split()[0])),))
 
 
+SPEECH = LOUD * (RATE // 100)  # 0.8 s
+
+
+def _claps() -> bytes:
+    whole = array("h", bytes(2 * RATE * 2))
+    rng = random.Random(3)
+    for at in (0.6, 1.0):
+        for n in range(800):
+            value = int(rng.uniform(-1, 1) * 15_000 * math.exp(-n / 130))
+            whole[int(at * RATE) + n] = value
+    return whole.tobytes()
+
+
+CLAPS = _claps()
+
+
+@dataclass
+class FakeWake:
+    """Wakes on the pieces that are exactly ``WAKE_SOUND``."""
+
+    fed: int = 0
+    closed: int = 0
+
+    def feed(self, pcm: bytes) -> bool:
+        self.fed += 1
+        return pcm == WAKE_SOUND
+
+    def reset(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed += 1
+
+
+WAKE_SOUND = b"\x01\x00" * 800
+
+
 @dataclass
 class Room:
     speakers: FakeSpeakers = field(default_factory=FakeSpeakers)
     microphone: FakeMicrophone = field(default_factory=FakeMicrophone)
     recogniser: FakeRecogniser = field(default_factory=FakeRecogniser)
     voices: FakeVoices = field(default_factory=FakeVoices)
+    wake: FakeWake | None = None
 
     @property
     def kit(self) -> VoiceKit:
-        return VoiceKit(self.speakers, self.microphone, self.voices, self.recogniser)
+        wake = self.wake
+        make = None if wake is None else lambda: wake
+        return VoiceKit(self.speakers, self.microphone, self.voices, self.recogniser, make)
+
+    def say(self, words: str) -> None:
+        """Somebody says this into the room. The recogniser will hear exactly these words."""
+        self.recogniser.next.append(words)
+        self.microphone.hears(SPEECH + QUIET * 60)
+
+    def clap_twice(self) -> None:
+        self.microphone.hears(CLAPS)
 
 
 @dataclass

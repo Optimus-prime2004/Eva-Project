@@ -33,11 +33,13 @@ SOUND_EVENTS = (
 AI_PROVIDERS = ("off", "ollama")
 MICROPHONE = "voice.microphone"
 SCREEN = "screen.on"
-SENSES = (MICROPHONE, SCREEN)  # switching one on needs the owner
+WAKE, CLAP = "hands.wake", "hands.clap"  # the microphone stays open while Eva waits
+QUICK = "pc.quick"  # small, reversible controls of this PC without asking each time
+SENSES = (MICROPHONE, SCREEN, WAKE, CLAP, QUICK)  # switching one on needs the owner
 _MODEL = re.compile(r"[A-Za-z0-9][\w.\-/]{0,80}(?::[\w.\-]{1,60})?")
 _DEVICE = re.compile(r"[^\x00-\x1f]{0,64}")
 # Appearance and behaviour that say nothing about the owner: only a lock keeps them from changing.
-_OPEN = ("ui.", "ai.", "voice.", "sound.", "core.")
+_OPEN = ("ui.", "ai.", "voice.", "sound.", "core.", "hands.")
 TEXT_SCALES = (90, 100, 112, 125)
 _POSITION_LIMIT = 100_000
 
@@ -133,6 +135,20 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "ai.keep_minutes": _choice(KEEP_MINUTES),
     MICROPHONE: _bool,
     SCREEN: _bool,
+    WAKE: _bool,
+    CLAP: _bool,
+    QUICK: _bool,
+    "hands.follow": _bool,
+    "hands.speak": _bool,
+    "hands.headphones": _bool,
+    "hands.silence": _whole(500, 2500),  # ms without a word that end a sentence
+    "hands.window": _whole(4, 30),  # seconds Eva waits for the next one
+    "hands.clap_level": _whole(1, 5),
+    "hands.clap_gap": _whole(300, 1200),  # ms
+    "hands.size": _choice(("compact", "large", "full")),
+    "hands.on_top": _bool,
+    "hands.pos": _position,
+    "ui.autostart": _bool,
     "voice.input": _text(_DEVICE),
     "voice.output": _text(_DEVICE),
     "voice.language": _choice(LANGUAGES),
@@ -175,6 +191,20 @@ DEFAULTS: dict[str, JsonValue] = {
     "ai.keep_minutes": 5,
     MICROPHONE: False,
     SCREEN: False,
+    WAKE: False,
+    CLAP: False,
+    QUICK: False,
+    "hands.follow": False,
+    "hands.speak": True,
+    "hands.headphones": False,
+    "hands.silence": 900,
+    "hands.window": 8,
+    "hands.clap_level": 3,
+    "hands.clap_gap": 700,
+    "hands.size": "large",
+    "hands.on_top": True,
+    "hands.pos": None,
+    "ui.autostart": False,
     "voice.input": "",  # empty: the one Windows uses
     "voice.output": "",
     "voice.language": "auto",
@@ -218,6 +248,8 @@ def _history(key: str, value: JsonValue) -> str:
     """The history entry for this change, or "" for the many that don't matter there."""
     if key == MICROPHONE:
         return "voice.microphone_on" if value is True else "voice.microphone_off"
+    if key in (WAKE, CLAP, QUICK):
+        return f"{key}_{'on' if value is True else 'off'}"
     if key == SCREEN:
         return "screen.on" if value is True else "screen.off"
     if key == "ai.provider":

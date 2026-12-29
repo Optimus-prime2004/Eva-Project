@@ -332,6 +332,12 @@ class EvaRecogniser:
                     text = english
         return Heard(text, plausible(text, seconds))
 
+    def prepare(self, language: str) -> None:
+        wanted = {"english": (("whisper", "en"),), "auto": (("tamil", ""), ("whisper", ""))}
+        for engine, spoken_in in wanted.get(language, (("tamil", ""),)):
+            question = {"do": "load", "engine": engine, "language": spoken_in}
+            self.host.ask(question, b"", lambda: False)
+
     def release(self) -> None:
         self.host.stop()
 
