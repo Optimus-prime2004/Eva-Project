@@ -83,6 +83,7 @@ def _position(value: JsonValue) -> bool:
     )
 
 
+HANDS_HOTKEY = "Win+Alt+V"
 KEEP_MINUTES = (0, 1, 5, 15, 30)  # how long a model stays in memory after an answer
 
 
@@ -138,6 +139,7 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     WAKE: _bool,
     CLAP: _bool,
     QUICK: _bool,
+    "hands.hotkey": valid_hotkey,
     "hands.follow": _bool,
     "hands.speak": _bool,
     "hands.headphones": _bool,
@@ -148,7 +150,6 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "hands.size": _choice(("compact", "large", "full")),
     "hands.on_top": _bool,
     "hands.pos": _position,
-    "ui.autostart": _bool,
     "voice.input": _text(_DEVICE),
     "voice.output": _text(_DEVICE),
     "voice.language": _choice(LANGUAGES),
@@ -194,6 +195,7 @@ DEFAULTS: dict[str, JsonValue] = {
     WAKE: False,
     CLAP: False,
     QUICK: False,
+    "hands.hotkey": HANDS_HOTKEY,
     "hands.follow": False,
     "hands.speak": True,
     "hands.headphones": False,
@@ -204,7 +206,6 @@ DEFAULTS: dict[str, JsonValue] = {
     "hands.size": "large",
     "hands.on_top": True,
     "hands.pos": None,
-    "ui.autostart": False,
     "voice.input": "",  # empty: the one Windows uses
     "voice.output": "",
     "voice.language": "auto",

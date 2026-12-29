@@ -68,11 +68,13 @@ from eva.infra.storage.store import (
     stored_key_check,
 )
 from eva.infra.windows.apps import WindowsApps
+from eva.infra.windows.autostart import Autostart, start_command
 from eva.infra.windows.ocr import WindowsReader
 from eva.infra.windows.system import describe_pc, window_areas
 from eva.infra.workspace import LocalFolders
 
 HOTKEY_ID = 0xE7A1
+HANDS_HOTKEY_ID = 0xE7A2
 WATCH_AGAIN_MS = 30_000  # Windows can refuse for a while just after the owner signs in
 NO_HOTKEY = -1  # an event filter that is not there for a shortcut
 # The event loop ends with this only when the owner confirmed a factory reset. Nothing else
@@ -289,7 +291,7 @@ def compose(
     if use_tray and QSystemTrayIcon.isSystemTrayAvailable():
         tray = EvaTray(
             controller, window.bring_to_front, window.overlay.toggle, leave, window.unlock,
-            window.pause_or_resume,
+            window.pause_or_resume, window.converse,
         )  # fmt: skip
         tray.show()
         window.set_hide_on_close(True)
@@ -415,6 +417,26 @@ def _wire_hotkey(app: QApplication, composition: Composition) -> None:
             )
             log_event("hotkey.refused", hotkey=text)
 
+    talk_key = GlobalHotkey(HANDS_HOTKEY_ID)
+    talk_filter = HotkeyEventFilter(HANDS_HOTKEY_ID, window.converse)
+    app.installNativeEventFilter(talk_filter)
+    talking = window.settings_page.hands
+
+    def apply_talk(text: str) -> None:
+        done = talk_key.register(int(window.winId()), text)
+        talking.set_talk_key_status(
+            f"Press {text} to talk with Eva, and again to end it."
+            if done
+            else f"Windows refused {text}. Another app may be using it. Choose another shortcut."
+        )
+        log_event("hotkey.registered" if done else "hotkey.refused", hotkey=text)
+
+    talk_choice = composition.core.settings.get("hands.hotkey")
+    apply_talk(talk_choice if isinstance(talk_choice, str) else "")
+    talking.talk_key_changed.connect(apply_talk)
+    composition.shutdown_hooks.append(talk_key.unregister)
+    composition.shutdown_hooks.append(lambda: app.removeNativeEventFilter(talk_filter))
+
     choice = composition.core.settings.get("ui.hotkey")
     apply(choice if isinstance(choice, str) else "")
     window.settings_page.hotkey_changed.connect(apply)
@@ -511,6 +533,7 @@ def run_app(argv: list[str]) -> int:
         # From here the database and the log are closed, and no other Eva can start until unlock.
         if code == RESET_EXIT:
             report = _reset_files(layout)
+            _starts_with_windows(layout, demo=DEMO_FLAG in argv).set(False)
             if report.complete and credentials:
                 _forget_credentials(credentials)
             code, notice = 0, factory_reset_notice(report, layout.root)
@@ -537,6 +560,11 @@ def _set_aside(layout: DataLayout) -> str:
     except OSError:  # no folder could be made beside this one; nothing has moved
         report = FreshStartReport(None, "the data folder")
     return fresh_start_notice(report, layout.root)
+
+
+def _starts_with_windows(layout: DataLayout, *, demo: bool) -> Autostart:
+    name = "Eva demo" if demo else "Eva"
+    return Autostart(name, start_command(layout.root, demo=demo))
 
 
 def _forget_credentials(names: list[str]) -> None:
@@ -741,6 +769,7 @@ def _run_locked(
         composition.shutdown()
         return code
     composition.controller.start_timer()
+    composition.controller.autostart = _starts_with_windows(layout, demo=demo)
     if "--minimized" in argv and composition.tray is not None:
         composition.window.hide()
     else:

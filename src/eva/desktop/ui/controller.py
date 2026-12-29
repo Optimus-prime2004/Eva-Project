@@ -15,6 +15,7 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
@@ -262,6 +263,7 @@ class DesktopController(QObject):
         self._hello = hello
         self.prompt_window: Callable[[], int] = lambda: 0  # which window a prompt belongs to
         self.hide_from_capture: Callable[[int], object] = lambda _window: None
+        self.autostart: StartsWithWindows | None = None  # None: not on this PC, or in a test
         self._windows_reduces = reduce_motion if callable(reduce_motion) else lambda: reduce_motion
         self.reduce_motion = self._motion_wanted()
         self.messages: list[ChatMessage] = []
@@ -867,6 +869,13 @@ class DesktopController(QObject):
     def hear(self, words: str) -> None:
         self.voice.chime("recognised")
         self.send(words, Origin.LOCAL_VOICE)
+
+    def converse(self) -> bool:
+        """Start talking with Eva without the mouse or keyboard, or end it."""
+        if self.hands.active:
+            self.hands.end()
+            return True
+        return self.hands.activate()
 
     def stop_all(self) -> None:
         busy = self.busy or self.voice.speaking or bool(self.pending())
@@ -1582,6 +1591,11 @@ class DesktopController(QObject):
         self.approvals_changed.emit()
         self.activity_changed.emit()
         self._refresh_presence()
+
+
+class StartsWithWindows(Protocol):
+    def is_on(self) -> bool: ...
+    def set(self, on: bool) -> bool: ...
 
 
 def _requests(count: int) -> str:

@@ -38,7 +38,12 @@ NETWORK_TIP = (
 )
 MIC_OFF = ("Mic off", "The microphone is off. You can switch on push to talk in Settings.")
 MIC_READY = ("Push to talk", "The microphone is open only while you hold Talk.")
-MIC_OPEN = ("Listening", "The microphone is open now, until you let go of Talk.")
+MIC_WAITING = (
+    "Mic open, waiting",
+    "The microphone is open and listens only for the ways to wake Eva that you chose. Nothing is "
+    "kept or sent anywhere. Switch it off in Settings, or lock or pause Eva.",
+)
+MIC_OPEN = ("Listening", "The microphone is open now, and Eva listens to what you say.")
 SCREEN_READY = (
     "Screen by choice",
     "Eva can read only the part of the screen you pick, when you pick it.",
@@ -134,9 +139,10 @@ class TopBar(QWidget):
         tip = LOCAL_TIP if model is None else MODEL_TIP.format(model=model)
         self.local_chip.set_words("On this PC", tip)
 
-    def set_microphone(self, *, allowed: bool, listening: bool) -> None:
+    def set_microphone(self, *, allowed: bool, listening: bool, waiting: bool = False) -> None:
+        words = MIC_READY if allowed else MIC_OFF
         self.microphone_chip.set_words(
-            *(MIC_OPEN if listening else MIC_READY if allowed else MIC_OFF)
+            *(MIC_OPEN if listening else MIC_WAITING if waiting else words)
         )
         self.fit()
 

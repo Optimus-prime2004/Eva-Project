@@ -5,16 +5,18 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeyEvent, QShowEvent
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QHideEvent, QShowEvent
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QWidget
 
 from eva import BUILD_LABEL, __version__
 from eva.core.application import DISPLAY_NAME_MAX, HOTKEY_CHOICES, valid_hotkey
 from eva.desktop.ui.controller import SETUP_PROBLEM, DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.pages.settings_ai import AssistantSettings
+from eva.desktop.ui.pages.settings_hands import ConversationSettings
 from eva.desktop.ui.pages.settings_tools import ToolSettings
+from eva.desktop.ui.pages.shortcut import ShortcutRecorder
 from eva.desktop.ui.widgets import (
     Panel,
     PathField,
@@ -41,65 +43,6 @@ NAME_HELP = (
     "leaves it."
 )
 NAME_ERROR = f"Use letters, spaces, hyphens, apostrophes or full stops, up to {DISPLAY_NAME_MAX}."
-_KEY_NAMES = {
-    Qt.Key.Key_Space: "Space",
-    **{getattr(Qt.Key, f"Key_F{n}"): f"F{n}" for n in range(1, 13)},
-}
-
-
-def shortcut_text(event: QKeyEvent) -> str | None:
-    """The shortcut a key press spells, as Eva writes it, or None for a lone modifier."""
-    key = Qt.Key(event.key())
-    if Qt.Key.Key_A <= key <= Qt.Key.Key_Z or Qt.Key.Key_0 <= key <= Qt.Key.Key_9:
-        name = chr(int(key))
-    elif key in _KEY_NAMES:
-        name = _KEY_NAMES[key]
-    else:
-        return None
-    mods = event.modifiers()
-    parts = [
-        text
-        for flag, text in (
-            (Qt.KeyboardModifier.ControlModifier, "Ctrl"),
-            (Qt.KeyboardModifier.AltModifier, "Alt"),
-            (Qt.KeyboardModifier.ShiftModifier, "Shift"),
-            (Qt.KeyboardModifier.MetaModifier, "Win"),
-        )
-        if mods & flag
-    ]
-    order = {"Win": 0, "Ctrl": 1, "Alt": 2, "Shift": 3}
-    return "+".join([*sorted(parts, key=order.__getitem__), name])
-
-
-class ShortcutRecorder(QPushButton):
-    """Click, then press the new shortcut. Esc cancels."""
-
-    recorded = Signal(str)
-
-    def __init__(self) -> None:
-        super().__init__("Record a shortcut")
-        self.setAccessibleName("Record a new quick-ask shortcut")
-        self.setCheckable(True)
-        self.setMinimumHeight(40)
-        self.toggled.connect(self._toggled)
-
-    def _toggled(self, on: bool) -> None:
-        self.setText("Press the new shortcut, or Esc" if on else "Record a shortcut")
-        if on:
-            self.setFocus()
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt override
-        if not self.isChecked():
-            super().keyPressEvent(event)
-            return
-        if event.key() == Qt.Key.Key_Escape:
-            self.setChecked(False)
-            return
-        text = shortcut_text(event)
-        if text is None:
-            return  # still holding modifiers
-        self.setChecked(False)
-        self.recorded.emit(text)
 
 
 class SettingsPage(QWidget):
@@ -143,6 +86,8 @@ class SettingsPage(QWidget):
 
         self._page = page
         self.assistant = AssistantSettings(page, controller)
+        self.hands = ConversationSettings(page, controller)
+        self.hands.load()
         self.tools = ToolSettings(page, controller)
         self.tools.load()
 
@@ -174,7 +119,7 @@ class SettingsPage(QWidget):
         full_height_figures(self.hotkey)
         self.hotkey.setAccessibleName("Global shortcut")
         self.hotkey.currentTextChanged.connect(self._hotkey_picked)
-        self.record_button = ShortcutRecorder()
+        self.record_button = ShortcutRecorder("Record a new quick-ask shortcut")
         self.record_button.recorded.connect(self._hotkey_recorded)
         keys = QWidget()
         keys_row = QHBoxLayout(keys)
@@ -237,6 +182,11 @@ class SettingsPage(QWidget):
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
         self.assistant.look()
+        self.hands.load()
+
+    def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802 - Qt override
+        super().hideEvent(event)
+        self.hands.leave()
 
     def show_voice(self) -> None:
         """Scroll to where the microphone is switched on."""
@@ -248,6 +198,7 @@ class SettingsPage(QWidget):
     def load(self) -> None:
         c = self._controller
         self.assistant.load()
+        self.hands.load()
         self.tools.load()
         theme = c.setting("ui.theme")
         self.theme_control.set_value(theme if isinstance(theme, str) else "system")

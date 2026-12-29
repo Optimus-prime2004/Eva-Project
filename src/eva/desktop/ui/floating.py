@@ -37,6 +37,7 @@ class _Grip(QWidget):
         self._from: QPoint | None = None
         self._start = QPoint()
         self._moved = False
+        self.microphone_open = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName("Eva")
@@ -81,10 +82,17 @@ class _Grip(QWidget):
         painter.setBrush(backing)
         painter.setPen(QPen(ink("focus"), 2) if self.hasFocus() else Qt.PenStyle.NoPen)
         painter.drawEllipse(around)
+        if self.microphone_open:  # always to be seen while Eva can hear
+            size = max(10, self.width() // 9)
+            painter.setBrush(ink("success"))
+            painter.setPen(QPen(ink("bg"), 2))
+            painter.drawEllipse(self.width() - size - 6, 6, size, size)
         painter.end()
 
 
 class FloatingAssistant(QWidget):
+    converse_requested = Signal()
+
     def __init__(
         self,
         controller: DesktopController,
@@ -118,6 +126,8 @@ class FloatingAssistant(QWidget):
         self.captions = Captions()
         self.talk_button = TalkButton(controller)
         self.talk_button.set_up.connect(on_voice_setup)
+        self.converse_button = IconButton("sparkle", "Talk with Eva hands-free")
+        self.converse_button.clicked.connect(self.converse_requested)
         self.mute_button = IconButton("speaker", "Mute Eva")
         self.stop_button = IconButton("stop", "Stop")
         self.pause_button = IconButton("pause", "Pause everything", role="warning")
@@ -130,9 +140,13 @@ class FloatingAssistant(QWidget):
         self.hide_button.clicked.connect(lambda: controller.set_setting("ui.floating", False))
         actions = QHBoxLayout()
         actions.setSpacing(2)
-        self._owner_only = (self.talk_button, self.mute_button, self.stop_button, self.hide_button)
+        self._owner_only = (
+            self.talk_button, self.converse_button, self.mute_button, self.stop_button,
+            self.hide_button,
+        )  # fmt: skip
         for widget in (
-            self.talk_button, self.mute_button, self.stop_button, self.pause_button,
+            self.talk_button, self.converse_button, self.mute_button, self.stop_button,
+            self.pause_button,
             self.open_button, self.hide_button,
         ):  # fmt: skip
             actions.addWidget(widget)
@@ -161,6 +175,8 @@ class FloatingAssistant(QWidget):
         controller.identity_changed.connect(self.sync)
         controller.voice.caption.connect(self.captions.show_caption)
         controller.voice.sound.connect(self.core.set_sound)
+        controller.hands.microphone_changed.connect(self._microphone)
+        self._microphone(controller.hands.microphone_open)
         self._presence(controller.presence)
 
     @staticmethod
@@ -182,9 +198,10 @@ class FloatingAssistant(QWidget):
         opacity = c.setting("ui.floating_opacity")
         self.setWindowOpacity(opacity / 100 if isinstance(opacity, int) else 1.0)
         for widget in self._owner_only:
-            if widget is not self.talk_button:
+            if widget not in (self.talk_button, self.converse_button):
                 widget.setVisible(not c.locked)
-        self.talk_button.setVisible(not c.locked and c.voice.can_listen)
+        for widget in (self.talk_button, self.converse_button):
+            widget.setVisible(not c.locked and c.voice.can_listen)
         self.pause_button.setVisible(not (c.locked and c.paused))
         self.pause_button.set_icon_name("play" if c.paused else "pause")
         self.pause_button.setToolTip("Resume Eva" if c.paused else "Pause everything")
@@ -272,6 +289,11 @@ class FloatingAssistant(QWidget):
         self.state_label.setText(state.label)
         self.grip.setAccessibleDescription(f"{state.label}. Press Enter for the controls.")
         self.sync()
+
+    def _microphone(self, is_open: bool) -> None:
+        self.grip.microphone_open = is_open
+        self.grip.setToolTip("The microphone is open" if is_open else "")
+        self.grip.update()
 
     def _show_said(self, *_: object) -> None:
         """The answer being written, or the last one. Nothing while locked, paused or private."""

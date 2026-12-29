@@ -29,6 +29,7 @@ from eva.desktop.ui.controller import NOT_VERIFIED, DesktopController, failure_t
 from eva.desktop.ui.core3d.core import START_SECONDS
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation, take_back_questions
 from eva.desktop.ui.floating import FloatingAssistant
+from eva.desktop.ui.hands_overlay import HandsOverlay
 from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog, SetupDialog, Step
 from eva.desktop.ui.onboarding import OnboardingDialog
 from eva.desktop.ui.overlay import Overlay
@@ -163,6 +164,8 @@ class MainWindow(QMainWindow):
         self.overlay = Overlay(controller, self.bring_to_front)
         self.reminder_popup = ReminderPopup(controller, self.bring_to_front)
         self.floating = FloatingAssistant(controller, self.bring_to_front, self.show_voice_settings)
+        self.hands = HandsOverlay(controller, self._review_waiting)
+        self.destroyed.connect(self.hands.deleteLater)
         self.destroyed.connect(self.overlay.deleteLater)
         self.destroyed.connect(self.reminder_popup.deleteLater)
         self.destroyed.connect(self.floating.deleteLater)
@@ -220,6 +223,9 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F11"), self, self.toggle_full_screen)
         c.check_words.connect(self._check_words)
         c.voice.listening_changed.connect(lambda _on: self._show_senses())
+        c.hands.stage_changed.connect(lambda _stage: self._show_senses())
+        c.hands.microphone_changed.connect(lambda _on: self._show_senses())
+        self.floating.converse_requested.connect(self.converse)
         self._stack.currentChanged.connect(lambda _i: self._show_panel())
         self.reminders_page.write_requested.connect(self._write)
         settings.theme_changed.connect(self._apply_theme)
@@ -393,8 +399,28 @@ class MainWindow(QMainWindow):
         c = self._controller
         model = c.setting("ai.model") if c.setting("ai.provider") != "off" else None
         self.topbar.set_model(model if isinstance(model, str) and model else None)
-        self.topbar.set_microphone(allowed=c.voice.settings.microphone, listening=c.voice.listening)
+        self.topbar.set_microphone(
+            allowed=c.voice.settings.microphone,
+            listening=c.voice.listening or (c.hands.microphone_open and c.hands.active),
+            waiting=c.hands.microphone_open,
+        )
         self.topbar.set_screen(allowed=c.tools.may_read_screen, active=c.tools.screen.active)
+
+    def converse(self) -> None:
+        """Talk with Eva hands-free. Without a microphone it shows where to switch it on."""
+        c = self._controller
+        if c.locked or c.paused:
+            self.bring_to_front()
+        elif not c.voice.may_listen:
+            self.bring_to_front()
+            self.show_voice_settings()
+        else:
+            c.converse()
+
+    def _review_waiting(self) -> None:
+        for view in self._controller.pending():
+            self.review(view.id)
+            return
 
     def _show_panel(self) -> None:
         self.side_panel.setVisible(
@@ -518,6 +544,7 @@ class MainWindow(QMainWindow):
         self.overlay.hide()
         self.reminder_popup.hide()
         self.floating.hide()
+        self.hands.hide()
         if self._onboarding is not None:
             self._onboarding.done(0)
             self._onboarding = None
@@ -627,7 +654,13 @@ class MainWindow(QMainWindow):
             manager.apply(text_scale=scale)
 
     def _motion_changed(self) -> None:
-        cores = (*self.home.cores(), self.overlay.mark, self.floating.core, self.lock_page.orb)
+        cores = (
+            *self.home.cores(),
+            self.overlay.mark,
+            self.floating.core,
+            self.lock_page.orb,
+            self.hands.core,
+        )
         for orb in (self.topbar.orb, *cores):
             orb.set_reduce_motion(self._controller.reduce_motion)
 
