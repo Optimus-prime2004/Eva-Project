@@ -136,4 +136,5 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - Built: speech in English, Tamil and Tanglish in a process of its own; planner, programs, files with approved changes and undo, screen text; Tamil and Tanglish wordings for everyday requests.
 - Measured on 357 made-up commands, 100 public recordings of people and made-up speech: `benchmarks/results/`. Half of the commands were set aside and only scored, never read, while the rules were being improved.
 - An independent reviewer read E1b, E2 and every later change in rounds. All critical and important findings were fixed with tests: `superpowers/plans/2026-12-28-e3-e4-build.md`.
+- 3,028 tests passed offscreen and 711 GUI tests on the real desktop (`TEST_REPORT.md`).
 - What the numbers say: typed commands and English speech work well, Tamil speech with mistakes, spoken Tanglish mostly not yet, and no model tried writes good Tamil.

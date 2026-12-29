@@ -22,7 +22,7 @@ Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and 
 
 | Feature | What it does | Evidence |
 |---|---|---|
-| Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 1.5 s after launch (E1a: about 1 s) | Real launches; `measure.ps1`; `gui/test_app.py` |
+| Tray app | Window, tray icon and menu, close-to-tray, one Eva per data folder; ready about 1.6 s after launch (E1a: about 1 s) | Real launches; `measure.ps1`; `gui/test_app.py` |
 | Welcome | First launch only: what Eva is, theme, an optional display name, the shortcut and the safety controls. Skippable; nothing is collected unless you type it | `gui/test_redesign.py` |
 | Windows Hello (E1a) | In a normal folder every approval, unlock, resume and protected change needs its own Windows Hello signature, checked by Eva's core for exactly that action. Canceled, late, reused or changed ones count for nothing. Eva never sees a PIN, fingerprint or face | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_hello_adapter.py` (with a software key; real prompts only in task A1 so far) |
 | Restricted setup mode (E1a) | Before Windows Hello is set up: set-up, conversation, Pause, Stop, Lock and Deny work. Reminders, history and approvals stay closed; reminders approved earlier arrive without their text. A Windows lock cancels a set-up under way, clears what was typed or open and comes back to this mode | `test_identity.py`, `gui/test_owner_flows.py`, `gui/test_restricted_setup.py` |

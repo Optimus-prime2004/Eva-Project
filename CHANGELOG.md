@@ -11,6 +11,7 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
   - Planner: notes, tasks, calendar entries, a focus timer and today's overview.
   - Opening programs from a list, after approval. Finding and reading files (text, code, PDF, Word) in your workspace folders. Changing a file after you approve every line, with undo. Reading text from a part of the screen you pick.
   - Many more ways to ask in Tamil and Tanglish. If a message also says no to something, Eva asks before she offers anything.
+  - 3,032 automated tests (1,723 unit, 598 integration, 711 GUI); the 711 GUI tests also pass on the real Windows desktop.
   - Thinking longer when you ask for it, and a choice of how long the model stays loaded.
   - A warning on every Tamil or Tanglish answer of an AI model.
   - `benchmarks/` with commands, scripts and results; `scripts\get_speech.py`.

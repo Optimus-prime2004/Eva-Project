@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| E3 and E4, first parts; speech | **3,028 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **711 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough in three themes, scaling matrix, core's speed, start-up, memory and idle CPU | **Pending**: items 91 to 120 | None: no microphone, no real screen | `benchmarks/results/` |
 | E1b and E2 | **1,651 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **665 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough (111 checks, three themes), scaling matrix (15 of 15), core's speed, start-up, memory and idle CPU; a trial with a real local model | **Pending**: items 91 to 105 | None | See the run below |
 | E1a | **1,334 passed** (offscreen) + **543 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (70 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 90) | n/a | Measured (below) |
 | Correction pass | **978 passed** (offscreen) + **389 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: reset and quit with a real tray icon, start-up, memory and idle CPU measured, scripted walkthrough (44 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: `docs/manual-test-checklist-windows.md` (65 items) | n/a | Measured (below) |
@@ -26,6 +27,45 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-29 — Languages, speech, planner, programs, files and screen text
+
+On `Vallidev`, code at `a78181e`; the commit that adds this entry changes only documents.
+
+    ruff check, ruff format --check, mypy (strict)    clean; 238 files formatted, 156 checked
+    pytest, offscreen, in 4 parts side by side        3028 passed, 4 skipped (757 in each part)
+    EVA_GUI_REAL=1 pytest tests/gui                   711 passed in 910.37s, real desktop
+    pip-audit --require-hashes (all three lock files) No known vulnerabilities found
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+3,032 tests: 1,723 unit, 598 integration, 711 GUI. The 4 skipped ones need OpenGL and ran in the desktop run. The screenshots in `docs/screenshots/e1b/` are from 2026-12-28 (`f475798`); the later changes are to wording, secrets and speed, not to the look.
+
+**A limit missed for part of the day.** `test_request_opens_approval_window_within_100ms` failed for some hours: 110 to 140 ms, and 125 to 133 ms with the code already on GitHub, which had passed before. The PC was short of memory, with a page file of 19.5 GB. Labels no longer measure their words again and again, and the window's style is set once. The limit was not changed. The test passed in both complete runs above.
+
+**The core in the real window** (`measure_core.py`, 241 px at 125 % scaling, one run of 6 s each, Intel graphics):
+
+| State | Pictures a second | One core |
+|---|---|---|
+| Start-up | 63 | 54 % |
+| Working, listening, speaking | 30 | 22 to 28 % |
+| Ready, once still; minimised | 0 | 0.0 % |
+
+**Idle, start-up and memory** (`measure.ps1`, 3 runs, 40 s each after 15 s to settle; nobody used the PC; AI, speech and sounds off):
+
+| State | Median of one core | Highest run | Highest, whole PC | Memory |
+|---|---|---|---|---|
+| Window open | 0.47 % | 0.51 % | 0.042 % | 184 MB |
+| Minimised | 0.27 % | 0.78 % | 0.065 % | 184 MB |
+| Tray only | 0 % | 0 % | 0 % | 131 MB |
+| Locked | 0.23 to 0.35 % | 0.39 % | 0.033 % | 182 MB |
+
+Ready after launch: 1.6 to 1.8 s (median), 1.9 s at most.
+
+**Speech, commands and models:** `../benchmarks/results/speech.md`, `commands-rules.json`, `commands-models.json`, `answers-qwen3-4b.md`. The typed commands were scored again after the last changes to the rules: no difference. The runs with models and with speech were not repeated after them.
+
+**Independent review:** nine rounds, `superpowers/plans/2026-12-28-e3-e4-build.md`. No critical finding is open. The reviewer has not seen the fixes for the ninth round.
+
+**Not run:** a real microphone, a person speaking to Eva, voices judged by ear, a native speaker's check of the Tamil, a real Windows Hello prompt with the new screens, the owner's real screen, a screen reader, battery use, long sessions, a real 1440p screen.
 
 ### 2026-12-28 — E1b and E2: new look, voice and local AI
 
