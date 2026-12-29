@@ -59,8 +59,14 @@ def language_code(text: str) -> str:
     return "ta" if detect(text) is Language.TAMIL else "en"
 
 
+DONE = "Done."
+
+
 def first_short(parts: list[str]) -> list[str]:
-    """The same, with a long first piece cut at a comma, so that Eva starts to talk sooner."""
+    """The same, with a long first piece cut at a comma, so that Eva starts to talk sooner. A
+    leading "Done." is its own: Eva has that one ready."""
+    if parts and parts[0].startswith(f"{DONE} "):
+        return [DONE, parts[0][len(DONE) + 1 :], *parts[1:]]
     cut = re.search(r"(?<=[,;:])\s", parts[0][20:]) if parts and len(parts[0]) > 60 else None
     if cut:
         at = 20 + cut.start()

@@ -74,6 +74,7 @@ from eva.core.domain.models import JsonValue, Origin
 from eva.core.domain.states import RequestState
 from eva.core.voice.claps import ClapSettings
 from eva.core.voice.session import Stage
+from eva.core.voice.spoken import DONE
 from eva.desktop.ui.ai_desk import AiDesk, LocalModel
 from eva.desktop.ui.file_desk import FileDesk
 from eva.desktop.ui.hands_free import HandsFree, HandsSettings
@@ -271,7 +272,7 @@ class DesktopController(QObject):
         self.messages: list[ChatMessage] = []
         self.answer = ""  # what a model has written so far
         self.note = ""
-        self._before_mute = (False, True)  # speech, sounds
+        self._before_mute = (False, True, True)  # speech, sounds, speech in a conversation
         self.ai = AiDesk(model, self)
         self.ai.writing.connect(self._writing)
         self.ai.note.connect(self.show_note)
@@ -931,7 +932,7 @@ class DesktopController(QObject):
 
     def _hands_stage(self, stage: Stage) -> None:
         if stage is Stage.STANDBY and not self.voice.speaking and self.hands.speaks:
-            self.voice.make_ready([self.hands.greeting(), "Alright."])
+            self.voice.make_ready([self.hands.greeting(), "Alright.", DONE])
         self._refresh_presence()
 
     def _follow_controls(self) -> None:
@@ -975,21 +976,26 @@ class DesktopController(QObject):
 
     @property
     def muted(self) -> bool:
-        return self.setting("voice.speak") is not True and self.setting("sound.on") is not True
+        """Nothing of Eva can be heard. In a conversation by voice it answers aloud by itself, so
+        having only the other speech and the sounds off isn't that."""
+        aloud = self.setting("hands.speak") is True and self.setting("voice.microphone") is True
+        return not (aloud or any(self.setting(k) is True for k in ("voice.speak", "sound.on")))
 
     def toggle_mute(self) -> None:
         """Speech and sounds off, or back to how they were."""
         if self.muted:
-            speak, sounds = self._before_mute
+            speak, sounds, aloud = self._before_mute
         else:
             self._before_mute = (
                 self.setting("voice.speak") is True,
                 self.setting("sound.on") is True,
+                self.setting("hands.speak") is True,
             )
-            speak = sounds = False
+            speak = sounds = aloud = False
             self.voice.silence()
         self.set_setting("voice.speak", speak)
         self.set_setting("sound.on", sounds)
+        self.set_setting("hands.speak", aloud)
 
     def _hands_settings(self) -> HandsSettings:
         def on(key: str) -> bool:
@@ -1186,7 +1192,8 @@ class DesktopController(QObject):
         self.messages.append(ChatMessage("eva", text, done=done, found=found))
         self.conversation_changed.emit()
         if self.hands.active:  # a conversation by voice hears how it went
-            self._aloud(text.removeprefix("Approved once. "))
+            text = text.removeprefix("Approved once. ")
+            self._aloud(f"{DONE} {text}" if done and not text.startswith(DONE) else text)
 
     # -- approvals ------------------------------------------------------------------------
 

@@ -25,6 +25,7 @@ def read():
 while True:
     m, sound = read()
     if m["do"] == "slow": time.sleep(30)
+    if m["do"] == "nearly": time.sleep(0.8)
     if m["do"] == "die": os._exit(3)
     if m["do"] == "junk":
         sys.stdout.buffer.write(b"\\xff" * 64); sys.stdout.buffer.flush(); continue
@@ -66,6 +67,37 @@ def test_cancel_ends_the_process_at_once(host: Host) -> None:
     assert problem.value.problem is VoiceProblem.CANCELED
     assert time.monotonic() - began < 5 and not host.running
     assert host.ask({"do": "echo"}, b"ab", _no)[1] == b"ab"  # and the next one works
+
+
+def test_a_canceled_sentence_that_is_nearly_made_keeps_the_voice_loaded(host: Host) -> None:
+    host.grace = 3.0
+    host.ask({"do": "echo"}, b"", _no)
+    before = host._process
+    stop = threading.Event()
+    threading.Timer(0.2, stop.set).start()
+    with pytest.raises(VoiceError) as problem:
+        host.ask({"do": "nearly"}, b"", stop.is_set)
+    assert problem.value.problem is VoiceProblem.CANCELED
+    assert host.running and host._process is before
+    assert host.ask({"do": "echo"}, b"ab", _no)[1] == b"ab"  # not the canceled one's answer
+
+
+def test_one_that_takes_longer_is_ended(host: Host) -> None:
+    host.grace = 0.3
+    began = time.monotonic()
+    with pytest.raises(VoiceError):
+        host.ask({"do": "slow"}, b"", lambda: time.monotonic() - began > 0.2)
+    assert time.monotonic() - began < 5 and not host.running
+
+
+def test_a_lock_ends_it_without_waiting(host: Host) -> None:
+    host.grace = 20.0
+    stop = threading.Event()
+    threading.Timer(0.3, lambda: (stop.set(), host.stop())).start()
+    began = time.monotonic()
+    with pytest.raises(VoiceError):
+        host.ask({"do": "slow"}, b"", stop.is_set)
+    assert time.monotonic() - began < 5 and not host.running
 
 
 def test_stop_from_another_thread(host: Host) -> None:

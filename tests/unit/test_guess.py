@@ -45,6 +45,10 @@ def test_talk_is_nobodys_command(talk: str) -> None:
     assert nearest(talk, commands(PROGRAMS)) is None
 
 
+def test_the_same_ending_makes_no_two_names_alike() -> None:
+    assert nearest("கால்குலேட்டா open பண்ணு", commands(())) is None  # not "open google"
+
+
 def test_two_programs_that_sound_alike_are_not_told_apart() -> None:
     assert nearest("நோட்பேட் open பண்ணு", commands(("Notepad", "Note Pad"))) is None
 

@@ -127,6 +127,8 @@ def flow(home: Path) -> dict[str, object]:
     begun = time.perf_counter()
     log: list[tuple[float, str, str]] = []
 
+    sounds: list[float] = []
+
     def note(kind: str, text: str = "") -> None:
         log.append((time.perf_counter() - begun, kind, text))
 
@@ -153,6 +155,7 @@ def flow(home: Path) -> dict[str, object]:
     class Loud(FakeSpeakers):
         def play(self, pcm, rate, *, stopped=lambda: False, at=lambda _s: None, **_k):  # type: ignore[no-untyped-def]
             note("sound", f"{len(pcm) / 2 / rate:.1f} s")
+            sounds.append(time.perf_counter())
             at(0.0)
             end = time.perf_counter() + min(1.0, len(pcm) / 2 / rate)  # long ones cut short here
             while time.perf_counter() < end and not stopped():
@@ -170,7 +173,7 @@ def flow(home: Path) -> dict[str, object]:
         text: spoken(text, voice)
         for text, voice in (
             ("Open Chrome.", english), ("Search for Python tutorials.", english),
-            ("calculator open pannu", tamil), ("That's all.", english),
+            ("Chrome open pannu", tamil), ("That's all.", english),
         )
     }  # fmt: skip
     maker.host.close()
@@ -191,13 +194,20 @@ def flow(home: Path) -> dict[str, object]:
         window = MainWindow(controller)
         controller.startup()
         controller.set_display_name("Asha")
-        for key, value in (("sound.on", False), ("voice.microphone", True), ("hands.clap", True)):
+        for key, value in (
+            ("sound.on", False),
+            ("voice.microphone", True),
+            ("hands.clap", True),
+            ("hands.follow", True),
+        ):
             controller.set_setting(key, value)
         hands = controller.hands
+        controller.voice.problem.connect(lambda text: note("problem:", text))
+        hands.problem.connect(lambda text: note("problem:", text))
         hands.said.connect(lambda who, text: note(f"{who}:", text))
         done: list[str] = []
 
-        def wait(what: str, check: Callable[[], bool], most: float = 60) -> bool:
+        def wait(what: str, check: Callable[[], bool], most: float = 15) -> bool:
             end = time.perf_counter() + most
             while time.perf_counter() < end:
                 if check():
@@ -216,15 +226,17 @@ def flow(home: Path) -> dict[str, object]:
             note("approved", view.title)
             controller.approve(view.id, view.digest)
 
-        QTest.qWait(1000)
+        QTest.qWait(8000)  # standby: the greeting is made ready meanwhile
         microphone.said.put(CLAPS)
         wait("Reactor on the desktop", window.hands.isVisible)
         wait("listening", listening)
-        for text in ("Open Chrome.", "Search for Python tutorials.", "calculator open pannu"):
+        for text in ("Open Chrome.", "Search for Python tutorials.", "Chrome open pannu"):
             microphone.said.put(lines[text])
             if not wait("approval window", lambda: bool(controller.pending())):
                 break
-            wait("question asked", lambda: not controller.voice.hears_itself())
+            asked = len(sounds)
+            wait("question heard", lambda was=asked: len(sounds) > was)
+            wait("question over", lambda: not controller.voice.hears_itself())
             approve()
             wait("listening", listening)
         microphone.said.put(lines["That's all."])

@@ -25,6 +25,7 @@ from eva.desktop.ui.theme import install_theme
 from tests.gui.fakes import QUIET, WAKE_SOUND, FakeModel, FakeWake, Room
 from tests.gui.test_talking import Talk
 from tests.helpers import T0, ZONE, make_env
+from tests.integration.test_programs_files import FakeLauncher
 
 SECOND = QUIET * 20
 
@@ -292,6 +293,14 @@ def test_a_misheard_command_is_asked_about_and_done_only_after_a_yes(
     assert eva.controller.messages[0].text == "what work is pending"
 
 
+def test_a_program_name_nobody_has_is_asked_about_too(eva: Talk) -> None:
+    assert eva.controller.meant("யூட்டியூப் ஆ open பண்ணு") in ("", "open youtube")
+    eva.core._apps._launcher = FakeLauncher()
+    assert eva.controller.meant("கே்கலேட்டர் ஆ open பண்ணு") == "open Calculator"
+    assert eva.controller.meant("open notepad") == ""
+    assert eva.controller.meant("open frobnicator") == ""
+
+
 def test_a_wrong_guess_is_dropped(eva: Talk, until: Until) -> None:
     ready(eva, until)
     eva.controller.hands.activate("clap")
@@ -474,6 +483,19 @@ def test_muted_eva_answers_in_writing_and_still_listens(eva: Talk, until: Until)
     until(lambda: len(eva.controller.messages) == 2)
     until(lambda: listening(eva))
     assert eva.room.speakers.played == []
+
+
+def test_eva_talks_when_only_the_sound_effects_are_off(eva: Talk, until: Until) -> None:
+    eva.set("voice.speak", False)  # as it is at first; sounds are off here already
+    ready(eva, until)
+    assert not eva.controller.muted
+    eva.controller.hands.activate("clap")
+    until(said(eva, "Yes, Maya?"))
+    eva.controller.toggle_mute()
+    assert eva.controller.muted
+    eva.controller.toggle_mute()
+    assert eva.controller.setting("hands.speak") is True
+    assert not eva.controller.muted
 
 
 def test_a_conversation_by_voice_is_spoken_even_when_typed_answers_arent(

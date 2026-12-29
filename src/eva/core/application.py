@@ -826,8 +826,12 @@ class EvaCore:
     def meant(self, words: str) -> str:
         """What to ask the owner about words nobody would say, by their sound: "open Excel". Only
         a question: nothing is done with it here. "" for all that Eva understands or can't place."""
-        if self.locked or self.paused or self._assistant.awaiting_answer or known(words):
+        if self.locked or self.paused or self._assistant.awaiting_answer:
             return ""
+        if known(words):
+            name = self._apps.asked_for(words)  # "open சேல்": nothing here is called that
+            if name is None or self._apps.named(name) is not None or self._apps.like(name):
+                return ""
         return nearest(words, commands(self._apps.names())) or ""
 
     def finish_job(self, job: Job, reply: Reply) -> Turn | None:

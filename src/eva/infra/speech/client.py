@@ -64,7 +64,10 @@ def python_of(home: Path) -> Path:
 class Host:
     """One speech process. Started when needed, ended when idle, canceled or closed."""
 
-    def __init__(self, home: Path, idle: float = IDLE) -> None:
+    def __init__(self, home: Path, idle: float = IDLE, grace: float = 0.0) -> None:
+        """``grace``: how long something canceled may still take. Loading a voice again takes
+        longer than the end of a sentence nobody will hear."""
+        self.grace = grace
         self._home = home
         self._idle = idle
         self._turn = threading.Lock()  # one question at a time
@@ -97,6 +100,10 @@ class Host:
             while talking.is_alive():
                 if canceled() or time.monotonic() > end:
                     was_canceled = canceled()
+                    talking.join(self.grace if was_canceled else 0)
+                    if was_canceled and not talking.is_alive() and found:
+                        self._rest()
+                        raise VoiceError(VoiceProblem.CANCELED)
                     self.stop()
                     talking.join(5)
                     raise VoiceError(VoiceProblem.CANCELED if was_canceled else VoiceProblem.FAILED)
@@ -240,7 +247,7 @@ class EvaVoices:
 
     def __init__(self, home: Path) -> None:
         self._words: Look = WordList(home / "models" / "kokoro" / "words.txt")
-        self.host = Host(home)
+        self.host = Host(home, grace=1.5)
 
     def voices(self) -> list[Voice]:
         english = [

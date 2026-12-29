@@ -165,7 +165,17 @@ def commands(programs: tuple[str, ...]) -> tuple[Command, ...]:
     return tuple(found)
 
 
+def _apart(a: str, b: str) -> float:
+    """How far the parts are they don't both end with: "open pannu" makes no two names alike."""
+    while a and b and a[-1] == b[-1]:
+        a, b = a[:-1], b[:-1]
+    if a and b:
+        return distance(a, b)
+    return 0.0 if _weight(a + b) < 1 else 1.0  # a vowel more or less is nothing
+
+
 FAR = 0.30
+FAR_ITSELF = 0.42  # the same without the end they share
 CLEARLY = 0.05  # by how much the second nearest must be further away
 
 
@@ -175,11 +185,13 @@ def nearest(heard: str, among: Iterable[Command]) -> str | None:
     if len(said) < 5 or len(heard.split()) > 8:
         return None
     ranked = sorted(
-        (min(distance(said, way, FAR + CLEARLY) for way in command.sounds), command.text)
+        (*min((distance(said, way, FAR + CLEARLY), way) for way in command.sounds), command.text)
         for command in among
     )[:2]
     if not ranked or ranked[0][0] > FAR:
         return None
     if len(ranked) > 1 and ranked[1][0] - ranked[0][0] < CLEARLY:
         return None
-    return ranked[0][1] or None
+    if _apart(said, ranked[0][1]) > FAR_ITSELF:
+        return None
+    return ranked[0][2] or None
