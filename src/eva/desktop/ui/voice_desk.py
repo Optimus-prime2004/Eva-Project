@@ -11,7 +11,7 @@ import threading
 import time
 from bisect import bisect_right
 from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
@@ -402,11 +402,13 @@ class VoiceDesk(QObject):
                 for i, (part, voice) in enumerate(ready):
                     if stopped():
                         return
-                    speech = (
-                        made.result()
-                        if made
-                        else self._made(engine, part, voice, settings.speed, stopped)
-                    )
+                    if made is None:
+                        speech = self._made(engine, part, voice, settings.speed, stopped)
+                    else:
+                        while not wait([made], 0.03).done:  # the next answer mustn't wait for this
+                            if stopped():
+                                return
+                        speech = made.result()
                     if i + 1 < len(ready):
                         after, its_voice = ready[i + 1]
                         made = ahead.submit(

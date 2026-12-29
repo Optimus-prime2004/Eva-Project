@@ -104,7 +104,6 @@ def flow(home: Path) -> dict[str, object]:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from queue import Empty, SimpleQueue
 
-    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
     from run_speech import to_rate
     from tests.gui.fakes import CLAPS, FakeMicrophone, FakeModel, FakeSpeakers
@@ -207,6 +206,12 @@ def flow(home: Path) -> dict[str, object]:
         hands.said.connect(lambda who, text: note(f"{who}:", text))
         done: list[str] = []
 
+        def rest(seconds: float) -> None:  # QTest.qWait would hold up every other thread
+            end = time.perf_counter() + seconds
+            while time.perf_counter() < end:
+                app.processEvents()
+                time.sleep(0.005)
+
         def wait(what: str, check: Callable[[], bool], most: float = 15) -> bool:
             end = time.perf_counter() + most
             while time.perf_counter() < end:
@@ -214,7 +219,7 @@ def flow(home: Path) -> dict[str, object]:
                     note(what)
                     done.append(what)
                     return True
-                QTest.qWait(10)
+                rest(0.01)
             note(f"NOT REACHED: {what}")
             return False
 
@@ -226,7 +231,7 @@ def flow(home: Path) -> dict[str, object]:
             note("approved", view.title)
             controller.approve(view.id, view.digest)
 
-        QTest.qWait(8000)  # standby: the greeting is made ready meanwhile
+        rest(8)  # standby: the greeting is made ready meanwhile
         microphone.said.put(CLAPS)
         wait("Reactor on the desktop", window.hands.isVisible)
         wait("listening", listening)

@@ -110,10 +110,7 @@ ONLY_THE_REST = (
 )
 LOOKING = "Looking in your workspace folders..."
 SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you approve."
-NO_APP = (
-    "I can't find that program on this PC. I can open what Windows lists as installed, and these: "
-    "{known}. You can add another under Settings, Programs."
-)
+NO_APP = "I can't find that program on this PC. You can add it under Settings, Programs."
 ONLY_OPENS = "I can open and close programs, but not remove them. Say which one to close."
 BROWSER_LASTS = timedelta(minutes=10)
 _CLOSES = re.compile(
@@ -471,7 +468,6 @@ class Assistant:
         try:
             app = self._apps.named(name)
             likely = [] if app is not None else self._apps.like(name)
-            known = ", ".join(a.name for a in self._apps.all())
         except LockedError:
             return Turn(SETUP_FOR_APPS)
         if app is not None:
@@ -487,7 +483,7 @@ class Assistant:
         if likely:
             names = ", ".join(a.name for a in likely)
             return Turn(f"Which one do you mean: {names}? Say open and its whole name.")
-        return Turn(NO_APP.format(known=known))
+        return Turn(NO_APP)
 
     def _planned(self, plan: Plan) -> Turn:
         ctx = self._context()
