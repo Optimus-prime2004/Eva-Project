@@ -98,7 +98,11 @@ NO_APP = (
     "That program isn't on my list. I can open: {known}. You can add one under Settings, Programs."
 )
 ONLY_OPENS = "I can open programs, but not close or remove them."
-_CLOSES = re.compile(r"\b(?:close|stop|kill|quit|exit|end|uninstall|shut)\b|மூடு|குளோஸ்", re.I)
+_CLOSES = re.compile(
+    r"\b(?:close|kill|quit|exit|uninstall|shut|remove|delete|terminate|get rid of|mood[ui]\w*|"
+    r"niru[th]+[ui]\w*|stop pann\w*)\b|^\W*(?:please )?(?:stop|end)\b|மூடு|நிறுத்து|குளோஸ்",
+    re.I,
+)
 NOT_AVAILABLE_LABEL = "Not available yet"
 AI_LABEL = "Written by a local AI model. It can be wrong."
 CUT_NOTE = "The answer was cut off at the length limit. Ask me to go on."

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import html
 import math
+import re
 from collections.abc import Callable, Sequence
 from typing import ClassVar
 
@@ -277,7 +278,9 @@ class WrappedLabel(QLabel):
         text, font, dpi = self.text(), self.font(), self.logicalDpiX()
         if self._measured is None or self._measured[:3] != (text, font, dpi):
             metrics = self.fontMetrics()
-            widest = max((metrics.horizontalAdvance(w) for w in text.split()), default=0)
+            widest = max(
+                (metrics.horizontalAdvance(w) for w in re.split(r"[ \t\n]+", text)), default=0
+            )
             self._measured = text, font, dpi, widest
         return self._measured[3]
 

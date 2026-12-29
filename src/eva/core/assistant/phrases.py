@@ -230,7 +230,7 @@ _NO_AT_ALL = (
         r"\b(?:\w+n['\u2019]t|(?:do|did|does|wo|ca|is|are|was|should|would|could|must|need|have|has)nt|"
         r"dnt|not|never|nobody|cannot|nope|nah|nahi|unnecessary|refuse|omit|hate|mistake|useless|pointless|"
         r"zero need|too late|just kidding|disregard|changed? my mind|object to|is wrong|"
-        r"cancel pannu|cancel(?=\W*$)|"
+        r"cancel(?=\W*$)|"
         r"no(?!\.?\s*\d|\s+(?:problem|hurry|worries|rush)\b)|"
         r"never\s?mind|(?:cancel|scrap|scratch|undo|ignore|drop|forget(?: about)?|skip|leave) (?:that|it|this)|"
         r"(?:forget|skip|cancel|drop|scrap|ignore|avoid|stop|quit|refrain|hold off|instead of|rather than|"
@@ -240,15 +240,19 @@ _NO_AT_ALL = (
     ),
     re.compile(
         r"வேண்டாம்|வேணாம்|வேண்டா(?![\u0b80-\u0bff])|வேணா(?![\u0b80-\u0bff])|வேண்டியதில்|கூடாது|"
-        r"இல்ல(?!ம்|த்)|நிறுத்து|நீக்கு|ரத்து|"
+        r"இல்ல(?!ம்(?![\u0b80-\u0bff])|த்த(?!ா))|(?:நிறுத்த|நீக்க)(?:ு|ி|வும்)|"
+        r"தவிர்(?!க்க(?![\u0b80-\u0bff]))|ரத்து|"
         r"தேவையில்|அவசியமில்|"
         r"ாத(?:ே|ீங்க|ீங்கள்|ீர்கள்|ிங்க|ிங்கள்)?(?![\u0b80-\u0bff])|ாம(?:ல்|லே)?(?![\u0b80-\u0bff])"
     ),
     re.compile(
-        r"\bv(?:e|ae|ee)n(?:da+m?|a+m?)(?:nn?u)?\b|\bvaa?nd?aam\b|\w[ae]v(?:e|ae|ee)n(?:da+|a+)m\b|"
-        r"k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)\b|\be?du?thudu\w*|"
-        r"\b(?:pann?|seiy?|seyy?|vai?k*|vek*|th[ior]+a?k*|thurak*|anupp|padu?th*|pod|serkk?|ezhupp?|"
-        r"niruth*|thodang|arambik*|sollu?|kud|kodu?)(?:i?d+)?a+(?:(?:dh|th|d)h?(?:a|e|ae|ay|ey|(?:ee|i|aa)ng?\w*|"
+        # "vendakkai" and "vendayam" are for cooking, and Veena is a name
+        r"\bv(?:e|ae|ee)nda++(?!i?k|y)\w*|\bv(?:e|ae)na+(?:[mn]\w*)?\b|\bveena+m\w*|\bvaa?nd?aam\b|"
+        r"\w[ae]v(?:e|ae|ee)n(?:da+|a+m)\w*|\btheva\w*ill\w*|"
+        r"\b(?:cancel|stop) pann(?!a\b|an)\w*|\bniru[th]+[ui]\w*|\bthooki[dr]u|\bvitt?u[dr]u|"
+        r"k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)\b|\bed?u(?:th|dh)u[dr]u|"
+        r"(?:pann|\bpan|\b(?:seiy?|seyy?|vai?k*|vek*|th[ior]+a?k*|thurak*|anupp?|padu?th*|pod|serkk?|ezhupp?|"
+        r"niruth*|thodang|arambik*|sollu?|kud|kodu?))(?:i?d+)?a+(?:(?:dh|th|d)h?(?:a|e|ae|ay|ey|(?:ee|i|aa)ng?\w*|"
         r"(?:ee|aadhi|i)\w*)|ma+l?)\b",
         re.I,
     ),
@@ -257,7 +261,7 @@ _NO_AT_ALL = (
 # "remind me to cancel the order" is about the order. The rest are words that only end like a no.
 _NOT_A_NO = re.compile(
     r"\b(?:do\s?n['\u2019]?t|(?:do|must|should|can) ?not|(?:mustn|shouldn|can)['\u2019]?t|never) "
-    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+|\bpanama\b|"
+    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+|\b(?:panama|anupama)\b|\b(?:cancel|stop) panna\b|"
     r"\bremind me to (?:stop|cancel|skip|drop|avoid|quit|ignore|leave|remove|delete|turn off|switch off)\b|"
     r"(?<![\u0b80-\u0bff])(?:மாத|நாம|பாத|நாத|ராம)(?![\u0b80-\u0bff])",
     re.I,

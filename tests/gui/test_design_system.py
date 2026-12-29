@@ -515,5 +515,10 @@ def test_a_label_measures_its_longest_word_again_when_text_or_font_changes(qtbot
     text.setText("a much longerreminder")
     longer = text._longest_word()
     assert longer == text.fontMetrics().horizontalAdvance("longerreminder") > first
+    joined = "\u00a0".join(["word"] * 40)  # Qt doesn't break a line at these spaces
+    text.setText(joined)
+    assert text._longest_word() == text.fontMetrics().horizontalAdvance(joined)
+    assert text.heightForWidth(300) > 3 * text.fontMetrics().height()
+    text.setText("a much longerreminder")
     text.setStyleSheet("font-size: 40px")
     assert text._longest_word() == text.fontMetrics().horizontalAdvance("longerreminder") > longer

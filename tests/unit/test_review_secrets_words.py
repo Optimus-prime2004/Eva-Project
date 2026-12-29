@@ -20,7 +20,21 @@ from eva.infra.workspace import LocalFolders
 
 @pytest.mark.parametrize(
     "piece",
-    ["a-", "a.", "pass-", "eyJ-", "sk-", "password ", "<a:", "token\t", "auth", "1 ", "://"],
+    [
+        "a-",
+        "a.",
+        "pass-",
+        "eyJ-",
+        "sk-",
+        "password ",
+        "<a:",
+        "token\t",
+        "auth",
+        "1 ",
+        "://",
+        "pin-",
+        "pin:a",
+    ],
 )
 def test_no_text_makes_finding_secrets_slow(piece: str) -> None:
     text = piece * (200_000 // len(piece))
@@ -167,6 +181,11 @@ def test_folders_and_files_that_hold_secrets_stay_shut(tmp_path: Path) -> None:
         "password = config.get('db', 'pw', fallback='supersecret')",
         "password = os.getenv(\n    'PW',\n    'supersecret',\n)",
         "password = config('PW', 'supersecret')",
+        "password = System.getProperty('db.password', 'supersecret')",
+        "password = prefs.getString('password', 'supersecret')",
+        "password = settings.value('password', 'supersecret')",
+        "password = get_setting('password', 'supersecret')",
+        "password = os.getenv('PW') or '/supersecret'",
         "password = os.getenv('PW', 'root-supersecret-password')",
         "password = getenv('PW') or 'supersecret_password'",
         "# password: my_secret",

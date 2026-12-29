@@ -128,7 +128,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "password or key",
         re.compile(
             rf"(?i){_KEY}[ \t]{{0,20}}:[ \t]{{0,20}}\r?\n[ \t]{{1,40}}"
-            r"(?P<value>(?=[^\s:]*\d)[^\s:]{6,})(?=\s|\Z)"
+            r"(?P<value>(?=[^\s:]{0,64}\d)[^\s:]{6,})(?=\s|\Z)"
         ),
     ),
     (
@@ -150,7 +150,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"(?i)\b(?:password|passcode|passphrase|pin|otp|cvv|recovery code|api key|"
             r"கடவுச்சொல்|பின்)\b(?:\s{0,9}[:=]|\s{1,9}(?:number|no|code|is|was|dhaan|than)\b)*"
-            r"\s{0,9}(?P<value>(?=[^\s\[]*\d)[^\s\[:=][^\s\[]{2,})"
+            r"\s{0,9}(?P<value>(?=[^\s\[]{0,64}\d)[^\s\[:=][^\s\[]{2,})"
         ),
     ),
     # Eva's own recovery code (infra/security/recovery.py), and others written like it
@@ -179,17 +179,17 @@ _MEMBER = re.compile(
 )
 _GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']""")
 # os.getenv("DB_PASSWORD", "what it is without one"), os.getenv("DB_PASSWORD") or "the same"
-_ANY = (  # not a word for "there is none", and not a path
-    r"""["'](?!(?:none|null|true|false|unknown|missing|default|undefined|optional|required|nothing|empty)["']|/)"""
+_ANY = (  # not a word for "there is none"
+    r"""["'](?!(?:none|null|true|false|unknown|missing|default|undefined|optional|required|nothing|empty)["'])"""
     r"""[^"'\r\n]{4,}["']"""
 )
-# nor another entry's name
-_OTHER = rf"""(?!["'](?:[a-z]+[_.-])*{_NAME}(?:[_.-][a-z]+)*["']){_ANY}"""
+# nor another entry's name, or a path
+_OTHER = rf"""(?!["'](?:/|(?:[a-z]+[_.-])*{_NAME}(?:[_.-][a-z]+)*["'])){_ANY}"""
 _FALLBACK = re.compile(
     # os.getenv("PW", "x"), data.get("password", "x"), config.get("db", "pw", fallback="x")
     rf"""(?i)(?:[\w$.]*env[\w$.]*|config)\(\s{{0,40}}["'][^"'\r\n]{{0,100}}["'],"""
     rf"""\s{{0,40}}(?:default\s*=\s*)?{_ANY}|"""
-    rf"""[\w$.]*(?:get|pop|setdefault|getOrDefault|fetch)\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
+    rf"""[\w$.]*(?:get(?!text)\w*|pop|setdefault|fetch|value)\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
     rf"""[\w$.]+\([^()\r\n]{{0,100}},\s{{0,40}}(?:default|fallback)\s*=\s*{_ANY}|"""
     # os.getenv("PW") or "x", os.environ["PW"] if there else "x"
     r"""[\w$.]+(?:[(\[][^()\[\]\r\n]{0,100}[)\]])?\s{0,20}"""

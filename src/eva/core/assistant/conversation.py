@@ -109,8 +109,9 @@ class CommandService:
         self, text: str, origin: Origin = Origin.LOCAL_UI, *, doubtful: bool = False
     ) -> Turn:
         ctx = replace(self._context(), origin=origin)
-        doubtful = doubtful or self._doubtful
         result = self._interpreter.interpret(text, ctx.now, ctx.zone, self._draft)
+        if self._doubtful and result != self._interpreter.interpret(text, ctx.now, ctx.zone, None):
+            doubtful = True  # it answers what was asked about a message with a "no" in it
         match result:
             case Ask(question=question, draft=draft):
                 self._draft, self._doubtful = draft, doubtful

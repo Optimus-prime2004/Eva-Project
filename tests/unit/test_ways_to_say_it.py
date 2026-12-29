@@ -590,6 +590,11 @@ def test_the_doubt_stays_while_eva_asks_for_the_time(core: EvaCore, said: str, t
     assert say(core, "yes, please").request is not None
 
 
+def test_a_complete_new_request_leaves_the_old_doubt_behind(core: EvaCore) -> None:
+    say(core, "remind me to call mom, not needed")
+    assert say(core, "remind me to call dad at 6 pm").request is not None
+
+
 def test_a_question_asked_first_does_not_wait_for_ever(core: EvaCore, clock: ManualClock) -> None:
     text = "I didn't call mom, remind me to call mom at 5 pm"
     say(core, text)
@@ -602,7 +607,19 @@ def test_a_question_asked_first_does_not_wait_for_ever(core: EvaCore, clock: Man
 
 @pytest.mark.parametrize(
     "text",
-    ["close calculator", "uninstall calculator", "calculator close pannu", "கால்குலேட்டரை மூடு"],
+    [
+        "close calculator",
+        "uninstall calculator",
+        "stop calculator",
+        "remove calculator",
+        "delete calculator",
+        "terminate calculator",
+        "get rid of calculator",
+        "calculator-ah moodu",
+        "calculator ah niruthu",
+        "calculator close pannu",
+        "கால்குலேட்டரை மூடு",
+    ],
 )
 def test_closing_a_program_never_opens_it(core: EvaCore, text: str) -> None:
     core.settings.set("ai.provider", "ollama")
@@ -613,6 +630,20 @@ def test_closing_a_program_never_opens_it(core: EvaCore, text: str) -> None:
         done = core.finish_job(turn.job, Reply(json.dumps(form)))
         assert done is not None and done.reply_text == ONLY_OPENS
     assert turn.request is None and core.pending() == []
+
+
+@pytest.mark.parametrize(
+    "text", ["I want calculator at the end", "bring up calculator so I can stop guessing"]
+)
+def test_an_end_or_a_stop_elsewhere_is_no_closing(core: EvaCore, text: str) -> None:
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    turn = say(core, text)
+    assert turn.job is not None and turn.job.kind is JobKind.SORT
+    done = core.finish_job(
+        turn.job, Reply(json.dumps({"kind": "open_program", "what": "calculator"}))
+    )
+    assert done is not None and done.reply_text != ONLY_OPENS
 
 
 def test_anything_but_yes_drops_what_was_asked_first(core: EvaCore) -> None:
@@ -649,6 +680,13 @@ def test_anything_but_yes_drops_what_was_asked_first(core: EvaCore) -> None:
         "remind me to visit Vandana at 5 pm",
         "remind me to stop at the text book shop at 5 pm",
         "remind me to cancel the book order at 5 pm",
+        "remind me to call Veena at 5 pm",
+        "5 pm ku vendakkai vaanga remind pannu",
+        "5 pm ku vendayam vaanga remind pannu",
+        "5 pm ku order cancel panna remind pannu",
+        "5 pm ku car nirutha remind pannu",
+        "மாலை 5 மணிக்கு இல்லத்தில் விளக்கு ஏற்ற நினைவூட்டு",
+        "மாலை 5 மணிக்கு காரை நிறுத்த நினைவூட்டு",
         "மாலை 5 மணிக்கு மாத வாடகை கட்ட நினைவூட்டு",
         "மாலை 5 மணிக்கு முதியோர் இல்லம் போக நினைவூட்டு",
         "மாலை 5 மணிக்கு நாம சந்திக்க நினைவூட்டு",
