@@ -5,6 +5,8 @@ from __future__ import annotations
 import time
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from eva.core.voice.guess import commands, distance, nearest, sound
 
@@ -74,3 +76,10 @@ def test_nothing_that_steers_eva_is_ever_guessed() -> None:
     meant = {c.text for c in commands(PROGRAMS)}
     assert not meant & {"stop", "pause", "lock", "resume", "approve", "stop listening"}
     assert not any(text.startswith(("close", "delete", "cancel")) for text in meant)
+
+
+@given(st.text("aeiourkspmnltvy", max_size=14), st.text("aeiourkspmnltvy", max_size=14))
+def test_the_short_cuts_change_no_result(a: str, b: str) -> None:
+    whole = distance(a, b)
+    cut = distance(a, b, 0.35)
+    assert cut == whole or (cut == 1.0 and whole > 0.35)

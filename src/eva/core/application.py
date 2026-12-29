@@ -29,6 +29,7 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     message_length,
 )
+from eva.core.assistant.phrases import in_one_script, refusing
 from eva.core.assistant.planning import Save, planned
 from eva.core.assistant.plans import PlanAnswers
 from eva.core.assistant.samples import HELP_CLOSING, HELP_COMMANDS, HELP_INTRO, HELP_TEXT
@@ -826,7 +827,9 @@ class EvaCore:
     def meant(self, words: str) -> str:
         """What to ask the owner about words nobody would say, by their sound: "open Excel". Only
         a question: nothing is done with it here. "" for all that Eva understands or can't place."""
-        if self.locked or self.paused or self._assistant.awaiting_answer:
+        if self.locked or self.paused or self.private or self.awaiting_answer:
+            return ""
+        if refusing(in_one_script(words)):
             return ""
         if known(words):
             name = self._apps.asked_for(words)  # "open சேல்": nothing here is called that

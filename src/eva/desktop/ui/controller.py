@@ -279,7 +279,6 @@ class DesktopController(QObject):
         self.files = FileDesk(self)
         self.tools = ToolsDesk(self, core, screen or ScreenDesk(None, None))
         self.tools.busy_changed.connect(self._refresh_presence)
-        self.steps = StepRunner(self)
         self.ticked.connect(self.tools.tick)
         self.voice = VoiceDesk(kit or VoiceKit(), self)
         self.voice.listening_changed.connect(self._listening)
@@ -288,6 +287,7 @@ class DesktopController(QObject):
         self.voice.problem.connect(self.voice_problem)
         self.hands = HandsFree(self.voice, self, self)
         self.hands.stage_changed.connect(self._hands_stage)
+        self.steps = StepRunner(self)
         self.hands.problem.connect(self.voice_problem)
         self.settings_changed.connect(self._follow_settings)
         self._presence = OrbState.READY
@@ -723,6 +723,7 @@ class DesktopController(QObject):
         if not text:
             return None
         self.steps.cancel()
+        self.hands.moved_on()
         self._drop_answer()  # a new message replaces the one still being answered
         self.voice.hush()
         self.messages.append(ChatMessage("you", text))
@@ -783,7 +784,7 @@ class DesktopController(QObject):
             self.controls_changed.emit()
             self.approvals_changed.emit()
             self.activity_changed.emit()
-        if turn.did:
+        if turn.did or turn.failed:
             self.activity_changed.emit()
         if turn.request is not None:
             self.approvals_changed.emit()
@@ -916,7 +917,13 @@ class DesktopController(QObject):
 
     @property
     def busy(self) -> bool:
-        return self.ai.busy or self.tools.busy
+        """Something is under way that isn't the owner's turn: an answer, a search, more steps."""
+        steps = self.steps.running and not self.pending()
+        return self.ai.busy or self.tools.busy or steps
+
+    @property
+    def awaiting_answer(self) -> bool:
+        return self._core.awaiting_answer
 
     @property
     def awaiting_approval(self) -> bool:

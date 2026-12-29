@@ -195,8 +195,8 @@ class FakeRecogniser:
     next: list[str] = field(default_factory=list)  # what it hears, one after another
     prepared: int = 0
 
-    def prepare(self, language: str) -> None:
-        self.prepared += 1
+    def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
+        self.prepared += not canceled()
 
     released: int = 0
 
@@ -279,7 +279,7 @@ class Room:
     @property
     def kit(self) -> VoiceKit:
         wake = self.wake
-        make = None if wake is None else lambda: wake
+        make = None if wake is None else lambda _canceled: wake
         return VoiceKit(self.speakers, self.microphone, self.voices, self.recogniser, make)
 
     def say(self, words: str) -> None:

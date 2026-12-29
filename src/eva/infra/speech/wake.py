@@ -26,21 +26,28 @@ _BEFORE = 10  # pieces of 50 ms kept from before the sound began
 _SEND = 4  # pieces looked at together
 _AFTER = 24  # quiet pieces until it stops looking
 _LEAST = 90.0  # quieter than this is silence in any room
+_LONGEST = 2.0  # seconds one look may take. It takes a few hundredths
 _AGAIN = 10.0  # seconds until a detector that broke is tried again
 
 
 class WakeWords:
-    """Implements WakePhrases."""
+    """Implements WakePhrases. It runs on the microphone's own thread, and nothing may keep that
+    from closing: ``canceled`` ends whatever it waits for."""
 
-    def __init__(self, host: Host, clock: Callable[[], float] = time.monotonic) -> None:
-        self._host, self._clock = host, clock
+    def __init__(
+        self,
+        host: Host,
+        clock: Callable[[], float] = time.monotonic,
+        canceled: Callable[[], bool] = lambda: False,
+    ) -> None:
+        self._host, self._clock, self._canceled = host, clock, canceled
         self._recent: deque[bytes] = deque(maxlen=_BEFORE)
         self._new = 0  # pieces not looked at yet
         self._floor = _LEAST
         self._left = 0  # pieces until it stops looking
         self._begun = False
         self._broken_until = 0.0
-        host.ask({"do": "wake", "new": True}, b"", lambda: False)  # loads it: not at the first word
+        host.ask({"do": "wake", "new": True}, b"", canceled)  # loads it: not at the first word
 
     def feed(self, pcm: bytes) -> bool:
         loud = loudness(samples(pcm))
@@ -66,8 +73,12 @@ class WakeWords:
         if self._clock() < self._broken_until:
             return False
         try:
-            answer, _ = self._host.ask({"do": "wake", "new": not self._begun}, sound, lambda: False)
+            answer, _ = self._host.ask(
+                {"do": "wake", "new": not self._begun}, sound, self._canceled, _LONGEST
+            )
         except VoiceError:
+            if self._canceled():
+                return False
             _log.warning("speech.wake_failed")
             self._broken_until = self._clock() + _AGAIN
             return False
@@ -85,8 +96,8 @@ class WakeWords:
         self._host.close()
 
 
-def wake_phrases(home: Path) -> Callable[[], WakeWords] | None:
+def wake_phrases(home: Path) -> Callable[[Callable[[], bool]], WakeWords] | None:
     """How to make the detector, or None while its model isn't on this PC."""
     if not all((home / "models" / FOLDER / name).is_file() for name in FILES):
         return None
-    return lambda: WakeWords(Host(home, idle=float("inf")))
+    return lambda canceled: WakeWords(Host(home, idle=float("inf")), canceled=canceled)

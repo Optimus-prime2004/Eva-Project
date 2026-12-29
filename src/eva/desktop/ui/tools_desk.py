@@ -91,6 +91,7 @@ class ToolsDesk(QObject):
     focus_changed = Signal()
     focus_over = Signal()
     busy_changed = Signal()
+    found = Signal(bool)  # a search is over, and whether it found anything
 
     def __init__(self, controller: DesktopController, core: EvaCore, screen: ScreenDesk) -> None:
         super().__init__(controller)
@@ -268,7 +269,8 @@ class ToolsDesk(QObject):
     # -- finding files ----------------------------------------------------------------------------
 
     def find(self, wanted: Find) -> None:
-        """Look on another thread. Only the owner sees the names; no model does."""
+        """Look on another thread. Only the owner sees the names; no model does. ``found``
+        tells when it is over, unless something else took its place."""
         self._round += 1
         now = self._round
         try:
@@ -285,9 +287,11 @@ class ToolsDesk(QObject):
             ]
         except (FolderError, LockedError) as refused:
             self._controller.say(str(refused) if isinstance(refused, FolderError) else CLOSED)
+            self.found.emit(False)
             return
         if not places:
             self._controller.say(NO_WORKSPACE)
+            self.found.emit(False)
             return
 
         def look() -> list[Found]:
@@ -310,15 +314,18 @@ class ToolsDesk(QObject):
             self._now_busy(finds=False)
             if problem is not None:
                 self._controller.say("Something went wrong while I looked.")
+                self.found.emit(False)
                 raise problem  # for the log
             files = found or []
             if not files:
                 self._controller.say(NOT_FOUND)
+                self.found.emit(False)
                 return
             shown = tuple(files[: 1 if wanted.newest and len(places) == 1 else MOST_FOUND])
             count = "1 file" if len(files) == 1 else f"{len(files)} files"
             head = "The newest one:" if wanted.newest else f"I found {count}:"
             self._controller.say(head, found=shown)
+            self.found.emit(True)
 
         self._controller.show_note("Looking through your workspaces")
         self._now_busy(finds=True)

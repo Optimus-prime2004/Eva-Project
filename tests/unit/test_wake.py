@@ -4,6 +4,9 @@ on this PC, so nothing here says how well it hears."""
 from __future__ import annotations
 
 import array
+import sys
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,6 +14,7 @@ from typing import Any
 import pytest
 
 from eva.core.voice import VoiceError, VoiceProblem
+from eva.infra.speech import client, wake
 from eva.infra.speech.client import Host
 from eva.infra.speech.wake import FILES, FOLDER, WakeWords, wake_phrases
 
@@ -28,7 +32,11 @@ class FakeHost(Host):
         self.breaks = self.ended = False
 
     def ask(
-        self, message: dict[str, Any], sound: bytes, canceled: Callable[[], bool]
+        self,
+        message: dict[str, Any],
+        sound: bytes,
+        canceled: Callable[[], bool],
+        longest: float | None = None,
     ) -> tuple[dict[str, Any], bytes]:
         if self.breaks:
             raise VoiceError(VoiceProblem.FAILED)
@@ -111,3 +119,37 @@ def test_without_its_model_there_is_no_detector(tmp_path: Path) -> None:
     for name in FILES:
         (folder / name).write_bytes(b"x")
     assert wake_phrases(tmp_path) is not None
+
+
+def test_a_stalled_detector_never_keeps_the_microphone_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It works on the microphone's thread: a lock must get through while it waits."""
+    stand_in = tmp_path / "stand_in.py"
+    stand_in.write_text(
+        "import json, struct, sys, time\n"
+        "i, o = sys.stdin.buffer, sys.stdout.buffer\n"
+        "for n in range(9):\n"
+        "    m = json.loads(i.read(struct.unpack('<I', i.read(4))[0])); i.read(m['bytes'])\n"
+        "    if n: time.sleep(60)\n"
+        "    b = json.dumps({'ok': True, 'bytes': 0}).encode()\n"
+        "    o.write(struct.pack('<I', len(b)) + b); o.flush()\n"
+    )
+    monkeypatch.setattr(client, "HOST", stand_in)
+    monkeypatch.setattr(client, "python_of", lambda _home: Path(sys.executable))
+    monkeypatch.setattr(wake, "_LONGEST", 60.0)
+    locked = threading.Event()
+    real = Host(tmp_path, idle=float("inf"))
+    words = WakeWords(real, canceled=locked.is_set)
+    threading.Timer(0.3, locked.set).start()
+    began = time.monotonic()
+    assert not words.feed(tone(3000))
+    assert time.monotonic() - began < 3 and not real.running
+
+    locked.clear()  # and without a lock it is given up after a while
+    monkeypatch.setattr(wake, "_LONGEST", 0.3)
+    again = WakeWords(Host(tmp_path, idle=float("inf")), canceled=locked.is_set)
+    began = time.monotonic()
+    assert not again.feed(tone(3000))
+    assert time.monotonic() - began < 3
+    again.close()

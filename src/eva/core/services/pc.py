@@ -120,9 +120,9 @@ class PcService:
 
     # -- doing it ---------------------------------------------------------------------------------
 
-    def at_once(self, proposal: ActionProposal, ctx: PolicyContext) -> str | None:
+    def at_once(self, proposal: ActionProposal, ctx: PolicyContext) -> tuple[str, bool] | None:
         """Do a small control without asking, if the owner switched that on. What was done, in
-        words. None: it has to be approved."""
+        words, and whether it worked. None: it has to be approved."""
         if proposal.action_type != "pc.control" or not quick(proposal.params):
             return None
         if ctx.paused or ctx.locked or ctx.needs_setup or not self._may_be_quick():
@@ -134,12 +134,12 @@ class PcService:
             self.do(offer.params)
             outcome, said = "completed", done_text(offer.params)
         except NotDoneError, OSError:
-            outcome, said = "failed", "Windows didn't do that, so nothing changed that I can see."
+            outcome, said = "failed", "Windows didn't do that, or not all of it."
         with self._store.transaction() as tx:
             self._recorder.record(
                 tx, self._clock.now(), "action", action_type="pc.control", outcome=outcome
             )
-        return said
+        return said, outcome == "completed"
 
     def do(self, params: Mapping[str, JsonValue]) -> None:
         """Do it and look whether it happened. ``NotDoneError``: it didn't."""

@@ -86,7 +86,8 @@ class VoiceKit:
     microphone: Recorder | None = None
     voices: TextToSpeech | None = None
     recogniser: SpeechToText | None = None
-    wake: Callable[[], WakePhrases] | None = None  # makes the detector, when its model is here
+    # Makes the detector, when its model is here. It is given what tells it to give up at once.
+    wake: Callable[[Callable[[], bool]], WakePhrases] | None = None
 
 
 @dataclass(frozen=True)

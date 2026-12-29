@@ -240,11 +240,6 @@ class Assistant:
             self._dialogue.reset()
         self._attached, self._about = attachment, about
 
-    @property
-    def awaiting_answer(self) -> bool:
-        """Eva asked something, so the next words are no request by themselves."""
-        return self._commands.awaiting_answer
-
     def interrupt(self) -> None:
         """Whatever a model is still working on no longer counts."""
         self._epoch += 1
@@ -420,9 +415,10 @@ class Assistant:
         unsure = _unsure(text) and not isinstance(wanted, Press)
         if not unsure:
             ctx = replace(self._context(), origin=origin)
-            if (said := self._pc.at_once(proposal, ctx)) is not None:
+            if (done := self._pc.at_once(proposal, ctx)) is not None:
                 self._commands.reset()
-                return Turn(said, did=True)
+                said, well = done
+                return Turn(said, did=well, failed=not well)
         return self._commands.propose(proposal, origin, doubtful=unsure)
 
     def _exactly(self, wanted: Desktop, app: App | None) -> ActionProposal:

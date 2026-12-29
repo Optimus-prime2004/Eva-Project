@@ -48,7 +48,7 @@ class SpeechToText(Protocol):
         "tanglish". The words as they were said, never a translation."""
         ...
 
-    def prepare(self, language: str) -> None:
+    def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
         """Load what the next ``hear`` will need, so that it answers sooner. May do nothing."""
         ...
 

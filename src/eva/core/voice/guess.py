@@ -76,13 +76,35 @@ def _weight(sounds: str) -> float:
     return sum(0.35 if c in _SOFT else 1.0 for c in sounds)
 
 
+_ALIKE = str.maketrans({"n": "m", "l": "r", "t": "r"})
+
+
+@lru_cache(maxsize=8192)
+def _counted(sounds: str) -> dict[str, int]:
+    """How often each consonant is in it, those that are easily mixed up taken as one."""
+    found: dict[str, int] = {}
+    for c in sounds.translate(_ALIKE):
+        if c not in _SOFT:
+            found[c] = found.get(c, 0) + 1
+    return found
+
+
+def _at_least(a: str, b: str) -> int:
+    """What the difference costs at the very least: each consonant only one of them has."""
+    one, other = _counted(a), _counted(b)
+    return max(
+        sum(max(0, n - other.get(c, 0)) for c, n in one.items()),
+        sum(max(0, n - one.get(c, 0)) for c, n in other.items()),
+    )
+
+
 def distance(a: str, b: str, far: float = 1.0) -> float:
     """0 the same, 1 nothing in common. A lost vowel counts little, a lost consonant fully.
     Nothing beyond ``far`` is worked out: that is 1."""
     if not a or not b:
         return 1.0
     weight = max(_weight(a), _weight(b))
-    if abs(_weight(a) - _weight(b)) > far * weight:
+    if abs(_weight(a) - _weight(b)) > far * weight or _at_least(a, b) > far * weight:
         return 1.0
     row = [0.0]
     for y in b:

@@ -6,6 +6,7 @@ only when the one before it really ended well; Stop, a no, a failure or a new me
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -35,13 +36,16 @@ class StepRunner(QObject):
         self._round = 0
         self._origin = Origin.LOCAL_UI
         self._request = ""  # the approval this step waits for
-        self._answers = False  # a model is writing this step's answer
+        self._answers = False  # a model is writing this step's answer, or files are looked for
+        self._next: Callable[[], None] | None = None  # what follows once Eva has finished talking
         self._place: Workspace | None = None  # the project found on the way
         controller.approvals_changed.connect(self._look)
+        controller.tools.found.connect(self.answered)
+        controller.voice.speaking_changed.connect(lambda _on: self._soon())
 
     @property
     def running(self) -> bool:
-        return bool(self._steps)
+        return bool(self._steps) or self._next is not None
 
     def start(self, steps: tuple[Step, ...], origin: Origin) -> None:
         self.cancel()
@@ -53,20 +57,29 @@ class StepRunner(QObject):
 
     def cancel(self) -> bool:
         """Whatever was still to come isn't done. Whether anything was."""
-        left = self.running and self._at + 1 < len(self._steps)
+        left = self._at + 1 < len(self._steps)
         self._round += 1
-        self._steps, self._request, self._answers = (), "", False
+        self._steps, self._request, self._answers, self._next = (), "", False, None
         return left
 
+    def _later(self, what: Callable[[], None]) -> None:
+        """After what Eva is saying now: the next words would cut it off."""
+        self._next = what
+        self._soon()
+
+    def _soon(self) -> None:
+        if self._next is not None:
+            QTimer.singleShot(0, self, self._now)
+
+    def _now(self) -> None:
+        if self._next is not None and not self._controller.voice.speaking:
+            what, self._next = self._next, None
+            what()
+
     def _go(self, at: int) -> None:
-        now, self._at = self._round, at
+        self._at = at
         self._request, self._answers = "", False
-
-        def begin() -> None:
-            if self._round == now:
-                self._begin(self._steps[at])
-
-        QTimer.singleShot(0, self, begin)
+        self._later(lambda: self._begin(self._steps[at]))
 
     def _begin(self, step: Step) -> None:
         controller, now = self._controller, self._round
@@ -92,8 +105,9 @@ class StepRunner(QObject):
             turn = controller.core.submit_text(step.text, self._origin)
             if turn.request is not None:
                 self._request = turn.request.id
+            self._answers = turn.find is not None  # it may be over before ``take`` is
             controller.take(replace(turn, reply_text=self._numbered(turn.reply_text)))
-            if self._round != now or turn.request is not None:
+            if self._round != now or turn.request is not None or turn.find is not None:
                 return
             if turn.job is not None:
                 self._answers = True
@@ -146,7 +160,7 @@ class StepRunner(QObject):
             self._stop("")
 
     def answered(self, well: bool) -> None:
-        """The model finished, or couldn't."""
+        """The model or the search finished, or came to nothing."""
         if self._answers:
             if well:
                 self._done()
@@ -161,7 +175,9 @@ class StepRunner(QObject):
         many = len(self._steps) > 1
         self.cancel()
         if many:
-            QTimer.singleShot(0, self, lambda: self._controller.say("That was the last step."))
+            self._later(lambda: self._controller.say("That was the last step."))
+        else:
+            self._controller.hands.follow()
 
     def _stop(self, why: str) -> None:
         at, count = self._at + 1, len(self._steps)
@@ -169,4 +185,6 @@ class StepRunner(QObject):
         rest = f"I stopped at step {at} of {count}, and did nothing after it." if count > 1 else ""
         said = " ".join(filter(None, (why, rest)))
         if said:
-            QTimer.singleShot(0, self, lambda: self._controller.say(said))
+            self._later(lambda: self._controller.say(said))
+        else:
+            self._controller.hands.follow()

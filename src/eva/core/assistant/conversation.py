@@ -57,6 +57,7 @@ class Turn:
     find: Find | None = None  # files to look for, on another thread; reply_text says so meanwhile
     steps: tuple[Step, ...] = ()  # to be done one after the other, instead of an answer
     did: bool = False  # a small control was carried out, as the owner allowed for all of them
+    failed: bool = False  # it was tried, and didn't work
     forget: bool = False  # what was said is to leave the screen as well
 
 

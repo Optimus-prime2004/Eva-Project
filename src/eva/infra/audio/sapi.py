@@ -211,7 +211,7 @@ class WindowsRecogniser:
     def languages(self) -> tuple[str, ...]:
         return () if self._path is None else ("en",)
 
-    def prepare(self, language: str) -> None:
+    def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
         pass
 
     def release(self) -> None:

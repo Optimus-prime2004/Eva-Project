@@ -23,7 +23,8 @@ _EACH = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 _user32.EnumWindows.argtypes = (_EACH, wintypes.LPARAM)
 _user32.EnumChildWindows.argtypes = (wintypes.HWND, _EACH, wintypes.LPARAM)
-_user32.IsWindowVisible.argtypes = _user32.IsIconic.argtypes = (wintypes.HWND,)
+for _ask in (_user32.IsWindowVisible, _user32.IsIconic, _user32.IsWindow):
+    _ask.argtypes = (wintypes.HWND,)
 _user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
 _user32.GetWindow.restype = wintypes.HWND
 _user32.GetWindowLongW.argtypes = (wintypes.HWND, c_int)
@@ -170,8 +171,8 @@ class WindowsControls:
         found = [w for w in _app_windows() if not _user32.IsIconic(w)]
         for w in found:
             _user32.ShowWindowAsync(w, _MINIMISE)
-        # A program that runs as administrator doesn't listen to Eva.
-        return not found or _soon(lambda: any(_user32.IsIconic(w) for w in found))
+        # A program that runs as administrator doesn't listen to Eva: then it isn't all of them.
+        return _soon(lambda: all(_user32.IsIconic(w) or not _user32.IsWindow(w) for w in found))
 
 
 def _endpoint(scope: Scope) -> Unknown:
@@ -241,8 +242,14 @@ def _belongs(window: int, program: str) -> bool:
     # Windows' own small starters open a Store app of the same or a known name.
     asked, real = PureWindowsPath(program), PureWindowsPath(path)
     own = PureWindowsPath(os.environ.get("SYSTEMROOT", r"C:\Windows"))
-    name = asked.name.casefold()
-    return asked.is_relative_to(own) and real.name.casefold() in (name, _CALLED.get(name))
+    if not asked.is_relative_to(own):
+        return False
+    name, stands = asked.name.casefold(), real.name.casefold()
+    store = PureWindowsPath(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "WindowsApps"
+    # Only Windows itself and the Store can put a file there, so the name says what it is.
+    return (real.is_relative_to(own) and stands == name) or (
+        real.is_relative_to(store) and stands in (name, _CALLED.get(name))
+    )
 
 
 def _identity(pid: int) -> tuple[str, str]:

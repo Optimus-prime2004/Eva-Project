@@ -13,6 +13,7 @@ import pytest
 
 from eva.core.policy.pc import PAGES
 from eva.core.services.apps import AppError
+from eva.infra.windows import control
 from eva.infra.windows.apps import WindowsApps
 from eva.infra.windows.control import WindowsControls
 
@@ -64,6 +65,54 @@ def test_windows_are_found_by_their_program_and_minimised_and_closed(
         time.sleep(0.02)
     assert controls.windows(path) == 0
     assert not controls.window(path, "close")
+
+
+class Windows:
+    """A made-up user32: three windows, of which only some listen."""
+
+    def __init__(self, listen: set[int], gone: set[int] | None = None) -> None:
+        self.listen, self.small, self.gone = listen, set[int](), gone or set()
+
+    def IsIconic(self, window: int) -> bool:
+        return window in self.small
+
+    def IsWindow(self, window: int) -> bool:
+        return window not in self.gone
+
+    def ShowWindowAsync(self, window: int, _how: int) -> None:
+        self.small |= {window} & self.listen
+
+
+@pytest.mark.parametrize(
+    ("made", "well"),
+    [(Windows({1, 2, 3}), True), (Windows({1, 2}), False), (Windows({1, 2}, gone={3}), True)],
+)
+def test_all_windows_means_every_one(
+    monkeypatch: pytest.MonkeyPatch, made: Windows, well: bool
+) -> None:
+    monkeypatch.setattr(control, "_user32", made)
+    monkeypatch.setattr(control, "_app_windows", lambda: [1, 2, 3])
+    assert WindowsControls().minimise_all() is well
+
+
+@pytest.mark.parametrize(
+    ("real", "belongs"),
+    [
+        (r"C:\Windows\System32\notepad.exe", True),
+        (r"C:\Windows\notepad.exe", True),
+        (r"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_1\Notepad\Notepad.exe", True),
+        (r"D:\Tools\Other\notepad.exe", False),
+        (r"C:\Program Files\WindowsAppsX\notepad.exe", False),
+    ],
+)
+def test_another_program_with_the_name_of_windows_own_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch, real: str, belongs: bool
+) -> None:
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    monkeypatch.setenv("PROGRAMFILES", r"C:\Program Files")
+    monkeypatch.setattr(control, "_process", lambda _window: 5)
+    monkeypatch.setattr(control, "_identity", lambda _pid: (real, ""))
+    assert control._belongs(1, r"C:\Windows\System32\notepad.exe") is belongs
 
 
 def test_levels_can_be_read_and_set_to_what_they_are() -> None:

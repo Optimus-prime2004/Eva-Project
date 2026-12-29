@@ -82,8 +82,13 @@ class Host:
             return self._process is not None and self._process.poll() is None
 
     def ask(
-        self, message: dict[str, Any], sound: bytes, canceled: Callable[[], bool]
+        self,
+        message: dict[str, Any],
+        sound: bytes,
+        canceled: Callable[[], bool],
+        longest: float | None = None,
     ) -> tuple[dict[str, Any], bytes]:
+        """``longest``: seconds after which it is taken for stalled and ended."""
         with self._turn:
             if canceled():
                 raise VoiceError(VoiceProblem.CANCELED)
@@ -96,7 +101,7 @@ class Host:
 
             talking = threading.Thread(target=talk, name="eva-speech-pipe", daemon=True)
             talking.start()
-            end = time.monotonic() + _LONGEST
+            end = time.monotonic() + (_LONGEST if longest is None else longest)
             while talking.is_alive():
                 if canceled() or time.monotonic() > end:
                     was_canceled = canceled()
@@ -341,11 +346,11 @@ class EvaRecogniser:
                 text = english if found == "en" and english else best(tamil, lambda: english)
         return Heard(text, plausible(text, seconds))
 
-    def prepare(self, language: str) -> None:
+    def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
         wanted = {"english": (("whisper", "en"),), "auto": (("tamil", ""), ("whisper", ""))}
         for engine, spoken_in in wanted.get(language, (("tamil", ""),)):
             question = {"do": "load", "engine": engine, "language": spoken_in}
-            self.host.ask(question, b"", lambda: False)
+            self.host.ask(question, b"", canceled)
 
     def release(self) -> None:
         self.host.stop()

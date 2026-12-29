@@ -76,6 +76,13 @@ class Assistant(Protocol):
     @property
     def awaiting_approval(self) -> bool: ...
     @property
+    def awaiting_answer(self) -> bool:
+        """Eva asked something in the chat: a yes or no answers that."""
+        ...
+
+    @property
+    def private(self) -> bool: ...
+    @property
     def name_aloud(self) -> str:
         """The owner's name, or "" in Private mode or when there is none."""
         ...
@@ -121,6 +128,7 @@ class HandsFree(QObject):
         self._ear = _Ear()
         self._unsure = ""  # words Eva asked about
         self._missed = 0
+        self._told = False  # that the microphone doesn't work; the next tries are silent
         self._recognising = False  # the owner's sentence; nothing goes on before it is known
         self._leaving = False
         self._trying = False
@@ -211,7 +219,7 @@ class HandsFree(QObject):
 
         def listen() -> None:
             if with_wake and voice.kit.wake is not None and allowed():
-                self._wake = voice.kit.wake()
+                self._wake = voice.kit.wake(lambda: not allowed())
             try:
                 microphone.listen(
                     allowed, lambda pcm: self._piece(run, pcm, spectrum), device=device,
@@ -227,11 +235,13 @@ class HandsFree(QObject):
 
     def _close_line(self) -> None:
         self._run += 1
+        self._told = False
         self._streaming = False
         self._show_open(False)
 
     def _opened(self, run: int) -> None:
         if self._run == run:
+            self._told = False
             self._show_open(True)
 
     def _show_open(self, is_open: bool) -> None:
@@ -248,8 +258,9 @@ class HandsFree(QObject):
         self._drop()
         self._set_stage(Stage.OFF)
         kind = problem.problem if isinstance(problem, VoiceError) else VoiceProblem.FAILED
-        if active or not self._again.isActive():
+        if active or not self._told:
             self.problem.emit(PROBLEM_TEXT[kind])
+        self._told = True
         self._again.start()
         if problem is not None and not isinstance(problem, VoiceError):
             raise problem  # for the log
@@ -318,7 +329,8 @@ class HandsFree(QObject):
         self.sync()
         recogniser, language = self._voice.kit.recogniser, self._voice.settings.language
         if recogniser is not None:
-            self._mind.submit(lambda: recogniser.prepare(language))
+            voice = self._voice
+            self._mind.submit(lambda: recogniser.prepare(language, lambda: not voice.may_listen))
         if self.stage is Stage.GREETING:
             self._welcome()
         return True
@@ -341,6 +353,10 @@ class HandsFree(QObject):
             self._close_line()
         self._set_stage(Stage.OFF)
         self.sync()
+
+    def moved_on(self) -> None:
+        """A message was sent: a yes no longer answers what Eva asked before it."""
+        self._unsure = ""
 
     def forget(self) -> None:
         """Nothing that was heard may stay."""
@@ -456,7 +472,9 @@ class HandsFree(QObject):
 
     def _wait(self, stage: Stage) -> None:
         """Meanwhile only "stop", or a no, is listened for."""
-        if self.stage is not stage or self._ear.taker is None:
+        now = self._ear
+        talking = now.taker is not None and now.started and not now.ended
+        if not talking and (self.stage is not stage or now.taker is None):
             self._hear(_Ear(self._taker(math.inf)))
         self._set_stage(stage)
 
@@ -546,7 +564,11 @@ class HandsFree(QObject):
         if waiting and kind not in (Said.STOP, Said.DONE, Said.NO, Said.YES):
             self._still_there()  # somebody talks; it isn't about this
             return
-        if stage is Stage.APPROVAL and kind is Said.YES:
+        # A request may have waited already when the conversation began.
+        about = stage is Stage.APPROVAL or (
+            self._eva.awaiting_approval and not self._unsure and not self._eva.awaiting_answer
+        )
+        if about and kind is Said.YES:
             self._tell(NOT_BY_VOICE)
             return
         if waiting and kind is Said.YES:
@@ -558,7 +580,11 @@ class HandsFree(QObject):
         self.said.emit("you", result.text.strip())
         self._set_stage(Stage.THINKING)
         unsure, self._unsure = self._unsure, ""
-        if stage is Stage.APPROVAL and self._eva.refuse_pending():
+        if kind is Said.REQUEST and result.confidence < SURE and self._eva.private:
+            self._not_caught(stage)  # what was heard isn't shown in Private mode
+        elif (
+            stage is Stage.APPROVAL or (about and kind is Said.NO)
+        ) and self._eva.refuse_pending():
             self._leaving = kind is Said.DONE
             self._soon.start()
         elif kind is Said.STOP or (waiting and kind is Said.NO):
