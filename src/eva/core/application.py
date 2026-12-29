@@ -140,6 +140,8 @@ from eva.core.services.workspaces import (
     open_folder,
 )
 from eva.core.timeutil import utc_iso
+from eva.core.voice.guess import commands, nearest
+from eva.core.voice.near import known
 
 DEVICE_KEY = "device.id"
 CODE_CHANGE_KEY = "identity.code_change_untold"
@@ -820,6 +822,13 @@ class EvaCore:
         if self._controls.locked:
             return Turn(LOCKED_REPLY)
         return self._assistant.submit(text, origin)
+
+    def meant(self, words: str) -> str:
+        """What to ask the owner about words nobody would say, by their sound: "open Excel". Only
+        a question: nothing is done with it here. "" for all that Eva understands or can't place."""
+        if self.locked or self.paused or self._assistant.awaiting_answer or known(words):
+            return ""
+        return nearest(words, commands(self._apps.names())) or ""
 
     def finish_job(self, job: Job, reply: Reply) -> Turn | None:
         """None when it no longer counts: Eva was paused, locked or stopped, or moved on."""

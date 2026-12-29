@@ -61,6 +61,10 @@ class Assistant(Protocol):
         """Take a spoken request."""
         ...
 
+    def meant(self, words: str) -> str:
+        """The command these words sound like when Eva knows no such request, else ""."""
+        ...
+
     def stop_all(self) -> None: ...
     def refuse_pending(self) -> bool:
         """Deny what waits for approval. False when nothing did."""
@@ -574,6 +578,9 @@ class HandsFree(QObject):
         elif kind is Said.REQUEST and result.confidence < SURE:
             self._unsure = words
             self._tell(f"I heard: {words.rstrip('.')}. Is that right?")
+        elif kind is Said.REQUEST and not unsure and (meant := self._eva.meant(words)):
+            self._unsure = meant
+            self._tell(f"Did you mean: {meant}?")
         else:
             self._ask(words)
 

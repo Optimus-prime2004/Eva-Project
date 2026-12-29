@@ -235,6 +235,10 @@ class AppService:
         self._guard()
         return self._launcher.installed() if self._launcher else []
 
+    def names(self) -> tuple[str, ...]:
+        """Of every program there is, each once, Eva's own list first."""
+        return tuple(dict.fromkeys(a.name for a in [*self.all(), *self.installed()]))
+
     def named(self, name: str) -> App | None:
         """Only by its whole name: on Eva's list first, then among what is installed."""
         wanted = {_same(name)}

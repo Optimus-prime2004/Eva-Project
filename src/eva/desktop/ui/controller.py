@@ -885,6 +885,9 @@ class DesktopController(QObject):
         self.voice.chime("recognised")
         self.send(words, Origin.LOCAL_VOICE)
 
+    def meant(self, words: str) -> str:
+        return self._core.meant(words)
+
     def converse(self) -> bool:
         """Start talking with Eva without the mouse or keyboard, or end it."""
         if self.hands.active:

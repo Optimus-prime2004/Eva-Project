@@ -243,6 +243,11 @@ class Assistant:
             self._dialogue.reset()
         self._attached, self._about = attachment, about
 
+    @property
+    def awaiting_answer(self) -> bool:
+        """Eva asked something, so the next words are no request by themselves."""
+        return self._commands.awaiting_answer
+
     def interrupt(self) -> None:
         """Whatever a model is still working on no longer counts."""
         self._epoch += 1

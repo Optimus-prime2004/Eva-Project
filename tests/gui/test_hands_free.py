@@ -277,6 +277,38 @@ def test_words_eva_isnt_sure_of_are_asked_about(eva: Talk, until: Until) -> None
     assert eva.controller.messages[0].text == "what time is it"
 
 
+def test_a_misheard_command_is_asked_about_and_done_only_after_a_yes(
+    eva: Talk, until: Until
+) -> None:
+    ready(eva, until)
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    eva.room.say("என்ன ஒர்க் பெயிண்டிங் இருக்கு")
+    until(said(eva, "Did you mean: what work is pending?"))
+    assert eva.controller.messages == []
+    until(lambda: listening(eva))
+    eva.room.say("yes")
+    until(lambda: len(eva.controller.messages) == 2)
+    assert eva.controller.messages[0].text == "what work is pending"
+
+
+def test_a_wrong_guess_is_dropped(eva: Talk, until: Until) -> None:
+    ready(eva, until)
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    eva.room.say("என்ன ஒர்க் பெயிண்டிங் இருக்கு")
+    until(said(eva, "Did you mean"))
+    until(lambda: listening(eva))
+    eva.room.say("no")
+    until(said(eva, "Please say it again"))
+    assert eva.controller.messages == []
+
+
+def test_what_answers_evas_question_is_never_guessed_at(eva: Talk) -> None:
+    eva.controller.hear("remind me to water the plants")
+    assert eva.controller.meant("என்ன ஒர்க் பெயிண்டிங் இருக்கு") == ""
+
+
 def test_nothing_understood_is_asked_once_then_it_goes_back(eva: Talk, until: Until) -> None:
     ready(eva, until)
     eva.controller.hands.activate("clap")
