@@ -483,7 +483,8 @@ class HandsFree(QObject):
             return
         turn, stage, language = self._turn, self.stage, self._voice.settings.language
         if stage is Stage.LISTENING:
-            self._hear(_Ear())
+            # Making out the words takes a while. A "stop" said meanwhile must not be lost.
+            self._hear(_Ear(self._taker(math.inf)))
             self._recognising = True
             self._set_stage(Stage.THINKING)
 
@@ -512,9 +513,14 @@ class HandsFree(QObject):
 
         self._mind.submit(work, done)
 
+    def _still_there(self) -> None:
+        """Go on listening for a "stop", unless it is the owner's turn again by now."""
+        if self.stage is not Stage.LISTENING:
+            self._hear(_Ear(self._taker(math.inf)))
+
     def _not_caught(self, stage: Stage) -> None:
         if stage is not Stage.LISTENING:  # a noise while Eva was busy
-            self._hear(_Ear(self._taker(math.inf)))
+            self._still_there()
             return
         self._missed += 1
         if self._missed > 1:
@@ -534,16 +540,17 @@ class HandsFree(QObject):
                 self._voice.speak(MIC_OFF, trial=True)
             return
         if waiting and kind not in (Said.STOP, Said.DONE, Said.NO, Said.YES):
-            self._hear(_Ear(self._taker(math.inf)))  # somebody talks; it isn't about this
+            self._still_there()  # somebody talks; it isn't about this
             return
         if stage is Stage.APPROVAL and kind is Said.YES:
             self._tell(NOT_BY_VOICE)
             return
         if waiting and kind is Said.YES:
-            self._hear(_Ear(self._taker(math.inf)))
+            self._still_there()
             return
         self._missed = 0
-        self._hear(_Ear())
+        if waiting:
+            self._hear(_Ear(self._taker(math.inf)))
         self.said.emit("you", result.text.strip())
         self._set_stage(Stage.THINKING)
         unsure, self._unsure = self._unsure, ""

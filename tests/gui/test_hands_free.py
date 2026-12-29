@@ -4,6 +4,7 @@ opened it, a lock closes it at once, and nothing said aloud approves anything.""
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -402,6 +403,30 @@ def test_stop_ends_what_a_model_is_doing(eva: Talk, until: Until) -> None:
     eva.room.say("Stop.")
     until(lambda: not eva.controller.ai.busy)
     until(said(eva, "Stopped"))
+
+
+def test_stop_is_heard_while_eva_still_makes_out_the_request(eva: Talk, until: Until) -> None:
+    eva.set("ai.provider", "ollama")
+    eva.set("ai.model", "fake:1b")
+    eva.model.waits = True
+    ready(eva, until)
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    recogniser, go = eva.room.recogniser, threading.Event()
+    plain = recogniser.hear
+
+    def slowly(*given: object) -> object:
+        go.wait(5)
+        return plain(*given)  # type: ignore[arg-type]
+
+    recogniser.hear = slowly  # type: ignore[method-assign, assignment]
+    eva.room.say("tell me about the history of Rome please")
+    until(waiting(eva, Stage.THINKING))
+    eva.room.say("Stop.")
+    until(lambda: eva.room.microphone.line.empty())
+    go.set()
+    until(said(eva, "Stopped"))
+    assert not eva.controller.ai.busy
 
 
 # -- quiet modes -----------------------------------------------------------------------------------
