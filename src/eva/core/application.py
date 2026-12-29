@@ -1188,6 +1188,7 @@ class EvaCore:
         if not on:
             self._require_open()
             self._authorize(LEAVE_PRIVATE, proof)
+        self._commands.reset()  # a question Eva still waits on may name something private
         self._controls.set_private(on)
 
     def start_lockdown(self) -> int:

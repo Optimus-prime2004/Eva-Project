@@ -97,6 +97,8 @@ SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you appro
 NO_APP = (
     "That program isn't on my list. I can open: {known}. You can add one under Settings, Programs."
 )
+ONLY_OPENS = "I can open programs, but not close or remove them."
+_CLOSES = re.compile(r"\b(?:close|stop|kill|quit|exit|end|uninstall|shut)\b|மூடு|குளோஸ்", re.I)
 NOT_AVAILABLE_LABEL = "Not available yet"
 AI_LABEL = "Written by a local AI model. It can be wrong."
 CUT_NOTE = "The answer was cut off at the length limit. Ask me to go on."
@@ -554,6 +556,8 @@ class Assistant:
             return self._known(_KNOWN[kind], job.text)
         if kind in _TALKS:
             return self._talk_instead(job, _TALKS[kind])
+        if kind == "open_program" and _CLOSES.search(job.text):
+            return Turn(ONLY_OPENS)
         if kind == "open_program" and what:
             return self._open(what, job.origin, unsure=_unsure(job.text))
         if kind == "find_file" and what and _same_words(what, job.text):

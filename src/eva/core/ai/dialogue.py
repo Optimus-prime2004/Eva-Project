@@ -19,7 +19,7 @@ HISTORY_TOKENS = 1300  # what earlier messages may take of the model's 4,096
 ATTACHMENT_TOKENS = 1500
 FACTS_TOKENS = 500
 QUESTION_TOKENS = 2400  # the longest message that still leaves room for an answer
-QUESTION_WITH_FILE_TOKENS = 1200
+QUESTION_WITH_FILE_TOKENS = 900
 KEEP_LAST = 4  # messages a summary leaves as they are
 _TOKENS = {"short": 160, "normal": 420, "detailed": 900}
 

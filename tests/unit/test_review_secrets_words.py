@@ -166,6 +166,9 @@ def test_folders_and_files_that_hold_secrets_stay_shut(tmp_path: Path) -> None:
         "password = os.environ['PW'] if there else 'supersecret'",
         "password = config.get('db', 'pw', fallback='supersecret')",
         "password = os.getenv(\n    'PW',\n    'supersecret',\n)",
+        "password = config('PW', 'supersecret')",
+        "password = os.getenv('PW', 'root-supersecret-password')",
+        "password = getenv('PW') or 'supersecret_password'",
         "# password: my_secret",
         " * password: supersecret",
     ],
@@ -188,6 +191,10 @@ def test_a_secret_beside_code_is_found(line: str) -> None:
         "token = settings.get('auth', 'token')",
         "token = request.headers.get('X-Token') or 'none'",
         "password = configure(widget, 'password')",
+        "password = prompt('Password', 'Enter it')",
+        "password = translate('password', 'Passwort')",
+        "token = parts[1] if ok else 'nothing'",
+        "token = cookies.get('token', '/admin')",
     ],
 )
 def test_code_that_only_names_a_secret_stays(line: str) -> None:

@@ -274,6 +274,9 @@ QLabel[demo="true"] {{ font-size: {px(ty.small)}; color: {c["text_muted"]}; font
 
 /* Trusted surfaces: the approval window and the lock screen */
 QWidget[trusted="true"] {{ background: {c["surface"]}; color: {c["text"]}; }}
+#ApprovalScroll, #ApprovalDetails, #ApprovalScroll > #qt_scrollarea_viewport {{
+    background: transparent;
+}}
 QWidget#TrustBand {{ background: {c["trust_bg"]}; border-bottom: 1px solid {c["border"]}; }}
 QLabel[role="trust"] {{ color: {c["trust"]}; font-weight: 600; font-size: {px(ty.small)}; }}
 QFrame[exact="true"] {{

@@ -228,30 +228,38 @@ def refusing(text: str) -> bool:
 _NO_AT_ALL = (
     re.compile(
         r"\b(?:\w+n['\u2019]t|(?:do|did|does|wo|ca|is|are|was|should|would|could|must|need|have|has)nt|"
-        r"dnt|not|never|nobody|cannot|nope|nah|unnecessary|"
+        r"dnt|not|never|nobody|cannot|nope|nah|nahi|unnecessary|refuse|omit|hate|mistake|useless|pointless|"
+        r"zero need|too late|just kidding|disregard|changed? my mind|object to|is wrong|"
+        r"cancel pannu|cancel(?=\W*$)|"
         r"no(?!\.?\s*\d|\s+(?:problem|hurry|worries|rush)\b)|"
-        r"never\s?mind|(?:cancel|scrap|drop|forget|skip|leave) (?:that|it|this)|"
-        r"(?:forget|skip|cancel|drop|scrap|ignore|avoid|stop|quit|refrain|hold off|instead of|rather than)"
+        r"never\s?mind|(?:cancel|scrap|scratch|undo|ignore|drop|forget(?: about)?|skip|leave) (?:that|it|this)|"
+        r"(?:forget|skip|cancel|drop|scrap|ignore|avoid|stop|quit|refrain|hold off|instead of|rather than|"
+        r"remove|delete|disable|turn off|switch off)"
         rf"\b[^.!?;]{{0,40}}?\b(?:{_ACT}))\b",
         re.I,
     ),
     re.compile(
-        r"வேண்டாம்|வேணாம்|வேண்டா(?![\u0b80-\u0bff])|வேணா(?![\u0b80-\u0bff])|வேண்டியதில்|கூடாது|இல்ல|"
+        r"வேண்டாம்|வேணாம்|வேண்டா(?![\u0b80-\u0bff])|வேணா(?![\u0b80-\u0bff])|வேண்டியதில்|கூடாது|"
+        r"இல்ல(?!ம்|த்)|நிறுத்து|நீக்கு|ரத்து|"
         r"தேவையில்|அவசியமில்|"
         r"ாத(?:ே|ீங்க|ீங்கள்|ீர்கள்|ிங்க|ிங்கள்)?(?![\u0b80-\u0bff])|ாம(?:ல்|லே)?(?![\u0b80-\u0bff])"
     ),
     re.compile(
-        r"v[ae]e?n(?:da+m?|a+m?)\b|k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)\b|"
-        r"(?:pann?|seiy?|seyy?|vai?k*|vek*|th[ior]+a?k*|thurak*|anupp?|padu?th*|pod|serkk?|ezhupp?|"
+        r"\bv(?:e|ae|ee)n(?:da+m?|a+m?)(?:nn?u)?\b|\bvaa?nd?aam\b|\w[ae]v(?:e|ae|ee)n(?:da+|a+)m\b|"
+        r"k(?:oo|u)da+(?:dh|th|d)h?u|(?:\b|y)ill(?:a|ai|e|ay)\b|\be?du?thudu\w*|"
+        r"\b(?:pann?|seiy?|seyy?|vai?k*|vek*|th[ior]+a?k*|thurak*|anupp|padu?th*|pod|serkk?|ezhupp?|"
         r"niruth*|thodang|arambik*|sollu?|kud|kodu?)(?:i?d+)?a+(?:(?:dh|th|d)h?(?:a|e|ae|ay|ey|(?:ee|i|aa)ng?\w*|"
         r"(?:ee|aadhi|i)\w*)|ma+l?)\b",
         re.I,
     ),
 )
 # "don't forget", "don't let me miss", "marakkama", "மறக்காமல்": these ask for more care, not for less.
+# "remind me to cancel the order" is about the order. The rest are words that only end like a no.
 _NOT_A_NO = re.compile(
     r"\b(?:do\s?n['\u2019]?t|(?:do|must|should|can) ?not|(?:mustn|shouldn|can)['\u2019]?t|never) "
-    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+",
+    r"(?:let me )?(?:forget|miss)\b|\bmara\w+|மற\S+|\bpanama\b|"
+    r"\bremind me to (?:stop|cancel|skip|drop|avoid|quit|ignore|leave|remove|delete|turn off|switch off)\b|"
+    r"(?<![\u0b80-\u0bff])(?:மாத|நாம|பாத|நாத|ராம)(?![\u0b80-\u0bff])",
     re.I,
 )
 
@@ -266,24 +274,33 @@ def doubtful(text: str) -> bool:
 
 
 _AGREED = frozenset(
-    "yes|y|yes please|yeah|yep|yup|ok|okay|sure|aama|ama|aamaa|aamam|amam|sari|seri|ஆமா|ஆமாம்|ஆம்|சரி|"
+    "yes|y|yeah|yep|yup|ok|okay|sure|aama|ama|aamaa|aamam|amam|sari|seri|ஆமா|ஆமாம்|ஆம்|சரி|"
     "எஸ்|யெஸ்|ஓகே".split("|")
 )
 
 
 _DECLINED = frozenset(
-    "no|n|nope|nah|no thanks|no thank you|vendam|vendaam|venam|venaam|venda|illa|illai|வேண்டாம்|வேணாம்|"
-    "வேண்டா|இல்லை|இல்ல|நோ".split("|")
+    "no|n|nope|nah|vendam|vendaam|venam|venaam|venda|illa|illai|வேண்டாம்|வேணாம்|வேண்டா|இல்லை|இல்ல|நோ".split(
+        "|"
+    )
 )
+
+
+_POLITE = frozenset("please thing thanks thank you eva da di pa ma".split())
+
+
+def _only(text: str, words: frozenset[str]) -> bool:
+    said = re.findall(r"[^\s.,!]+", text.casefold())
+    return any(w in words for w in said) and all(w in words or w in _POLITE for w in said)
 
 
 def agreed(text: str) -> bool:
     """Whether it is a plain yes and nothing else."""
-    return _squeeze(text).strip(" .,!").casefold() in _AGREED
+    return _only(text, _AGREED)
 
 
 def declined(text: str) -> bool:
-    return _squeeze(text).strip(" .,!").casefold() in _DECLINED
+    return _only(text, _DECLINED)
 
 
 # "set a reminder for 5 pm to call mum", "reminder: call mum at 5 pm"

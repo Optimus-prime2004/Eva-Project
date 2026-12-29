@@ -256,10 +256,6 @@ class ApprovalWindow(QWidget):
             QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents
         )
         self.details_scroll.viewport().setAutoFillBackground(False)
-        self.details_scroll.setStyleSheet(
-            "#ApprovalScroll, #ApprovalDetails, #qt_scrollarea_viewport "
-            "{ background: transparent; }"
-        )
         footer = QVBoxLayout()
         footer.setContentsMargins(24, 4, 24, 20)
         footer.setSpacing(12)

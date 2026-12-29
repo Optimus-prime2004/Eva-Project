@@ -24,7 +24,7 @@ _NAME = (
     r"api[ _-]?key|(?:access|account|private)[ _-]?key|client[ _-]?(?:secret|key)|key-data|"
     r"auth(?:orization|(?![a-z]))|credentials?|connection[ _-]?string)"
 )
-_KEY = rf"{_NAME}[\w-]{{0,64}}[\"']?"
+_KEY = rf"{_NAME}[\w-]{{0,64}}+[\"']?"  # "+": what follows is never a letter, so don't try again
 # "token_count", "passwordField", "tokenizer": about a secret, but not one ...
 _ABOUT = re.compile(
     rf"(?i)token(?:s|i[sz]\w*)|{_NAME}(?:[_-]?(?:count|field|len|length|limit|type|usage|size|input|label|"
@@ -179,18 +179,21 @@ _MEMBER = re.compile(
 )
 _GIVEN = re.compile(r"""["'][^"']*\d[^"']*["']""")
 # os.getenv("DB_PASSWORD", "what it is without one"), os.getenv("DB_PASSWORD") or "the same"
-_OTHER = (  # not the name of another entry, and not a word for "there is none"
-    rf"""["'](?!(?:[a-z]+[_.-])*{_NAME}(?:[_.-][a-z]+)*["']|(?:none|null|true|false|unknown|missing|default|"""
-    r"""undefined|optional|required)["'])[^"'\r\n]{4,}["']"""
+_ANY = (  # not a word for "there is none", and not a path
+    r"""["'](?!(?:none|null|true|false|unknown|missing|default|undefined|optional|required|nothing|empty)["']|/)"""
+    r"""[^"'\r\n]{4,}["']"""
 )
+# nor another entry's name
+_OTHER = rf"""(?!["'](?:[a-z]+[_.-])*{_NAME}(?:[_.-][a-z]+)*["']){_ANY}"""
 _FALLBACK = re.compile(
     # os.getenv("PW", "x"), data.get("password", "x"), config.get("db", "pw", fallback="x")
-    rf"""(?i)[\w$.]*env[\w$.]*\(\s{{0,40}}["'][^"'\r\n]{{0,100}}["'],\s{{0,40}}(?:default\s*=\s*)?{_OTHER}|"""
-    rf"""[\w$.]+\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
-    rf"""[\w$.]+\([^()\r\n]{{0,100}},\s{{0,40}}(?:default|fallback)\s*=\s*{_OTHER}|"""
+    rf"""(?i)(?:[\w$.]*env[\w$.]*|config)\(\s{{0,40}}["'][^"'\r\n]{{0,100}}["'],"""
+    rf"""\s{{0,40}}(?:default\s*=\s*)?{_ANY}|"""
+    rf"""[\w$.]*(?:get|pop|setdefault|getOrDefault|fetch)\(\s{{0,40}}["'][\w.-]{{0,64}}?{_NAME}[\w.-]{{0,64}}["'],\s{{0,40}}{_OTHER}|"""
+    rf"""[\w$.]+\([^()\r\n]{{0,100}},\s{{0,40}}(?:default|fallback)\s*=\s*{_ANY}|"""
     # os.getenv("PW") or "x", os.environ["PW"] if there else "x"
     r"""[\w$.]+(?:[(\[][^()\[\]\r\n]{0,100}[)\]])?\s{0,20}"""
-    rf"""(?:\bor\b|\|\||\?\?|\?:|if\b[^\r\n"']{{1,80}}?\belse\b)\s{{0,20}}{_OTHER}"""
+    rf"""(?:\bor\b|\|\||\?\?|\?:|if\b[^\r\n"']{{1,80}}?\belse\b)\s{{0,20}}{_ANY}"""
 )
 _COMMENT = re.compile(r"(?:^|\s)(?:#|//|--|/\*)[^\r\n]*$|^\s*\*[^\r\n]*$")
 _LONGEST_CODE = 200  # longer than this it isn't looked at: matching could take too long

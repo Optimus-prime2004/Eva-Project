@@ -16,7 +16,8 @@ from eva.core.ai.intents import Intent, plain_request, recognise
 from eva.core.ai.job import JobKind
 from eva.core.ai.model import Reply
 from eva.core.application import App, EvaCore
-from eva.core.assistant.conversation import NOTHING_DONE, SAID_NO, Turn
+from eva.core.assistant.assistant import ONLY_OPENS
+from eva.core.assistant.conversation import ASKED_LONG_AGO, NOTHING_DONE, TO_BE_SURE, Turn
 from eva.core.assistant.finding import finding
 from eva.core.assistant.interpreter import (
     Ask,
@@ -274,9 +275,14 @@ def test_intents_in_three_languages(text: str, intent: Intent) -> None:
 
 
 @pytest.fixture
-def core(tmp_path: Path) -> EvaCore:
+def clock() -> ManualClock:
+    return ManualClock(NOW)
+
+
+@pytest.fixture
+def core(tmp_path: Path, clock: ManualClock) -> EvaCore:
     env = make_env(tmp_path)
-    return EvaCore.create(env.store, ManualClock(NOW), env.keyring.audit_mac, ZONE)
+    return EvaCore.create(env.store, clock, env.keyring.audit_mac, ZONE, launcher=OneProgram())
 
 
 def say(core: EvaCore, text: str) -> Turn:
@@ -558,12 +564,55 @@ def test_nothing_refused_is_offered_whatever_a_model_makes_of_it(core: EvaCore, 
 )
 def test_a_request_with_a_no_in_it_is_asked_about_first(core: EvaCore, text: str) -> None:
     asked = say(core, text)
-    assert asked.request is None and SAID_NO in asked.reply_text and "PM" in asked.reply_text
+    assert asked.request is None and TO_BE_SURE in asked.reply_text and "PM" in asked.reply_text
     assert core.awaiting_answer
     assert say(core, "no").reply_text == NOTHING_DONE and not core.awaiting_answer
     assert say(core, "yes").request is None  # the question is gone
     say(core, text)
     assert say(core, "aama").request is not None and len(core.pending()) == 1
+
+
+@pytest.mark.parametrize(
+    ("said", "time"),
+    [
+        ("I told you not to remind me to call mom at 5", "pm"),
+        ("I can't come, remind me to call mom", "5 pm"),
+        ("remind me to call mom, not needed", "naalaikku kaalai 9 mani"),
+        ("I can't come, remind me to call mom at 6 am today", "5 pm"),
+    ],
+)
+def test_the_doubt_stays_while_eva_asks_for_the_time(core: EvaCore, said: str, time: str) -> None:
+    assert "?" in say(core, said).reply_text
+    turn = say(core, time)
+    if core.pending() == [] and TO_BE_SURE not in turn.reply_text:  # it asked for the day as well
+        turn = say(core, "yes")
+    assert turn.request is None and TO_BE_SURE in turn.reply_text
+    assert say(core, "yes, please").request is not None
+
+
+def test_a_question_asked_first_does_not_wait_for_ever(core: EvaCore, clock: ManualClock) -> None:
+    text = "I didn't call mom, remind me to call mom at 5 pm"
+    say(core, text)
+    clock.advance(6 * 60)
+    assert say(core, "yes").reply_text == ASKED_LONG_AGO and core.pending() == []
+    say(core, text)
+    core.set_private(True)
+    assert say(core, "yes").request is None and core.pending() == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["close calculator", "uninstall calculator", "calculator close pannu", "கால்குலேட்டரை மூடு"],
+)
+def test_closing_a_program_never_opens_it(core: EvaCore, text: str) -> None:
+    core.settings.set("ai.provider", "ollama")
+    core.settings.set("ai.model", "made-up")
+    turn = say(core, text)
+    if turn.job is not None and turn.job.kind is JobKind.SORT:
+        form = {"kind": "open_program", "what": "calculator"}
+        done = core.finish_job(turn.job, Reply(json.dumps(form)))
+        assert done is not None and done.reply_text == ONLY_OPENS
+    assert turn.request is None and core.pending() == []
 
 
 def test_anything_but_yes_drops_what_was_asked_first(core: EvaCore) -> None:
@@ -593,6 +642,16 @@ def test_anything_but_yes_drops_what_was_asked_first(core: EvaCore) -> None:
         "no problem, remind me to call mom at 5 pm",
         "remind me to take bus no 12 at 5 pm",
         "remind me to stop the pump at 5 pm",
+        "remind me to call Bhavana at 5 pm",
+        "remind me to call Anupama at 5 pm",
+        "remind me to check the Panama flight at 5 pm",
+        "bhavana ku 5 pm ku call panna remind pannu",
+        "remind me to visit Vandana at 5 pm",
+        "remind me to stop at the text book shop at 5 pm",
+        "remind me to cancel the book order at 5 pm",
+        "மாலை 5 மணிக்கு மாத வாடகை கட்ட நினைவூட்டு",
+        "மாலை 5 மணிக்கு முதியோர் இல்லம் போக நினைவூட்டு",
+        "மாலை 5 மணிக்கு நாம சந்திக்க நினைவூட்டு",
     ],
 )
 def test_words_that_only_look_like_a_no_ask_nothing(core: EvaCore, text: str) -> None:

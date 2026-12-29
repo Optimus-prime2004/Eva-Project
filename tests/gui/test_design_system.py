@@ -25,6 +25,7 @@ from eva.desktop.ui.widgets import (
     IconLabel,
     SegmentedControl,
     Toggle,
+    WrappedLabel,
     shadow,
     shadow_images_made,
 )
@@ -504,3 +505,15 @@ def test_unexpected_error_shows_error_state(ui: Ui, qtbot: QtBot) -> None:
     with qtbot.waitSignal(ui.controller.error_reported):
         ui.controller.report_error()
     assert ui.controller.presence is OrbState.ERROR
+
+
+def test_a_label_measures_its_longest_word_again_when_text_or_font_changes(qtbot: QtBot) -> None:
+    text = WrappedLabel("reminder")
+    qtbot.addWidget(text)
+    first = text._longest_word()
+    assert text._longest_word() == first == text.fontMetrics().horizontalAdvance("reminder")
+    text.setText("a much longerreminder")
+    longer = text._longest_word()
+    assert longer == text.fontMetrics().horizontalAdvance("longerreminder") > first
+    text.setStyleSheet("font-size: 40px")
+    assert text._longest_word() == text.fontMetrics().horizontalAdvance("longerreminder") > longer

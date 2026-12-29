@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 
 from eva.core.ai.job import Job
 from eva.core.assistant.finding import Find
@@ -35,7 +36,9 @@ from eva.core.services.approvals import ApprovalService, Submitted
 # Translations beyond the samples: a model can do them, if there is one.
 _SAMPLES_ONLY = frozenset({LANGUAGES_REPLY, TRANSLATE_HINT, unknown_phrase_reply()})
 NOTHING_DONE = "OK. I haven't done anything."
-SAID_NO = "You also said no to something, so I'm asking first."
+TO_BE_SURE = "Just to be sure:"
+ASKED_LONG_AGO = "I asked that a while ago, so I've dropped it. Ask me again if you still want it."
+HELD_FOR = timedelta(minutes=5)
 SUBMITTED_REPLY = "Review the details in the approval window. Nothing happens unless you approve."
 
 
@@ -68,7 +71,8 @@ class CommandService:
         self._on_control = on_control
         self._session_id = new_id()
         self._draft: Draft | None = None
-        self._held: Callable[[], Turn] | None = None
+        self._doubtful = False  # whether the message that began the draft held a "no"
+        self._held: tuple[datetime, Callable[[], Turn]] | None = None
 
     @property
     def awaiting_answer(self) -> bool:
@@ -81,6 +85,7 @@ class CommandService:
     def reset(self) -> None:
         """Forget an unanswered question (stop, pause, lock)."""
         self._draft = self._held = None
+        self._doubtful = False
 
     def new_session(self) -> None:
         """Start a new conversation: forget any open question and take a new session id, so
@@ -94,16 +99,21 @@ class CommandService:
         held, self._held = self._held, None
         if held is None or not (agreed(text) or declined(text)):
             return None
-        return held() if agreed(text) else Turn(NOTHING_DONE)
+        if declined(text):
+            return Turn(NOTHING_DONE)
+        asked, offer = held
+        in_time = timedelta(0) <= self._context().now - asked <= HELD_FOR
+        return offer() if in_time else Turn(ASKED_LONG_AGO)
 
     def handle(
         self, text: str, origin: Origin = Origin.LOCAL_UI, *, doubtful: bool = False
     ) -> Turn:
         ctx = replace(self._context(), origin=origin)
+        doubtful = doubtful or self._doubtful
         result = self._interpreter.interpret(text, ctx.now, ctx.zone, self._draft)
         match result:
             case Ask(question=question, draft=draft):
-                self._draft = draft
+                self._draft, self._doubtful = draft, doubtful
                 return Turn(question)
             case Unrecognized(reply=reply):
                 known = reply != UNRECOGNIZED_REPLY
@@ -111,7 +121,7 @@ class CommandService:
             case Answer(text=reply, label=label):
                 return Turn(reply, label, understood=reply not in _SAMPLES_ONLY)
             case Control(kind=kind):
-                self._draft = None
+                self.reset()
                 return Turn(self._on_control(kind), control=kind)
             case Propose(proposal=proposal):
                 return self.propose(proposal, origin, doubtful=doubtful)
@@ -130,12 +140,13 @@ class CommandService:
         if doubtful and isinstance(offer := self._approvals.look(proposal, ctx), Offer):
             rows = offer.preview.rows[: 2 if offer.action_type.startswith("reminder.") else 1]
             shown = ", ".join(value for _, value in rows)
-            self._held = lambda: self.propose(proposal, origin)
-            return Turn(f"{SAID_NO} {offer.preview.title} {shown}. Say yes or no.")
+            self._held = ctx.now, lambda: self.propose(proposal, origin)
+            return Turn(f"{TO_BE_SURE} {offer.preview.title} {shown}. Say yes or no.")
         outcome = self._approvals.submit(proposal, ctx, self._session_id)
         if isinstance(outcome, Submitted):
             return Turn(SUBMITTED_REPLY, request=outcome.request)
         if isinstance(outcome, Clarify):
             self._draft = Draft(str(proposal.params.get("text", "")), Need.TIME)
+            self._doubtful = doubtful
             return Turn(outcome.question)
         return Turn(outcome.message)

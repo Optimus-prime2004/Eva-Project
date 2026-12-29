@@ -708,7 +708,7 @@ All components sit behind ports, load on demand and run in workers. Candidates a
 
 **Which recogniser hears you.** With English chosen: Whisper. With Tamil or Tanglish chosen: IndicConformer. With Automatic: IndicConformer first, because it answers at once and its text usually shows whether it was Tamil; if not, Whisper, whose text is used only when it names the language English. The confidence scores of the two are not compared. IndicConformer writes English words in Tamil letters, so `heard.py` puts the common ones and spoken times back as somebody would type them.
 
-**Which message goes where.** A refusal goes to plain talk and nowhere else. Then Eva's fixed rules (reminders, planner, files, programs). What they don't know, a model may sort into a small form that goes through the same rules, policy and approval. Everything else is a conversation.
+**Which message goes where.** A refusal goes to plain talk and nowhere else. If a message holds any other word that may take a request back, what would have been offered is held, and Eva asks for a yes first (`CommandService.propose(doubtful=True)`). Then Eva's fixed rules (reminders, planner, files, programs). What they don't know, a model may sort into a small form that goes through the same rules, policy and approval. Everything else is a conversation.
 
 Slow work runs on worker threads that get and give plain values. The core and its database stay on the window's thread (`desktop/ui/worker.py`, `ai_desk.py`, `voice_desk.py`).
 

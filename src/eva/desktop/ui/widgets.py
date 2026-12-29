@@ -24,6 +24,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QFont,
     QPainter,
     QPaintEvent,
     QPalette,
@@ -268,11 +269,17 @@ class WrappedLabel(QLabel):
         super().__init__(text)
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setWordWrap(True)
+        self._measured: tuple[str, QFont, int, int] | None = None
 
     def _longest_word(self) -> int:
+        """Asked for many times while a window is laid out, so it's measured once per text."""
         self.ensurePolished()  # the style sheet sets the font: measure with it, not before it
-        metrics = self.fontMetrics()
-        return max((metrics.horizontalAdvance(w) for w in self.text().split()), default=0)
+        text, font, dpi = self.text(), self.font(), self.logicalDpiX()
+        if self._measured is None or self._measured[:3] != (text, font, dpi):
+            metrics = self.fontMetrics()
+            widest = max((metrics.horizontalAdvance(w) for w in text.split()), default=0)
+            self._measured = text, font, dpi, widest
+        return self._measured[3]
 
     def _lay_out(self, width: int) -> tuple[list[QTextLayout], float]:
         """One layout per line of the text, placed one below another, and their full height."""

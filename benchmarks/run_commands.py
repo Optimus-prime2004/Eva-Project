@@ -29,7 +29,7 @@ from tests.helpers import make_env  # noqa: E402
 from eva.core.ai.job import JobKind  # noqa: E402
 from eva.core.application import App, EvaCore, Kind, Turn  # noqa: E402
 from eva.core.assistant.assistant import _TASKS  # noqa: E402
-from eva.core.assistant.conversation import SAID_NO  # noqa: E402
+from eva.core.assistant.conversation import TO_BE_SURE  # noqa: E402
 from eva.core.assistant.planning import Agenda, Focus, Reminders, Show, planned  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.infra.ai.ollama import OllamaModel  # noqa: E402
@@ -124,7 +124,7 @@ class Bench:
             reply = self.model.chat(turn.job.model, turn.job.ask, lambda _t: None, lambda: False)
             seconds = time.perf_counter() - start
             turn = core.finish_job(turn.job, reply)
-        asked = turn is not None and turn.reply_text.startswith(SAID_NO)
+        asked = turn is not None and turn.reply_text.startswith(TO_BE_SURE)
         if asked:
             turn = core.submit_text("yes")
         got = self._named(text, turn)

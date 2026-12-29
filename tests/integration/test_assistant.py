@@ -597,12 +597,12 @@ def test_every_model_gets_a_warning_about_its_tamil(core: EvaCore) -> None:
 
 def test_a_long_tamil_question_fits_with_a_file_and_facts(core: EvaCore, folder: Folder) -> None:
     core.settings.set("ai.length", "detailed")
-    question = "இந்த கோப்பில் என்ன இருக்கிறது என்று விளக்கு " * 26
-    assert len(question) < 1200
+    question = "இந்த கோப்பில் என்ன இருக்கிறது என்று விளக்கு " * 19
+    assert len(question) < 900
     folder.text = "ஒரு நீண்ட குறிப்பு " * 400
     workspace = core.workspaces.add(r"D:\made-up\project")
     core.attach_file(workspace.id, "notes.md")
-    for text in (question, "think carefully: " + question[:900]):
+    for text in (question, "think carefully: " + question[:800]):
         ask = job(core.submit_text(text)).ask
         assert sum(tokens(m.text) for m in ask.messages) + ask.max_tokens <= CONTEXT_TOKENS
         assert ask.max_tokens >= 800  # an answer, not a stump
