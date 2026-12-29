@@ -44,6 +44,11 @@ ZONE = "Asia/Kolkata"
 
 
 class OneProgram:
+    def installed(self) -> list[App]:
+        return getattr(self, "found", [])
+
+    def look(self) -> None: ...
+
     def built_in(self) -> list[App]:
         return [App("calculator", "Calculator", r"C:\made-up\calc.exe", ("calc",))]
 
@@ -383,7 +388,7 @@ def test_a_sorted_program_must_be_on_the_list_and_needs_approval(tmp_path: Path)
     turn = sorted_as(core, "bring up the adding machine", "open_program", "calculator")
     assert turn.request is not None and turn.request.action_type == "app.open"
     turn = sorted_as(core, "bring up the shell", "open_program", "powershell")
-    assert turn.request is None and "isn't on my list" in turn.reply_text
+    assert turn.request is None and "can't find that program" in turn.reply_text
 
 
 @pytest.mark.parametrize(

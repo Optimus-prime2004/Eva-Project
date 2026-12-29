@@ -13,7 +13,8 @@ from eva.core.policy.decisions import Deny, Offer, PolicyContext
 from eva.core.policy.preview import ORIGIN_LABELS
 from eva.core.policy.reminders import THIS_PC, safe_to_display
 
-_ID = re.compile(r"[a-z]{2,20}|own-[A-Z2-7]{26}")
+_ID = re.compile(r"[a-z]{2,20}|own-[A-Z2-7]{26}|sys-[0-9a-f]{16}")
+_STORE = re.compile(r"store:[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z0-9._\-]{1,64}")
 _PROGRAM = re.compile(r'[A-Za-z]:\\[^<>:"/|?*\x00-\x1f]+\.exe', re.I)
 
 
@@ -23,7 +24,8 @@ def validate_open(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offer 
         set(params) != {"app_id", "name", "program"}
         or not (isinstance(app_id, str) and _ID.fullmatch(app_id))
         or not (isinstance(name, str) and 0 < len(name) <= 60 and safe_to_display(name))
-        or not (isinstance(program, str) and len(program) <= 260 and _PROGRAM.fullmatch(program))
+        or not (isinstance(program, str) and len(program) <= 260)
+        or not (_PROGRAM.fullmatch(program) or _STORE.fullmatch(program))
         or not safe_to_display(program)
         or ".." in program
     ):
@@ -32,7 +34,9 @@ def validate_open(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offer 
         title=f"Open {name}?",
         rows=(
             ("Program", name),
-            ("File", program),
+            ("Microsoft Store app", program.removeprefix("store:"))
+            if program.startswith("store:")
+            else ("File", program),
             ("Target", "This PC"),
             ("Effect", "Starts the program, as if you opened it from the Start menu"),
             ("Passed to it", "Nothing"),

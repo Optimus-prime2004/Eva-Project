@@ -1,5 +1,6 @@
-"""Finding and starting programs. Only an ``.exe`` file by its full path, with nothing after it:
-there is no command line here that a message, a file or a model could reach."""
+"""Finding and starting programs. An ``.exe`` file by its full path, or a Microsoft Store app by its
+id, with nothing after it: there is no command line here that a message, a file or a model could
+reach."""
 
 from __future__ import annotations
 
@@ -7,10 +8,12 @@ import hashlib
 import os
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from eva.core.services.apps import App, AppError
+from eva.infra.windows import installed
+from eva.infra.windows.installed import STORE, STORE_ID
 
 # Programs whose purpose is to run other things, or to change Windows itself.
 _NEVER = frozenset(
@@ -24,6 +27,17 @@ _NEVER = frozenset(
 )
 # Windows' own folder holds many more that can: there, only these.
 _WINDOWS_OWN = frozenset("calc notepad explorer mspaint write charmap snippingtool magnify".split())
+# The same for Store apps: terminals, shells, Linux and languages.
+_NEVER_STORE = re.compile(
+    r"terminal|powershell|python|ubuntu|debian|kali|suse|fedora|oracle|linux|wsl|subsystem|"
+    r"nodejs|bash|cygwin|appinstaller",
+    re.I,
+)
+_NOT_A_PROGRAM = re.compile(
+    r"uninstall|\buninst|\bunins\d|\bsetup\b|\binstaller\b|\brepair\b|\bupdater?\b|"
+    r"\bcommand (?:line|prompt)\b|\bterminal\b",
+    re.I,
+)
 _DETACHED = 0x00000008 | 0x00000200  # no console, and Ctrl+C here doesn't reach it
 _CHROMIUM = {
     "chrome": "Google Chrome", "msedge": "Microsoft Edge", "firefox": "Firefox",
@@ -67,7 +81,21 @@ class WindowsApps:
         self,
         browser: Callable[[], Path | None] = _default_browser,
         run: Callable[..., object] = subprocess.Popen,
+        sources: Iterable[Callable[[], Iterable[tuple[str, str]]]] | None = None,
+        start_store: Callable[[str], int] = installed.start_store_app,
+        store_version: Callable[[str], str | None] = installed.store_version,
     ) -> None:
+        self._sources = (
+            sources
+            if sources is not None
+            else (
+                lambda: installed.shortcuts(installed.start_menus(os.environ.get)),
+                installed.store_apps,
+                installed.registered,
+            )
+        )
+        self._start_store, self._store_version = start_store, store_version
+        self._listed: list[App] = []
         self._browser = browser
         self._run = run
         self._found: list[App] | None = None
@@ -106,7 +134,39 @@ class WindowsApps:
             found.append(App(app_id, name, real, tuple(a for a in also if a)))
         return found
 
+    def installed(self) -> list[App]:
+        """What ``look`` found last."""
+        return self._listed
+
+    def look(self) -> None:
+        """Find the installed programs. Takes a while, so not on the window's thread."""
+        found: dict[str, App] = {}
+        for source in self._sources:
+            try:
+                for name, program in source():
+                    app = self._usable(name, program)
+                    if app is not None:
+                        found.setdefault(app.program.casefold(), app)
+            except OSError:  # one of Windows' lists can't be read; the others still can
+                continue
+        self._listed = sorted(found.values(), key=lambda a: a.name.casefold())
+
+    def _usable(self, name: str, program: str) -> App | None:
+        name = " ".join(name.split())[:60]
+        if not name or not name.isprintable() or _NOT_A_PROGRAM.search(name):
+            return None
+        try:
+            real, _ = self.check(program)
+        except AppError:
+            return None
+        return App("sys-" + hashlib.sha256(real.casefold().encode()).hexdigest()[:16], name, real)
+
     def check(self, path: str) -> tuple[str, str]:
+        if path.startswith(STORE):
+            app = path.removeprefix(STORE)
+            if not STORE_ID.fullmatch(app) or _NEVER_STORE.search(app):
+                raise AppError("Eva can't open that Store app.")
+            return path, app.split("_")[0][:60]
         if path.startswith(("\\\\", "//")):
             raise AppError("Eva only opens programs on this PC, not on a network.")
         try:
@@ -130,6 +190,11 @@ class WindowsApps:
 
     def fingerprint(self, program: str) -> str | None:
         try:
+            if program.startswith(STORE):
+                self.check(program)
+                version = self._store_version(program.removeprefix(STORE))
+                said = f"{program}|{version}"
+                return hashlib.sha256(said.encode()).hexdigest() if version else None
             real, _ = self.check(program)
             facts = os.stat(real)
         except AppError, OSError:
@@ -140,6 +205,11 @@ class WindowsApps:
         return hashlib.sha256(said.encode()).hexdigest()
 
     def start(self, program: str) -> None:
+        if program.startswith(STORE):
+            self.check(program)
+            if not self._start_store(program.removeprefix(STORE)):
+                raise AppError("Windows didn't start it.")
+            return
         kept = {
             k: v
             for k, v in os.environ.items()

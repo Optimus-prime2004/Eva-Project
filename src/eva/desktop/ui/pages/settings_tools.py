@@ -22,6 +22,10 @@ from eva.desktop.ui.widgets import (
     wrapped,
 )
 
+INSTALLED = (
+    "Eva also knows {count} programs that Windows lists as installed. Say or type "
+    "“open” and the name. Command windows, languages like Python and uninstallers are left out."
+)
 PROGRAMS = (
     "Eva can open these when you ask, each time after your approval. It passes nothing to a "
     "program and can't use it for you. Adding one needs Windows Hello."
@@ -77,6 +81,8 @@ class ToolSettings(QObject):
             for app in programs:
                 panel.add_row(self._row(app))
             self._rows.addWidget(panel)
+            if count := self._tools.installed_programs():
+                self._rows.addWidget(wrapped(INSTALLED.format(count=count), role="small"))
         self.screen.blockSignals(True)
         self.screen.setChecked(self._controller.setting("screen.on") is True)
         self.screen.setEnabled(self._tools.screen.available)

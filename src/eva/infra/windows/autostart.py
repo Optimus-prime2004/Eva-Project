@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import sys
 import winreg
 from pathlib import Path
@@ -43,6 +42,9 @@ def start_command(folder: Path, *, demo: bool) -> str:
     program = Path(sys.executable).with_name("pythonw.exe")
     script = Path(__file__).parents[4] / "scripts" / "start.pyw"
     more = ["--demo"] if demo else []
-    return subprocess.list2cmdline(
-        [str(program), str(script), "--minimized", *more, "--data-dir", str(folder)]
+    where = str(folder)
+    if where.endswith("\\"):  # "D:\\": before a closing quote it would have to be doubled
+        where += "."
+    return " ".join(
+        [f'"{program}"', f'"{script}"', "--minimized", *more, "--data-dir", f'"{where}"']
     )

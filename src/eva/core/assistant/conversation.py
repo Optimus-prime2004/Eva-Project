@@ -57,6 +57,14 @@ class Turn:
     forget: bool = False  # what was said is to leave the screen as well
 
 
+def _shall_i(request: ActionRequest) -> str:
+    """ "Shall I open Chrome?" for what is done on this PC. A spoken yes still approves nothing."""
+    if request.action_type not in ("app.open", "pc.control", "web.open"):
+        return SUBMITTED_REPLY
+    title = request.preview.title
+    return f"Shall I {title[0].lower()}{title[1:]} {SUBMITTED_REPLY}"
+
+
 class CommandService:
     def __init__(
         self,
@@ -105,6 +113,12 @@ class CommandService:
         in_time = timedelta(0) <= self._context().now - asked <= HELD_FOR
         return offer() if in_time else Turn(ASKED_LONG_AGO)
 
+    def ask_first(self, question: str, offer: Callable[[], Turn]) -> Turn:
+        """Ask a yes or no question. A yes goes on with ``offer``, which can only ask to approve."""
+        self.reset()
+        self._held = self._context().now, offer
+        return Turn(question)
+
     def handle(
         self, text: str, origin: Origin = Origin.LOCAL_UI, *, doubtful: bool = False
     ) -> Turn:
@@ -145,7 +159,7 @@ class CommandService:
             return Turn(f"{TO_BE_SURE} {offer.preview.title} {shown}. Say yes or no.")
         outcome = self._approvals.submit(proposal, ctx, self._session_id)
         if isinstance(outcome, Submitted):
-            return Turn(SUBMITTED_REPLY, request=outcome.request)
+            return Turn(_shall_i(outcome.request), request=outcome.request)
         if isinstance(outcome, Clarify):
             self._draft = Draft(str(proposal.params.get("text", "")), Need.TIME)
             self._doubtful = doubtful

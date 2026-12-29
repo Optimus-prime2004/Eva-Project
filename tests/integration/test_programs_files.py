@@ -30,6 +30,11 @@ class FakeLauncher:
         self.version = "1"
         self.fails = False
 
+    def installed(self) -> list[App]:
+        return getattr(self, "found", [])
+
+    def look(self) -> None: ...
+
     def built_in(self) -> list[App]:
         return [App("calculator", "Calculator", r"C:\made-up\calc.exe", ("calc",))]
 

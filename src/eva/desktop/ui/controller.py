@@ -312,6 +312,8 @@ class DesktopController(QObject):
     def startup(self) -> None:
         report = self._core.startup()
         self._refresh_presence()
+        if not (self._core.locked or self._core.paused):
+            self.tools.look_for_programs()
         self._sync_hold()  # now, not at the first tick up to 30 seconds later
         cards = [*report.undismissed, *report.missed]
         if cards:
@@ -924,6 +926,7 @@ class DesktopController(QObject):
         self.voice.set_open(is_open)
         if is_open:
             self.hands.sync()
+            self.tools.look_for_programs()
         else:
             self.hands.forget()
             self.tools.cancel()

@@ -40,6 +40,11 @@ class Launcher:
     def __init__(self) -> None:
         self.started: list[str] = []
 
+    def installed(self) -> list[App]:
+        return getattr(self, "found", [])
+
+    def look(self) -> None: ...
+
     def built_in(self) -> list[App]:
         return [App("calculator", "Calculator", r"C:\made-up\calc.exe", ("calc",))]
 

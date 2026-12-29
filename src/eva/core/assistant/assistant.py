@@ -95,7 +95,8 @@ ONLY_THE_REST = (
 LOOKING = "Looking in your workspace folders..."
 SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you approve."
 NO_APP = (
-    "That program isn't on my list. I can open: {known}. You can add one under Settings, Programs."
+    "I can't find that program on this PC. I can open what Windows lists as installed, and these: "
+    "{known}. You can add another under Settings, Programs."
 )
 ONLY_OPENS = "I can open programs, but not close or remove them."
 _CLOSES = re.compile(
@@ -327,21 +328,38 @@ class Assistant:
             return self._planned(plan)
         if find is not None:
             return Turn(LOOKING, find=find)
-        if name is None or recognise(text) is not Intent.OPEN_APP:
+        if name is None or not (recognise(text) is Intent.OPEN_APP or self._is_program(name)):
             return None
         return self._open(name, origin, unsure=_unsure(text))
+
+    def _is_program(self, name: str) -> bool:
+        """ "Open WhatsApp" is about the program, not about sending something with it."""
+        try:
+            return self._apps.available and self._apps.named(name) is not None
+        except LockedError:
+            return False
 
     def _open(self, name: str, origin: Origin, *, unsure: bool) -> Turn:
         if not self._apps.available:
             return Turn("I can't open programs here.")
         try:
             app = self._apps.named(name)
+            likely = [] if app is not None else self._apps.like(name)
             known = ", ".join(a.name for a in self._apps.all())
         except LockedError:
             return Turn(SETUP_FOR_APPS)
-        if app is None:
-            return Turn(NO_APP.format(known=known))
-        return self._commands.propose(self._apps.proposal(app), origin, doubtful=unsure)
+        if app is not None:
+            return self._commands.propose(self._apps.proposal(app), origin, doubtful=unsure)
+        if len(likely) == 1:  # nearly the name: ask, and never guess
+            meant = self._apps.proposal(likely[0])
+            return self._commands.ask_first(
+                f"Did you mean {likely[0].name}? Say yes or no.",
+                lambda: self._commands.propose(meant, origin),
+            )
+        if likely:
+            names = ", ".join(a.name for a in likely)
+            return Turn(f"Which one do you mean: {names}? Say open and its whole name.")
+        return Turn(NO_APP.format(known=known))
 
     def _planned(self, plan: Plan) -> Turn:
         ctx = self._context()

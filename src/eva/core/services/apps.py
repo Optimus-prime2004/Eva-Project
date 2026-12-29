@@ -1,4 +1,5 @@
-"""The programs Eva may start: a few that belong to Windows, and those the owner added.
+"""The programs Eva may start: a few that belong to Windows, those Windows lists as installed, and
+those the owner added.
 
 - Adding one needs the owner's Windows Hello, for exactly that file.
 - Starting one is an action like any other: its own approval, for that program, once.
@@ -11,6 +12,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from difflib import SequenceMatcher
 from typing import Protocol
 
 from eva.core.ai.intents import plain_request
@@ -47,6 +49,14 @@ class Launcher(Protocol):
         """The fixed programs that are on this PC."""
         ...
 
+    def installed(self) -> list[App]:
+        """What ``look`` found last."""
+        ...
+
+    def look(self) -> None:
+        """Find the installed programs. Slow: never on the window's thread."""
+        ...
+
     def check(self, path: str) -> tuple[str, str]:
         """The program's real path and its name. Raises AppError for one Eva must not start."""
         ...
@@ -73,6 +83,36 @@ _VERB = re.compile(
 
 def _same(name: str) -> str:
     return re.sub(r"[^\w\u0b80-\u0bff]+", "", name.casefold())
+
+
+# How speech recognition writes names in Tamil letters.
+SPOKEN_NAMES = {
+    "குரோம்": "chrome", "க்ரோம்": "chrome", "கூகுள் குரோம்": "chrome", "எட்ஜ்": "edge",
+    "வேர்ட்": "word", "வேர்டு": "word", "எக்ஸெல்": "excel", "எக்சல்": "excel",
+    "பவர்பாயிண்ட்": "powerpoint", "வாட்ஸ்அப்": "whatsapp", "வாட்ஸப்": "whatsapp",
+    "வாட்சப்": "whatsapp", "ஸ்பாட்டிஃபை": "spotify", "ஸ்பாட்டிபை": "spotify",
+    "டெலிகிராம்": "telegram", "ஆன்டிகிராவிட்டி": "antigravity", "செட்டிங்ஸ்": "settings",
+}  # fmt: skip
+_MAKER = re.compile(r"^(?:microsoft|google|mozilla|adobe|apache|jetbrains)\s+(?=\S)", re.I)
+_KIND = re.compile(r"(?<=\S)\s+(?:ide|app|desktop|launcher)$", re.I)
+_VERSION = re.compile(
+    r"\s*(?:\((?:x?\d+[\s-]?bit|x64|user|preview)\)|\s\d{4}|\s\d+(?:\.\d+)+)$", re.I
+)
+
+
+def _names(app: App) -> set[str]:
+    """Every way to say its whole name: with and without the maker and the version."""
+    names = {app.name, *app.also}
+    names |= {_VERSION.sub("", n) for n in names}
+    names |= {_MAKER.sub("", n) for n in names}
+    names |= {_KIND.sub("", n) for n in names}
+    return {_same(n) for n in names} - {""}
+
+
+def _closeness(said: str, name: str) -> float:
+    if len(said) >= 4 and (name.startswith(said) or (said.startswith(name) and len(name) >= 4)):
+        return 0.9
+    return SequenceMatcher(None, said, name).ratio()
 
 
 class AppService:
@@ -143,15 +183,42 @@ class AppService:
         match = _VERB.match(plain_request(text).rstrip(".!? "))
         return next((g for g in match.groups() if g), None) if match else None
 
+    def look(self) -> None:
+        """Find what is installed. From any thread but the window's."""
+        if self._launcher is not None:
+            self._launcher.look()
+
+    def installed(self) -> list[App]:
+        """What Windows lists as installed, besides Eva's own list."""
+        self._guard()
+        return self._launcher.installed() if self._launcher else []
+
     def named(self, name: str) -> App | None:
-        """Only a program on the list, by its whole name."""
+        """Only by its whole name: on Eva's list first, then among what is installed."""
         wanted = {_same(name)}
         if name.endswith("ை"):  # "பிரவுசரை": the browser, as the thing to open
             wanted.add(_same(name[:-1] + "்"))
-        for app in self.all():
-            if wanted & {_same(n) for n in (app.name, *app.also)} - {""}:
+        wanted |= {_same(latin) for said, latin in SPOKEN_NAMES.items() if _same(said) in wanted}
+        for app in [*self.all(), *self.installed()]:
+            if wanted & _names(app):
                 return app
         return None
+
+    def like(self, name: str) -> list[App]:
+        """What may have been meant: part of a name, or nearly spelled like one. At most three."""
+        said = _same(name)
+        if len(said) < 3:
+            return []
+        scored = []
+        for app in [*self.all(), *self.installed()]:
+            close = max((_closeness(said, other) for other in _names(app)), default=0.0)
+            if close >= 0.75:
+                scored.append((-close, len(app.name), app.name, app))
+        found: dict[str, App] = {}
+        for *_, app in sorted(scored, key=lambda s: s[:3]):
+            found.setdefault(app.name.casefold(), app)
+        best = list(found.values())[:3]
+        return best
 
     @staticmethod
     def proposal(app: App) -> ActionProposal:
@@ -207,7 +274,7 @@ class AppOpenExecutor:
     def _version(self, tx: Tx, params: Mapping[str, JsonValue]) -> str | None:
         if self._launcher is None:
             return None
-        for app in self._apps.read(tx):
+        for app in [*self._apps.read(tx), *self._launcher.installed()]:
             if (app.id, app.name, app.program) == (
                 params["app_id"], params["name"], params["program"],
             ):  # fmt: skip

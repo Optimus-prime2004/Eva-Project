@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, Signal
@@ -55,6 +56,7 @@ UNSURE = (
     "the whole function or file."
 )
 MOST_FOUND = 8
+LOOK_AGAIN = 600.0  # seconds
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,7 @@ class ToolsDesk(QObject):
         self._worker = Worker("eva-finding", self)
         self._round = 0
         self._opening = 0
+        self._looked: float | None = None
         self._finds = self._opens = False
         self._reader: Callable[[Attachment | None, str], None] | None = None  # waits for a file
         self.screen = screen
@@ -199,6 +202,23 @@ class ToolsDesk(QObject):
             return self._core.apps.all()
         except LockedError:
             return None
+
+    def look_for_programs(self) -> None:
+        """What is installed, for "open Chrome". On another thread, and not again too soon."""
+        now = monotonic()
+        if self._looked is not None and now - self._looked < LOOK_AGAIN:
+            return
+        self._looked = now
+        self._worker.submit(self._core.apps.look, lambda _done, _problem: self._looked_through())
+
+    def _looked_through(self) -> None:
+        self.programs_changed.emit()
+
+    def installed_programs(self) -> int:
+        try:
+            return len(self._core.apps.installed())
+        except LockedError:
+            return 0
 
     def add_program(self, path: str, done: Callable[[App | None, str], None]) -> None:
         try:
