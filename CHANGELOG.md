@@ -12,6 +12,8 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
   - Installed programs by name; web pages and searches; volume, brightness, media, windows and closing programs; several steps in one request. What needs approval still does.
   - Tanglish and Tamil are understood better by sound. Eva asks "Did you mean ...?" about a misheard command and does nothing by itself.
   - Small talk, "what work is pending", and a fuller description of the PC.
+  - Interrupting Eva between several steps ends the rest, and the chat says where it stopped.
+  - 3,474 automated tests, 812 of them GUI tests that also pass on the real Windows desktop.
 - 2026-12-29 (languages, and the first parts of E3 and E4, on `Vallidev`):
   - Speech in English, Tamil and Tanglish with local models, and English and Tamil voices. Spoken Tanglish is experimental. The core moves by the voice's real frequencies.
   - Planner: notes, tasks, calendar entries, a focus timer and today's overview.

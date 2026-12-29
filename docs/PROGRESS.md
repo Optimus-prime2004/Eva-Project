@@ -139,3 +139,9 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - An independent reviewer read E1b, E2 and every later change in rounds. All critical and important findings were fixed with tests: `superpowers/plans/2026-12-28-e3-e4-build.md`.
 - 3,028 tests passed offscreen and 711 GUI tests on the real desktop (`TEST_REPORT.md`).
 - What the numbers say: typed commands and English speech work well, Tamil speech with mistakes, spoken Tanglish mostly not yet, and no model tried writes good Tamil.
+
+### 2026-12-30 — Hands-free Eva and PC control reviewed and checked
+
+- An independent reviewer read the hands-free work in four rounds. The important findings, among them steps that went on after an interruption and a microphone that could stay open after a lock, are fixed with tests.
+- 3,470 tests passed offscreen and 812 GUI tests on the real desktop (`TEST_REPORT.md`).
+- Waits for: the owner's check with a real microphone (items 121 to 140), and a yes or no to the two small models for the wake phrase and the owner's voice (`DEPENDENCY_REQUEST.md`).

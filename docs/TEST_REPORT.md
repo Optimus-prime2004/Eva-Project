@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| Hands-free Eva and PC control | **3,470 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **812 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough in three themes (153 checks), scaling matrix, start-up, memory and idle CPU, the whole flow with the real speech engines | **Pending**: items 121 to 140 | None: a made-up microphone, nothing played aloud | `benchmarks/results/speech.md` |
 | E3 and E4, first parts; speech | **3,028 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **711 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough in three themes, scaling matrix, core's speed, start-up, memory and idle CPU | **Pending**: items 91 to 120 | None: no microphone, no real screen | `benchmarks/results/` |
 | E1b and E2 | **1,651 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **665 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough (111 checks, three themes), scaling matrix (15 of 15), core's speed, start-up, memory and idle CPU; a trial with a real local model | **Pending**: items 91 to 105 | None | See the run below |
 | E1a | **1,334 passed** (offscreen) + **543 GUI passed on the real Windows desktop**; ruff, format, mypy strict and pip-audit clean | Done: start-up, memory and idle CPU measured, scripted walkthrough (70 checks, both themes), scaling matrix (all 15 combinations ok) | **Pending**: real Windows Hello through Eva, Win+L and sleep: `docs/manual-test-checklist-windows.md`, part E1a (items 66 to 90) | n/a | Measured (below) |
@@ -27,6 +28,45 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-30 — Hands-free Eva and PC control
+
+On `Vallidev`, code at `cbbe06d`; the commit that adds this entry changes only documents and pictures.
+
+    ruff check, ruff format --check, mypy (strict)    clean; 176 files in src checked by mypy
+    pytest, offscreen, in 6 parts side by side        3470 passed, 4 skipped
+    EVA_GUI_REAL=1 pytest tests/gui                   812 passed in 818.03s, real desktop
+    pip-audit --require-hashes (all three lock files) No known vulnerabilities found
+    capture_screenshots.py, three themes              153 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+The 4 skipped tests need OpenGL and ran in the desktop run. The pictures were taken one line of code earlier (`84dc7ff`): the idle timer now stops when Eva closes.
+
+**The whole flow** (`run_hands_free.py flow`, one run): real speech recognition and voices, a made-up microphone, made-up programs, a script that approves, nothing played aloud. Three requests, one of them "Chrome open pannu", were understood, approved, done and confirmed aloud; "That's all" sent Eva back to waiting. In an earlier run the same Tanglish request was misheard.
+
+| Step | Time |
+|---|---|
+| End of a sentence to the words | 0.9 to 2.0 s |
+| Words to the approval window | 0.04 to 0.06 s |
+| Words to the question being heard | 1.4 to 1.8 s |
+| Approval to "Done." | 0.03 to 0.05 s |
+
+**Waiting for two claps** (45 s, made-up quiet room): 0.42 % of one core, 0.10 % the day before. Microphone off: 0.0 %.
+
+**Idle, start-up and memory** (`measure.ps1`, 40 s each after 15 s to settle, nobody using the PC, AI, speech and sounds off). The version on GitHub (`1a73a93`) was measured in turn with this one, because the PC gave higher numbers than on 2026-12-29:
+
+| State | This version | `1a73a93`, same evening |
+|---|---|---|
+| Window open, median of one core | 0.90 % (8 runs, 0.63 to 1.33 %) | 0.74 % (3 runs, 0.55 to 1.17 %) |
+| Minimised, median | 0.49 % (8 runs, 0.23 to 1.05 %) | 0.47 % (3 runs, 0.35 to 0.63 %) |
+| Tray only | 0 % | 0 % |
+| Memory, window open / tray only | 195 to 198 MB / 144 to 148 MB | 181 to 183 MB / 130 MB |
+
+Above the target of 1 % were 3 of the 8 runs with the window open, up to 1.33 %, and 1 of the 8 minimised. No timer was added that runs while the microphone is off, and the older version went above 1 % as well. The cause of the higher numbers was not found. Two more runs were left out because the mouse or keyboard was in use. Ready after launch: 1.7 to 1.8 s (median), 2.1 s at most.
+
+**Independent review:** four rounds, on `54c0fe8`, `4839df6`, `279004b` and `84dc7ff`. No critical finding. All 11 important ones are fixed with tests that failed first; the last verdict is "ready". The fourth round read the code without running it, and the reviewer has not seen `cbbe06d`. Five minor points are open: M20 to M24 in `STATUS.md`.
+
+**Not run:** a real microphone, a person speaking or clapping, voices judged by ear, the wake phrase and "only my voice" (their models aren't on this PC), music, typing, doors and television as false alarms, battery use, GPU use, long sessions, a real Windows Hello prompt with the new screens, a screen reader.
 
 ### 2026-12-29 — Languages, speech, planner, programs, files and screen text
 
