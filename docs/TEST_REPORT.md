@@ -6,6 +6,7 @@ This report records only tests that were actually run, with the exact command, e
 
 | Milestone | Automated | Real Windows launch | Manual (owner) | Real device | Benchmarks |
 |---|---|---|---|---|---|
+| Wake phrase, owner's voice, Tanglish and communication (E5) | **4,222 passed** (offscreen; 5 more need a graphics driver and pass on the desktop) + **869 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough in three themes (156 checks), scaling matrix, start-up, memory and idle CPU, twelve conversations in a row with the real speech engines | **Pending**: items 91 to 159 | None: a made-up microphone, nothing played aloud | `benchmarks/results/speech.md`, `wake/`, `owner.json` |
 | Hands-free Eva and PC control | **3,470 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **812 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough in three themes (153 checks), scaling matrix, start-up, memory and idle CPU, the whole flow with the real speech engines | **Pending**: items 121 to 140 | None: a made-up microphone, nothing played aloud | `benchmarks/results/speech.md` |
 | E3 and E4, first parts; speech | **3,028 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **711 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough in three themes, scaling matrix, core's speed, start-up, memory and idle CPU | **Pending**: items 91 to 120 | None: no microphone, no real screen | `benchmarks/results/` |
 | E1b and E2 | **1,651 passed** (offscreen; 4 more need a graphics driver and pass on the desktop) + **665 GUI passed** on the real Windows desktop; ruff, format, mypy strict and pip-audit clean | Done: walkthrough (111 checks, three themes), scaling matrix (15 of 15), core's speed, start-up, memory and idle CPU; a trial with a real local model | **Pending**: items 91 to 105 | None | See the run below |
@@ -28,6 +29,38 @@ This report records only tests that were actually run, with the exact command, e
 | Data | Synthetic only. Every run used a temporary or scratch data folder, never `%LOCALAPPDATA%\Eva` |
 
 ## Runs
+
+### 2026-12-30 — Wake phrase, owner's voice, Tanglish and communication (E5)
+
+Code at `be25486`; the commit that adds this entry changes only documents and pictures.
+
+    ruff check, ruff format --check, mypy (strict)    clean; 206 files in src checked by mypy
+    pytest, offscreen, in 4 parts side by side        4222 passed, 5 skipped in 271 s
+    EVA_GUI_REAL=1 pytest tests/gui                   869 passed in 1096.87s, real desktop
+    pip-audit --require-hashes (all three lock files) No known vulnerabilities found
+    capture_screenshots.py, three themes              156 checks passed
+    capture_screenshots.py --scaling                  15 of 15 combinations ok (2560x1440 offscreen)
+
+The 5 skipped tests are GUI tests and ran in the desktop run, which used `27405c4`. The one commit after it changes how three kinds of sentence are read ("enakku ... sollu" and a price) and no window; its tests ran offscreen.
+
+**Twelve conversations in a row**, how fast Eva answers, the wake phrase, the voice check and Tanglish: `../benchmarks/results/speech.md`.
+
+**Idle, start-up and memory** (`measure.ps1`, 6 runs, 40 s each after 15 s to settle, nobody using the PC, AI, speech and sounds off):
+
+| State | Median of one core | Highest | Runs above 1 % | Memory, highest |
+|---|---|---|---|---|
+| Window open | 0.31 % | 0.55 % | 0 | 184 MB |
+| Minimised | 0.08 % | 0.12 % | 0 | 184 MB |
+| Tray only | 0 % | 0 % | 0 | 153 MB |
+| Locked | 0 % | 0.12 % | 0 | 172 MB |
+
+Ready after launch: 2.1 s (median), 3.4 s at most, with three Evas starting at once. The cause of the runs above 1 % in the report below was Intel's graphics driver, which keeps working while a program holds on to it. Eva now gives it back after 10 s without movement. Graphics memory of an idle Eva: 0.2 MB on the Intel chip. The NVIDIA card showed 0 MB in use.
+
+**Found while measuring, and fixed with a test:** the greeting was made only when it was needed after "only my voice" had been switched on (about 25 s on a busy PC, 0.9 s now), and a request refused by voice left its closed window on the screen.
+
+**Independent review:** six rounds by one reviewer, on `f863e62..ca02b69`, `a174e40`, `3dad934`, `f18da0b`, `361e09b` and `27405c4`. No critical finding. Every important one is fixed with a test that failed first. The last verdict was "ready after one small fix"; that fix is `be25486`, which the reviewer has not seen. The minor points left are M25 to M28 in `STATUS.md`.
+
+**Not run:** a real microphone, a person speaking or clapping, voices judged by ear, a real room, television or music, other people's voices at the owner's own PC, battery use (the PC was plugged in), a day or more without a break, a real Windows Hello prompt with the new screens, WhatsApp, a mail program, the real look-up services, a screen reader.
 
 ### 2026-12-30 — Hands-free Eva and PC control
 

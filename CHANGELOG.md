@@ -14,6 +14,10 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
   - Help with a booking, up to the booking site. A daily briefing in English, Tamil and Tanglish.
   - Common Python, JavaScript and Java error messages explained without a model.
   - Tanglish and Tamil commands are compared with what they would sound like. The local model may also suggest volume, brightness, windows, settings pages and searches; those always wait for your approval.
+  - "... 5 manikku ... sollu" may be meant for you or for somebody else, so Eva asks once whether it is a reminder for you.
+  - Less work for the processor while nothing moves: Eva gives the graphics driver back after 10 seconds.
+  - Saying no to a request also takes its window away. The greeting stays ready after you change your voice profile, name or voice.
+  - 4,227 automated tests, 869 of them GUI tests that also pass on the real Windows desktop.
 - 2026-12-29 (hands-free Eva and PC control, on `Vallidev`):
   - Talk without touching the PC: two claps or Win+Alt+V, the Reactor over the desktop with subtitles, spoken answers, follow-up requests, back to waiting. Everything that listens is off until you switch it on.
   - Start with Windows, in the notification area.

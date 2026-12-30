@@ -112,6 +112,31 @@ So spoken Tanglish is right in **24 to 44 %** of new, roundabout commands. The e
 
 These twelve use one clear computer voice and short English requests. They show that the parts work together for a while, not how well Eva understands people.
 
+**Waiting, 60 s each in a made-up quiet room, nothing else running:** microphone off 0.03 % of one core, two claps 0.03 %, wake phrase 0.10 %, both 0.0 %. Windows counts in steps of 16 ms, so these are one to four steps each. While there is sound, the wake detector takes 1.5 to 2.8 % of one core. Memory: 87 to 89 MB for Eva and 50 MB for the wake detector.
+
+## Wake phrase (2026-12-30)
+
+108 calls ("Hey Eva", "Hello Eva", "Eva, turn on", "Eva, wake up") and 180 similar sentences by computer voices, 48 of Eva's own answers, and 3.0 hours of other sound: licensed recordings of talk in English and Tamil, music, typing, doors and claps, and a made-up television. Files: `wake/level-*.json`.
+
+| Sensitivity | Missed, quiet | Missed, noisy room | Missed, far away | Similar names that woke it | Its own answers that woke it | False wakes in 3.0 h |
+|---|---|---|---|---|---|---|
+| 1, lowest | 22 % | 42 % | 30 % | 8 of 180 | 0 of 48 | 0 |
+| **3, normal** | **19 %** | **32 %** | **29 %** | **14 of 180** | **1 of 48** | **0** |
+| 5, highest | 18 % | 33 % | 22 % | 21 of 180 | 2 of 48 | 1, in 0.23 h of Tamil talk |
+
+"Hey Eva" is missed most, "Hey Ava" and "Hey Evan" are taken for it most. Three hours are too short to promise a rate: none in 3 hours is compatible with one an hour.
+
+## Only my voice (2026-12-30)
+
+Public recordings of 40 people: 316 checks of the owner and 12,324 of strangers for each length. One check takes 36 ms. File: `owner.json`.
+
+| Strictness | Owner refused, 1 s of speech | Owner refused, 2 s | Owner refused, 2 s in a noisy room | Stranger let in, 2 s | Computer voice let in | Recording of the owner let in |
+|---|---|---|---|---|---|---|
+| 1 | 1.6 % | 0.3 % | 5.4 % | 4.9 % | 2.7 % | 100 % |
+| **3, normal** | **7.6 %** | **2.5 %** | **17.1 %** | **0.8 %** | **0.4 %** | **97.5 %** |
+
+Very short commands ("mute") are refused more often: 16.8 % at 0.7 s. **It doesn't notice a recording of the owner**, so it approves nothing.
+
 ## Speed and memory, with nothing else running
 
 | | |

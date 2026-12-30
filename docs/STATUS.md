@@ -162,4 +162,13 @@ Camera, cloud AI, connections to mail accounts or other calendars, sending messa
 
 All fixed on 2026-12-30, each with a test: the search for a misheard command no longer runs in the window's thread, a missing microphone is noticed before the wake detector starts, a stalled detector no longer holds up claps, closing words aren't lost when you type meanwhile, and interrupting several steps also withdraws the approval that was waiting.
 
+### Minor issues found by the review of the wake phrase, Tanglish and E5, open
+
+| # | Issue | Effect |
+|---|---|---|
+| M25 | "chennai ku 5 manikku kelambanum nu sollu": a place Eva doesn't know, said before the time | Eva says it isn't in your contacts. With the time first it works |
+| M26 | "naalaiku Ravi ku varen nu message pannu": the day before the name | Not taken for a message. With the name first it works |
+| M27 | "₹4,500, 5,000" is read as ₹4,500, and "5L" without ₹ or Rs isn't taken for a price | Eva compares only what you typed; check its list |
+| M28 | "shopping list la yaar podu" (who?) offers a task | It needs your approval |
+
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.
