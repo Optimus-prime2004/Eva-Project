@@ -26,7 +26,11 @@ _NOT = re.compile(
     r"variable|method|loop)\b|நினைவூட்டு|ஞாபக",
     re.I,
 )
-_WHEN = re.compile(r"(?:.*\s)?\d{1,2}(?:[:.]\d\d)?\s*(?:mani|மணி)", re.I)
+_WHEN = re.compile(
+    r"(?:.*\s)?\d{1,2}(?:[:.]\d\d)?\s*(?:mani|மணி|am|pm)|naa?lai|innai|inniki|நாளை|இன்னை|"
+    r"\d+\s*(?:minutes?|mins?|hours?|nimi\w+|நிமி\S+)\s.*",
+    re.I,
+)
 _ASKS = re.compile(
     r"^(?:how|what|why|when|who|which|where|is|are|does|do|did|should|eppadi|epdi|enna|yen|"
     r"எப்படி|என்ன|ஏன்)(?=\W|$)",

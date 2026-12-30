@@ -39,6 +39,7 @@ from eva.core.assistant.assistant import (
     TOO_LONG,
     WEAK_NOTE,
 )
+from eva.core.assistant.sending import sending
 from eva.core.clock import ManualClock
 from eva.core.services.identity import NotVerifiedError
 from eva.core.services.workspaces import FileEntry, FolderError, open_folder
@@ -780,3 +781,24 @@ def test_what_must_not_be_forgotten_is_for_the_owner(core: EvaCore) -> None:
 def test_a_time_is_never_a_person(core: EvaCore) -> None:
     for said in ("5 manikku kadai ku poganum nu sollu", "5 mani ku varen nu message pannu"):
         assert "5 mani in your contacts" not in core.submit_text(said).reply_text
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["5 pm ku tablet podanum nu sollu", "naalaiku 5 pm ku doctor ah paakanum nu sollu",
+     "10 minutes la chennai ku kelambanum nu sollu", "10 minutes la meeting ku poganum nu sollu",
+     "10 minutes la bus stand ku poganum nu sollu", "5 pm ku amma ku phone pannanum nu sollu",
+     "Ravi kitta 10 minutes la pesanum nu marakkama sollu", "Ravi ku 5 pm ku marakkama sollu"],
+)  # fmt: skip
+def test_who_or_where_stands_behind_the_time(core: EvaCore, said: str) -> None:
+    assert "reminder for you" in core.submit_text(said).reply_text
+
+
+@pytest.mark.parametrize("when", ["5 pm", "naalai", "10 minutes la chennai", "17:30 mani"])
+def test_a_day_or_time_is_never_a_person(when: str) -> None:
+    assert sending(f"{when} ku varen nu message pannu") is None
+
+
+def test_somebody_named_like_a_time_still_is_somebody() -> None:
+    wanted = sending("Mani ku varen nu message pannu")
+    assert wanted is not None and wanted.who == "Mani"

@@ -108,9 +108,9 @@ _AT_A_TIME = re.compile(
 )
 _NOT_LATER = re.compile(
     r"\b(?:how|what|why|when|where|who|yen|edhuk+u|enna|yenna|"
-    r"evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|kitta|ah|ai|whats ?app|"
+    r"evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|whats ?app|"
     r"sms|message|msg|e-?mail|kadhai?|story|joke)\b|"
-    r"என்ன|எவ்வளவு|எப்போ|எங்க|எப்படி|யார்|இருக்|கிட்ட|வாட்ஸ|கதை",
+    r"என்ன|எவ்வளவு|எப்போ|எங்க|எப்படி|யார்|இருக்|வாட்ஸ|கதை",
     re.I,
 )
 _TO_DO = re.compile(r"\w{2,}anum|\w{2,}a|\S*(?:ணும்|னும்)(?:னு)?|\S*(?:க்க|ண்ண|ங்க|ச்ச|ட்ட|ட|ர)", re.I)
@@ -118,10 +118,10 @@ _NO_TO_DO = re.compile(
     r"\w*(?:umaa?|iyaa?|dhaa?|cha|tta|laa?maa?|vaanaa?|gala)|\S*(?:மா|யா|ாத|ந்தா)", re.I
 )
 _TIME_TO = re.compile(  # "manikku", "naalaikku": a time, where "ravikku" is a person
-    r"(?:mani|naa?lai|innai|inniki|nera\w*|nimi\w+|minutes?)k*u|(?:மணி|நாளை|இன்னை|நேரத்து|நிமிஷத்து)\S*",
+    r"(?:mani|naa?lai|innai|inniki|nera\w*|nimi\w+|minutes?|\d*(?:am|pm))k*u|(?:மணி|நாளை|இன்னை|நேரத்து|நிமிஷத்து)\S*",
     re.I,
 )
-_FOR_ONE = re.compile(r"\w{2,}k*ku|\S+(?:க்கு|யை|னை|வை|ளை)", re.I)
+_FOR_ONE = re.compile(r"\w{2,}k*ku|\S+(?:க்கு|யை|னை|வை|ளை|கிட்ட)|\w+kitta", re.I)
 _PLACE = re.compile(
     r"(?:office|school|college|class|bank|hospital|clinic|shop|temple|kovil\w*|station|airport|gym|"
     r"market|kadai\w*|veet?tu|veedu|oor\w*|ஆபீஸ்|ஸ்கூல்|பள்ளி|கடை|வீட்டு|கோவில்|பேங்க்|வங்கி)"
@@ -148,12 +148,30 @@ def told_later(text: str) -> bool:
         words.pop()
     if not _TO_DO.fullmatch(words[-1]) or _NO_TO_DO.fullmatch(words[-1]):
         return False
+    must = re.fullmatch(r"\w+anum|\S*(?:ணும்|னும்)(?:னு)?", words[-1], re.I) is not None
+    return not _names_one(words, only_first=must)
+
+
+def for_another(text: str) -> bool:
+    """Whether a reminder in such words may be meant for somebody else: the owner is asked then."""
+    words = [w.strip(".,!?\"'") for w in text.casefold().split()]
+    return told_later(text) or (
+        re.search(_UNFORGOTTEN, text, re.I) is not None and _names_one(words)
+    )
+
+
+def _names_one(words: list[str], *, only_first: bool = False) -> bool:
+    """ "Ravi ku 5 manikku ...", "driver ah ...". ``only_first``: only before the time, because
+    behind it stands where to go or whom to see ("5 manikku amma ku phone pannanum")."""
     for before, word in zip(["", *words], words, strict=False):
-        if word in ("ku", "kku"):
+        if word in ("ku", "kku", "ah", "ai", "kitta"):
             word = before + "ku"
-        if _FOR_ONE.fullmatch(word) and not (_TIME_TO.fullmatch(word) or _PLACE.fullmatch(word)):
-            return False
-    return True
+        if _TIME_TO.fullmatch(word) or _AT_A_TIME.search(word):
+            if only_first:
+                return False
+        elif _FOR_ONE.fullmatch(word) and not _PLACE.fullmatch(word):
+            return True
+    return False
 
 
 def _all(*patterns: str) -> tuple[re.Pattern[str], ...]:

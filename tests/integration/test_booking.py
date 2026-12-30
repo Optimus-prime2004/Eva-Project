@@ -345,7 +345,8 @@ def test_a_capital_l_is_a_lakh() -> None:
 @pytest.mark.parametrize(
     "price",
     ["₹2 billion", "₹2bn", "₹ 1 20 000", "₹1 lakh 20 thousand", "₹1 lakh 20,000", "₹4500 or 5000",
-     "₹4500/5000"],
+     "₹4500/5000", "₹1k-2k", "₹1k to 2k", "₹1k or 2k", "₹90k-1.2L", "₹4500 — 5000", "₹4500~5000",
+     "₹1 lakh, 20 thousand", "4500 or 5000 rupees", "1 lakh 20 thousand rupees"],
 )  # fmt: skip
 def test_half_a_price_is_never_taken_for_the_whole(price: str) -> None:
     assert options(f"compare: A {price}; B ₹90,000") == f"A {price}"
@@ -354,3 +355,15 @@ def test_half_a_price_is_never_taken_for_the_whole(price: str) -> None:
 def test_other_numbers_behind_a_price_are_no_part_of_it() -> None:
     found = options("compare: A ₹1.2 lakh 2 nights; B ₹4500 6E 2341; C ₹550 21:40")
     assert isinstance(found, list) and [o.price for o in found] == [120_000, 4500, 550]
+
+
+def test_a_litre_is_no_lakh() -> None:
+    assert not isinstance(options("compare these: Oil 1 L; Oil 5 L ₹700"), list)
+    found = options("compare: Pril 5 L ₹450; Vim 2 L ₹300; Bus 10 to 12 ₹500")
+    assert isinstance(found, list) and [o.price for o in found] == [450, 300, 500]
+
+
+def test_many_spaces_in_a_price_take_no_time() -> None:
+    begun = time.perf_counter()
+    options("compare: A ₹1" + " " * 9000 + "; B 1" + " " * 9000 + "rupees")
+    assert time.perf_counter() - begun < 1

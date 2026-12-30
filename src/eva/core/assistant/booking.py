@@ -310,13 +310,17 @@ _OTHER_MONEY = re.compile(
     r"[$€£¥]|(?<![^\W_])(?:usd|eur|gbp|aed|sgd|myr|dollars?|euros?|pounds?|dirhams?|ringgit)(?![^\W_])",
     re.I,
 )
-# "₹ 4 500", "₹4500-5000", "₹4500 or 5000", "₹2 billion", "₹1 lakh 20 thousand"
+# "₹ 4 500", "₹4500-5000", "₹1k or 2k", "₹2 billion", "₹1 lakh 20 thousand", and with "rupees" last
 _SIZE = r"(?:k|thousand|la(?:kh|c)s?|crores?|cr|millions?|(?-i:L))"
+_OR = r"(?:-|–|—|~|/|to|or)"
+_MONEY = r"(?:₹|\brs\.?|\binr)"
 _UNCLEAR = re.compile(
-    r"(?:₹|\brs\.?|\binr)\s*\d[\d,.]*(?:\s(?:\d{1,2}\s)?\d{3}(?![\d:])|"
-    r"\s*(?:-|–|/|to|or)\s*(?:₹|rs\.?)?\s*\d|\s*(?:billions?|bn|mn|trillions?|arab)(?![^\W_])|"
-    rf"\s*{_SIZE}\s+(?:and\s+)?(?:\d[\d,]*\s*{_SIZE}(?![^\W_])|\d[\d,]{{2,}}(?![\d:])))|"
-    r"\d\s*(?:-|–|to)\s*\d[\d,]*\s*(?:₹|rs\b)",
+    rf"{_MONEY}\s*\d[\d,.]*(?:\s(?:\d{{1,2}}\s)?\d{{3}}(?![\d:])|"
+    rf"\s*{_SIZE}?\s*{_OR}\s*(?:₹|rs\.?)?\s*\d|"
+    rf"\s*(?:billions?|bn|mn|trillions?|arab)(?![^\W_])|"
+    rf"\s*{_SIZE}\s*[, ]\s*(?:and\s+)?(?:\d[\d,]*\s*{_SIZE}(?![^\W_])|\d[\d,]{{2,}}(?![\d:])))|"
+    rf"(?<![\d,.])\d[\d,.]*\s*(?:{_SIZE}?\s*{_OR}|{_SIZE}\s*[, ]\s*(?:and\s)?)\s*\d[\d,.]*"
+    rf"\s*{_SIZE}?\s*(?:₹(?!\s*\d)|(?:rs|inr|rupees?)\b(?!\s*\d))",
     re.I,
 )
 _MOST = 1_000_000_000
@@ -331,12 +335,16 @@ class Option:
     minutes: int | None = None
 
 
+def _unclear(line: str) -> bool:
+    return _UNCLEAR.search(" ".join(line.split())) is not None  # many spaces would take long
+
+
 def _price(line: str) -> tuple[int | Decimal, tuple[int, int]] | None:
     """The one number that is the price, and where it stands. None: none, or more than one could
     be, or it isn't clear how much it says: then it is the owner who says so."""
     if _OTHER_MONEY.search(line):
         return None
-    if _UNCLEAR.search(line):
+    if _unclear(line):
         return None
     line = re.sub(r"(?i)\brs(?=\d)", "₹ ", line)  # as long as before, so that places stay right
     marked: list[tuple[Decimal, tuple[int, int]]] = []
@@ -347,6 +355,8 @@ def _price(line: str) -> tuple[int | Decimal, tuple[int, int]] | None:
         times = _TIMES[re.sub(r"(?<=.)s$", "", m["times"].casefold())] if m["times"] else 1
         amount = Decimal(m["n"].replace(",", "")) * times
         before, after = _BEFORE.search(line[: m.start()]), _AFTER.match(line, m.end())
+        if m["times"] == "L" and before is None and after is None:
+            continue  # litres: a lakh only where money is meant
         if before is not None:
             read.add(m.start())
         start = m.start() if before is None else before.start()
@@ -385,7 +395,9 @@ def options(text: str) -> list[Option] | str | None:
         price = _price(rest)
         if price is None:
             unclear = unclear or (
-                line.strip() if re.search(r"\d{3}", line) or _MARK.search(line) else ""
+                line.strip()
+                if re.search(r"\d{3}", line) or _MARK.search(line) or _unclear(line)
+                else ""
             )
             continue
         cost, (start, end) = price
