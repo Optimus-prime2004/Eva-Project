@@ -9,8 +9,10 @@ from typing import Any
 import pytest
 
 from eva.core.assistant.phrases import in_one_script
+from eva.core.voice.grammar import _PATTERNS
 from eva.core.voice.heard import as_typed, sounds_tamil
 from eva.infra.speech.client import EvaRecogniser
+from eva.infra.speech.graph import LABELS
 
 
 @pytest.mark.parametrize(
@@ -146,3 +148,83 @@ def test_a_range_or_a_count_is_no_time() -> None:
     assert as_typed("இரவு பத்து முப்பது பேருக்கு சாப்பாடு") == "இரவு பத்து முப்பது பேருக்கு சாப்பாடு"
     assert as_typed("மாலை ஐந்து முப்பதுக்கு") == "மாலை 5:30 மணிக்கு"
     assert as_typed("காலை ஒன்பது நாற்பத்தி ஐந்து மணிக்கு") == "காலை 9:45 மணிக்கு"
+
+
+# -- with the programs on this PC known -----------------------------------------------------------
+
+
+class Host(Ears):
+    """The speech process with a graph: it answers with the grammar's labels."""
+
+    def __init__(self, home: Path, tamil: str, found: list[tuple[str, str]], whisper: str = "",
+                 language: str = "ta") -> None:  # fmt: skip
+        super().__init__(tamil, whisper, language)
+        self.meant, self.started, self.running, self.graphs = found, 0, False, []
+        self.recogniser = EvaRecogniser(home)
+        self.recogniser.host = self  # type: ignore[assignment]
+
+    def ask(self, message, sound, canceled):  # type: ignore[no-untyped-def]
+        if not self.running:
+            self.running, self.started = True, self.started + 1
+        if message["do"] == "expect":
+            graph = Path(message["graph"])
+            self.graphs.append((graph, graph.stat().st_size))
+            return {}, b""
+        answer, made = super().ask(message, sound, canceled)
+        if message["engine"] == "tamil":
+            net = self.recogniser._ready.net  # type: ignore[union-attr]
+            ids = [LABELS + net.labels.index(f) for f in self.meant if f in net.labels]
+            answer["labels"] = ids
+        return answer, made
+
+    def hear(self, language: str = "auto") -> str:
+        return self.recogniser.hear(b"\0\0" * 48_000, lambda: False, language).text
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    for folder, name, text in (
+        ("indicconformer-ta", "tokens.txt", "▁ஓ 0\nப 1\nன் 2\n<blk> 3\n<unk> 4\n"),
+        ("kokoro", "words.txt", "chrome kɹˈOm\nopen ˈOpən\n"),
+    ):
+        (tmp_path / "models" / folder).mkdir(parents=True)
+        (tmp_path / "models" / folder / name).write_text(text, encoding="utf-8", newline="\n")
+    return tmp_path
+
+
+OPEN = ("pattern", "0")
+
+
+def test_a_command_with_a_program_is_understood(home: Path) -> None:
+    host = Host(home, "க்ரோம் ஓபன் பண்ணு", [("app", "Google Chrome"), OPEN])
+    host.recogniser.expect(("Google Chrome", "Notepad"))
+    assert host.hear() == "open Google Chrome"
+    assert host.asked == [("tamil", "")]
+
+
+def test_the_graph_is_given_once_to_each_process_and_leaves_no_file(home: Path) -> None:
+    host = Host(home, "க்ரோம் ஓபன் பண்ணு", [("app", "Google Chrome"), OPEN])
+    host.recogniser.expect(("Google Chrome",))
+    host.hear()
+    host.hear()
+    assert len(host.graphs) == 1
+    host.running = False  # it was unused for a while and ended
+    host.hear()
+    host.recogniser.expect(("Google Chrome", "Notepad"))
+    host.hear()
+    assert len(host.graphs) == 3
+    assert all(size and not file.exists() for file, size in host.graphs)
+
+
+def test_english_is_still_whispers(home: Path) -> None:
+    host = Host(home, "ஒப் க்ரோம்", [("app", "Google Chrome"), OPEN], "Open Chrome.", "en")
+    host.recogniser.expect(("Google Chrome",))
+    assert host.hear() == "Open Chrome."
+    assert host.hear("english") == "Open Chrome."
+
+
+def test_a_refusal_stays_as_it_was_heard(home: Path) -> None:
+    refusal = next(i for i, (p, says) in enumerate(_PATTERNS) if not says and "{app}" in p)
+    host = Host(home, "க்ரோம் வேண்டாம்", [("app", "Google Chrome"), ("pattern", str(refusal))])
+    host.recogniser.expect(("Google Chrome",))
+    assert "வேண்டாம்" in host.hear("tanglish")

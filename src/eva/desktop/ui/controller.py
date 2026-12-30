@@ -727,7 +727,7 @@ class DesktopController(QObject):
         text = text.strip()
         if not text:
             return None
-        self.steps.cancel()
+        self.interrupted()  # what was still to come or to be said about the steps before is shown
         self.hands.moved_on()
         self._drop_answer()  # a new message replaces the one still being answered
         self.voice.hush()
@@ -874,6 +874,8 @@ class DesktopController(QObject):
 
     def talk(self) -> bool:
         """Talk is held down."""
+        if self.voice.kit.recogniser is not None:
+            self.voice.kit.recogniser.expect(self.programs())
         return self.voice.listen()
 
     def _listening(self, on: bool) -> None:
@@ -894,8 +896,14 @@ class DesktopController(QObject):
         self.voice.chime("recognised")
         self.send(words, Origin.LOCAL_VOICE)
 
-    def meant(self, words: str) -> str:
+    def meant(self, words: str) -> Callable[[], str] | None:
         return self._core.meant(words)
+
+    def programs(self) -> tuple[str, ...]:
+        try:
+            return () if self.locked else self._core.apps.names()
+        except LockedError:
+            return ()
 
     def converse(self) -> bool:
         """Start talking with Eva without the mouse or keyboard, or end it."""
@@ -1036,6 +1044,9 @@ class DesktopController(QObject):
             silence=number("silence") / 1000,
             window=float(number("window")),
             claps=ClapSettings(number("clap_level"), number("clap_gap") / 1000),
+            wake_level=number("wake_level"),
+            wake_rest=float(number("wake_rest")),
+            wake_sound=str(self.setting("hands.wake_sound")),
         )
 
     def _voice_settings(self) -> VoiceSettings:

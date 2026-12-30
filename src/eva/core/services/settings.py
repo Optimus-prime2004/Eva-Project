@@ -147,6 +147,9 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "hands.window": _whole(4, 30),  # seconds Eva waits for the next one
     "hands.clap_level": _whole(1, 5),
     "hands.clap_gap": _whole(300, 1200),  # ms
+    "hands.wake_level": _whole(1, 5),
+    "hands.wake_rest": _whole(0, 10),  # seconds
+    "hands.wake_sound": _choice((*SOUND_SETS, "off")),
     "hands.size": _choice(("compact", "large", "full")),
     "hands.on_top": _bool,
     "hands.pos": _position,
@@ -203,6 +206,9 @@ DEFAULTS: dict[str, JsonValue] = {
     "hands.window": 8,
     "hands.clap_level": 3,
     "hands.clap_gap": 700,
+    "hands.wake_level": 3,
+    "hands.wake_rest": 1,
+    "hands.wake_sound": "minimal",
     "hands.size": "large",
     "hands.on_top": True,
     "hands.pos": None,

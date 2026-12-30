@@ -31,13 +31,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "benchmarks")]
 
-from run_commands import Bench, load, right_details, right_kind  # noqa: E402
+from run_commands import NAMES, Bench, load, right_details, right_kind  # noqa: E402
 
 from eva.core.voice import VoiceError  # noqa: E402
 from eva.core.voice.reading import read_out  # noqa: E402
 from eva.core.voice.sounds import spoken  # noqa: E402
 from eva.infra.audio.sapi import WindowsVoices  # noqa: E402
 from eva.infra.speech.client import TAMIL_VOICE, EvaRecogniser, EvaVoices  # noqa: E402
+
+PROGRAMS = (  # a usual PC; the recogniser is told what is installed
+    *NAMES.values(), "Google Chrome", "Microsoft Edge", "Spotify", "Microsoft Word",
+    "Microsoft Excel", "WhatsApp", "Antigravity IDE",
+)  # fmt: skip
 
 RATE = 16_000
 ENGINES = {  # what Eva could do with a recording: engine, the language it is told
@@ -242,6 +247,8 @@ def measure(
         chosen = {"en": "english", "ta": "tamil", "tg": "tanglish"}[language]  # in Settings
         for name in only or (*TRIED[language], "eva-automatic", "eva-chosen"):
             ears = EvaRecogniser(home)
+            if name.startswith("eva-"):
+                ears.expect(PROGRAMS)
             rows: dict[str, list[dict[str, object]]] = defaultdict(list)
             gave_up = 0
             for clip in clips:

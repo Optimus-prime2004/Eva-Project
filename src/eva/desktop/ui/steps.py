@@ -73,9 +73,10 @@ class StepRunner(QObject):
         """The owner breaks in: what was still to come isn't done, as after a new message. Where
         that was, or ""."""
         count, last = len(self._steps), self._last
+        waits = " That step still waits for your approval." if self._request else ""
         begun = self._at + (self._next is None)  # else this one waits for Eva to finish talking
         self.cancel()
-        return _stopped_at(begun, count) if begun < count else last
+        return _stopped_at(begun, count) + waits if begun < count else last
 
     def dropped(self) -> None:
         """What this step waited for was ended: by a file opened meanwhile, or with the AI."""

@@ -72,6 +72,11 @@ def waiting(eva: Talk, stage: Stage = Stage.STANDBY) -> Callable[[], bool]:
     return lambda: eva.controller.hands.stage is stage
 
 
+def meant(eva: Talk, words: str) -> str:
+    find = eva.controller.meant(words)
+    return "" if find is None else find()
+
+
 def said(eva: Talk, words: str) -> Callable[[], bool]:
     return lambda: any(words in part for part in eva.room.voices.said)
 
@@ -294,11 +299,11 @@ def test_a_misheard_command_is_asked_about_and_done_only_after_a_yes(
 
 
 def test_a_program_name_nobody_has_is_asked_about_too(eva: Talk) -> None:
-    assert eva.controller.meant("யூட்டியூப் ஆ open பண்ணு") in ("", "open youtube")
+    assert meant(eva, "யூட்டியூப் ஆ open பண்ணு") in ("", "open youtube")
     eva.core._apps._launcher = FakeLauncher()
-    assert eva.controller.meant("கே்கலேட்டர் ஆ open பண்ணு") == "open Calculator"
-    assert eva.controller.meant("open notepad") == ""
-    assert eva.controller.meant("open frobnicator") == ""
+    assert meant(eva, "கே்கலேட்டர் ஆ open பண்ணு") == "open Calculator"
+    assert meant(eva, "open notepad") == ""
+    assert meant(eva, "open frobnicator") == ""
 
 
 def test_a_wrong_guess_is_dropped(eva: Talk, until: Until) -> None:
@@ -315,7 +320,7 @@ def test_a_wrong_guess_is_dropped(eva: Talk, until: Until) -> None:
 
 def test_what_answers_evas_question_is_never_guessed_at(eva: Talk) -> None:
     eva.controller.hear("remind me to water the plants")
-    assert eva.controller.meant("என்ன ஒர்க் பெயிண்டிங் இருக்கு") == ""
+    assert meant(eva, "என்ன ஒர்க் பெயிண்டிங் இருக்கு") == ""
 
 
 def test_nothing_understood_is_asked_once_then_it_goes_back(eva: Talk, until: Until) -> None:

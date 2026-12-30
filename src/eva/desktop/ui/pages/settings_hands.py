@@ -24,12 +24,15 @@ ALWAYS = (
     "recorded or sent. The microphone closes when you switch these off, pause or lock Eva, when "
     "Windows locks, and when Eva closes."
 )
-NO_WAKE = "Not available yet: the small model that listens for the name isn't on this PC."
+NO_WAKE = "Not available: the small model that listens for the name isn't on this PC."
 NO_OWNER = (
     "Not available yet: the model that tells voices apart isn't on this PC. Even then it would "
     "only ignore other voices. Windows Hello stays the only way to approve."
 )
-WAKE = "Say “Hey Eva”, “Hello Eva” or “Eva, turn on”."
+WAKE = (
+    "Say “Hey Eva”, “Hello Eva”, “Eva, turn on” or “Eva, wake up”. Experimental: names that sound "
+    "alike, such as “Ava”, can wake Eva too. Waking only starts listening."
+)
 NEEDS_MIC = "Switch on the microphone under Voice first."
 TRY = "Clap twice, three or four times over. Eva shows what it hears and starts nothing."
 START = "Eva starts in the notification area. It starts locked, and listens only after you unlock."
@@ -42,6 +45,7 @@ class ConversationSettings(QObject):
         super().__init__()
         self._controller = controller
         self._claps: list[Clap] = []
+        self.wake_rows: list[SettingRow] = []
         self._status = wrapped("", tone="error")
         self._status.hide()
         self._bound = b = Bound(controller, self._say)
@@ -75,6 +79,13 @@ class ConversationSettings(QObject):
         panel = Panel()
         self.wake = b.toggle("hands.wake", "Wake Eva with its name")
         self.wake_row = panel.add_row(SettingRow("Wake phrase", WAKE, self.wake))
+        for title, detail, control in (
+            ("Wake phrase sensitivity", "Higher wakes more easily, also when nobody called.",
+             b.slide("hands.wake_level", "Wake phrase sensitivity", 1, 5)),
+            ("Rest after waking", "The phrase counts for nothing during this time.",
+             b.slide("hands.wake_rest", "Rest after waking", 0, 10, " s")),
+        ):  # fmt: skip
+            self.wake_rows.append(panel.add_row(SettingRow(title, detail, control)))
         self.clap = b.toggle("hands.clap", "Wake Eva with two claps")
         self.clap_row = panel.add_row(SettingRow("Two claps", " ", self.clap))
         panel.add_row(
@@ -91,6 +102,12 @@ class ConversationSettings(QObject):
                 b.slide("hands.clap_gap", "Longest time between the claps", 300, 1200, " ms"),
             )
         )
+        sounds = (("minimal", "Minimal"), ("cinematic", "Cinematic"),
+                  ("professional", "Professional"), ("off", "None"))  # fmt: skip
+        panel.add_row(
+            SettingRow("Sound when Eva wakes", "",
+                       b.choice("hands.wake_sound", "Sound when Eva wakes", sounds))
+        )  # fmt: skip
         tries = QWidget()
         row = QHBoxLayout(tries)
         row.setContentsMargins(0, 0, 0, 0)
@@ -153,6 +170,8 @@ class ConversationSettings(QObject):
         c = self._controller
         allowed = c.voice.settings.microphone
         self.wake.setEnabled(c.hands.can_wake)
+        for row in self.wake_rows:
+            row.setVisible(c.hands.can_wake)
         missing = "" if allowed else f" {NEEDS_MIC}"
         self.wake_row.detail_label.setText(WAKE + missing if c.hands.can_wake else NO_WAKE)
         self.clap_row.detail_label.setText(f"Clap twice, not too fast.{missing}")

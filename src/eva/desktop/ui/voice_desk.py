@@ -86,8 +86,9 @@ class VoiceKit:
     microphone: Recorder | None = None
     voices: TextToSpeech | None = None
     recogniser: SpeechToText | None = None
-    # Makes the detector, when its model is here. It is given what tells it to give up at once.
-    wake: Callable[[Callable[[], bool]], WakePhrases] | None = None
+    # Makes the detector, when its model is here. It is given what tells it to give up at once, how
+    # readily it wakes (1 to 5), and for how many seconds it then rests.
+    wake: Callable[[Callable[[], bool], int, float], WakePhrases] | None = None
 
 
 @dataclass(frozen=True)
@@ -477,15 +478,16 @@ class VoiceDesk(QObject):
 
     # -- sounds -----------------------------------------------------------------------------------
 
-    def chime(self, event: str, *, preview: bool = False) -> None:
+    def chime(self, event: str, sounds: str = "", *, preview: bool = False) -> None:
+        """``sounds``: the set to take it from, or "off", if the event has its own setting."""
         settings, speakers = self.settings, self._kit.speakers
-        if speakers is None or settings.sound_volume == 0:
+        if speakers is None or settings.sound_volume == 0 or sounds == "off":
             return
         if not preview and (not settings.sounds or event in settings.muted):
             return
         self._chime += 1  # a new sound replaces the one before
         turn = self._chime
-        name = settings.start_set if event == "startup" else settings.sound_set
+        name = sounds or (settings.start_set if event == "startup" else settings.sound_set)
 
         def work() -> None:
             sound = clip(name, event)

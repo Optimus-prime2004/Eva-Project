@@ -56,7 +56,8 @@ _TECHNICAL = {
     "url": "U R L", "urls": "U R Ls", "api": "A P I", "apis": "A P Is", "html": "H T M L",
     "css": "C S S", "http": "H T T P", "https": "H T T P S", "pdf": "P D F", "usb": "U S B",
     "cpu": "C P U", "gpu": "G P U", "ui": "U I", "ai": "A I", "pc": "P C", "id": "I D",
-    "wifi": "why fie", "whatsapp": "what's app", "chatgpt": "chat G P T", "ollama": "oh llama",
+    "wifi": "why fie", "whatsapp": "watts app", "spotify": "spot if I",
+    "chatgpt": "chat G P T", "ollama": "oh llama",
     "vscode": "V S code", "vs": "V S", "backend": "back end", "frontend": "front end",
     "kubernetes": "koober netties", "nginx": "engine X", "eva": "eeva", "am": "am",
 }  # fmt: skip
@@ -154,6 +155,11 @@ def _listed(word: str, look: Look) -> str | None:
 def _english_word(word: str, look: Look) -> str:
     if "\u0b80" <= word[0] <= "\u0bff":
         return _as_english(word_sounds(word))
+    return _listed(word, look) or _as_english(latin_sounds(word))
+
+
+def english_sounds(word: str, look: Look) -> str:
+    """How an English word sounds, in the letters of the English list."""
     return _listed(word, look) or _as_english(latin_sounds(word))
 
 

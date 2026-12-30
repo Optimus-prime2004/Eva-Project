@@ -11,11 +11,11 @@ from pytestqt.qtbot import QtBot
 
 from eva.core.assistant.steps import Step
 from eva.core.domain.models import Origin
-from eva.core.voice import VoiceError, VoiceProblem
+from eva.core.voice import Heard, VoiceError, VoiceProblem
 from eva.core.voice.session import Stage
 from eva.desktop.ui import steps as running
 from tests.gui.fakes import QUIET, SPEECH
-from tests.gui.test_hands_free import Until, eva, listening, ready, said, until  # noqa: F401
+from tests.gui.test_hands_free import Until, eva, listening, meant, ready, said, until  # noqa: F401
 from tests.gui.test_steps_run import pc, waiting  # noqa: F401
 from tests.gui.test_steps_run import said as shown
 from tests.gui.test_talking import Talk
@@ -466,4 +466,100 @@ def test_nothing_is_loaded_after_a_lock(eva: Talk, until: Until, qtbot: QtBot) -
 
 def test_a_refusal_is_not_taken_for_a_wish(launcher: object, eva: Talk) -> None:
     for words in ("excel open panna vendam", "chrome open pannadhe", "க்ரோம் open பண்ண வேண்டாம்"):
-        assert eva.controller.meant(words) == ""
+        assert meant(eva, words) == ""
+
+
+# -- small faults found in the review before: M20 to M24 ------------------------------------------
+
+
+def test_the_window_goes_on_while_a_misheard_command_is_worked_out(
+    eva: Talk, until: Until, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M20: comparing with every program takes a while."""
+    ready(eva, until)
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    where, go = [], threading.Event()
+
+    def slow(_words: str) -> Callable[[], str]:
+        def find() -> str:
+            where.append(threading.current_thread().name)
+            go.wait(5)
+            return "open Calculator"
+
+        return find
+
+    monkeypatch.setattr(eva.controller, "meant", slow)
+    eva.room.say("கேல ஓப பண்ண")
+    until(lambda: bool(where))
+    assert where[0] != threading.main_thread().name
+    assert eva.controller.hands.stage is Stage.THINKING
+    go.set()
+    until(lambda: any("Did you mean" in t for t in eva.room.voices.said))
+
+
+@pytest.mark.parametrize("how", ["said", "lock"])
+def test_a_stop_ends_working_out_what_was_meant(
+    eva: Talk, until: Until, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    ready(eva, until)
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    go, begun = threading.Event(), threading.Event()
+    monkeypatch.setattr(
+        eva.controller,
+        "meant",
+        lambda _words: lambda: (begun.set(), go.wait(5), "open Calculator")[2],
+    )
+    eva.room.say("கேல ஓப பண்ண")
+    until(begun.is_set)
+    asked: list[str] = []
+    monkeypatch.setattr(eva.controller, "hear", asked.append)
+    if how == "lock":
+        eva.controller.lock()
+        go.set()
+        until(lambda: eva.controller.hands.stage is Stage.OFF)
+    else:
+        # The one worker is still busy with the first sentence, so this is made out after it.
+        eva.controller.hands._understood(Heard("Stop.", 0.9), Stage.THINKING)
+        go.set()
+        until(said(eva, "Stopped."))
+        until(lambda: listening(eva))
+    time.sleep(0.1)
+    assert asked == []
+    assert not any("Did you mean" in t for t in eva.room.voices.said)
+
+
+def test_no_wake_detector_without_a_microphone(eva: Talk, until: Until) -> None:
+    """M21: it was started again every few seconds before Eva found that out."""
+
+    def nothing(*_given: object, **_named: object) -> None:
+        raise VoiceError(VoiceProblem.NO_DEVICE)
+
+    eva.room.microphone.listen = nothing  # type: ignore[method-assign, assignment]
+    made: list[int] = []
+    kit = eva.controller.voice.kit
+    object.__setattr__(kit, "wake", lambda *_a: made.append(1) or eva.room.wake)
+    eva.set("voice.microphone", True)
+    eva.set("hands.wake", True)
+    until(lambda: eva.controller.hands._told)
+    assert made == []
+
+
+def test_a_typed_message_doesnt_swallow_how_the_steps_ended(tools: Tools, qtbot: QtBot) -> None:
+    """M23"""
+    runner = tools.controller.steps
+    runner._last, runner._next = "Several projects fit: a, b.", lambda: None
+    tools.controller.send("hello")
+    assert "Several projects fit: a, b." in [m.text for m in tools.controller.messages]
+
+
+def test_a_step_that_waits_for_approval_is_named(tools: Tools) -> None:
+    """M24: the approval stays open, and Eva says so."""
+    runner = tools.controller.steps
+    runner._steps = (Step("pc", "open calculator"), Step("pc", "open notepad"))
+    runner._at, runner._request = 0, "waiting"
+    assert runner.interrupt() == (
+        "I stopped at step 1 of 2, and did nothing after it. That step still waits for your "
+        "approval."
+    )

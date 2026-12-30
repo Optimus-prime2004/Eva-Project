@@ -211,6 +211,9 @@ class WindowsRecogniser:
     def languages(self) -> tuple[str, ...]:
         return () if self._path is None else ("en",)
 
+    def expect(self, programs: tuple[str, ...]) -> None:
+        """Windows' recogniser isn't told."""
+
     def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
         pass
 
