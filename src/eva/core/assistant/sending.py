@@ -28,6 +28,7 @@ _NOT = re.compile(
 )
 _WHEN = re.compile(
     r"(?:.*\s)?\d{1,2}(?:[:.]\d\d)?\s*(?:mani|மணி|am|pm)|naa?lai|innai|inniki|நாளை|இன்னை|"
+    r"(?:ena|nama)k*|என|நம|"
     r"\d+\s*(?:minutes?|mins?|hours?|nimi\w+|நிமி\S+)\s.*",
     re.I,
 )
@@ -90,7 +91,7 @@ def sending(text: str) -> Send | None:
         if _NOT.search(about):  # what the message says may well be about a task
             return None
         if _WHEN.fullmatch(found["who"].strip()):
-            return None  # "5 manikku ..." says when, not who
+            return None  # "5 manikku ..." says when, and "enakku" is the owner
         said = f"{found.get('how') or ''} {found.get('via') or ''}"
         short = how.endswith(_SHORT) or how == "call"
         how = how.removesuffix(_SHORT).strip()

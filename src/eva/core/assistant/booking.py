@@ -357,6 +357,8 @@ def _price(line: str) -> tuple[int | Decimal, tuple[int, int]] | None:
         before, after = _BEFORE.search(line[: m.start()]), _AFTER.match(line, m.end())
         if m["times"] == "L" and before is None and after is None:
             continue  # litres: a lakh only where money is meant
+        if m["times"] == "L" and amount >= 100 * _TIMES["l"]:
+            return None  # "₹500 L": a size, more likely
         if before is not None:
             read.add(m.start())
         start = m.start() if before is None else before.start()

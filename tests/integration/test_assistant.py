@@ -802,3 +802,22 @@ def test_a_day_or_time_is_never_a_person(when: str) -> None:
 def test_somebody_named_like_a_time_still_is_somebody() -> None:
     wanted = sending("Mani ku varen nu message pannu")
     assert wanted is not None and wanted.who == "Mani"
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["enakku 5 pm ku tablet podanum nu sollu", "enaku 5 pm ku tablet podanum nu sollu",
+     "enakku naalaiku 9 am ku office ku poganum nu sollu",
+     "namakku 10 minutes la kelambanum nu sollu", "enakku 10 minutes la adupu off panna sollu",
+     "எனக்கு 10 நிமிஷத்துல மாத்திரை போடணும்னு சொல்லு"],
+)  # fmt: skip
+def test_me_is_the_owner(core: EvaCore, said: str) -> None:
+    turn = core.submit_text(said)
+    assert "reminder for you" in turn.reply_text
+    turn = core.submit_text("yes")
+    assert turn.request is not None and "reminder" in turn.request.preview.title.casefold()
+
+
+@pytest.mark.parametrize("me", ["enakku", "namakku", "எனக்கு"])
+def test_a_message_to_me_is_none(me: str) -> None:
+    assert sending(f"{me} varen nu message pannu") is None

@@ -367,3 +367,7 @@ def test_many_spaces_in_a_price_take_no_time() -> None:
     begun = time.perf_counter()
     options("compare: A ₹1" + " " * 9000 + "; B 1" + " " * 9000 + "rupees")
     assert time.perf_counter() - begun < 1
+
+
+def test_a_size_is_no_lakh_either() -> None:
+    assert options("compare: Dress ₹500 L; Shirt ₹700") == "Dress ₹500 L"

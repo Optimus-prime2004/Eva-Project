@@ -122,6 +122,7 @@ _TIME_TO = re.compile(  # "manikku", "naalaikku": a time, where "ravikku" is a p
     re.I,
 )
 _FOR_ONE = re.compile(r"\w{2,}k*ku|\S+(?:க்கு|யை|னை|வை|ளை|கிட்ட)|\w+kitta", re.I)
+_ME = re.compile(r"(?:ena|nama)k*u|(?:என|நம)க்கு", re.I)  # "enakku": the owner
 _PLACE = re.compile(
     r"(?:office|school|college|class|bank|hospital|clinic|shop|temple|kovil\w*|station|airport|gym|"
     r"market|kadai\w*|veet?tu|veedu|oor\w*|ஆபீஸ்|ஸ்கூல்|பள்ளி|கடை|வீட்டு|கோவில்|பேங்க்|வங்கி)"
@@ -154,6 +155,8 @@ def told_later(text: str) -> bool:
 
 def for_another(text: str) -> bool:
     """Whether a reminder in such words may be meant for somebody else: the owner is asked then."""
+    if len(text) > 300:
+        return False
     words = [w.strip(".,!?\"'") for w in text.casefold().split()]
     return told_later(text) or (
         re.search(_UNFORGOTTEN, text, re.I) is not None and _names_one(words)
@@ -169,6 +172,8 @@ def _names_one(words: list[str], *, only_first: bool = False) -> bool:
         if _TIME_TO.fullmatch(word) or _AT_A_TIME.search(word):
             if only_first:
                 return False
+        elif _ME.fullmatch(word):
+            continue
         elif _FOR_ONE.fullmatch(word) and not _PLACE.fullmatch(word):
             return True
     return False
