@@ -45,6 +45,7 @@ from eva.core.domain.models import (
 )
 from eva.core.domain.states import RequestState
 from eva.core.ids import display_id, new_id
+from eva.core.people.contacts import ContactService
 from eva.core.policy.decisions import Deny, PolicyContext
 from eva.core.policy.engine import PolicyEngine
 from eva.core.policy.files import LINES
@@ -343,6 +344,7 @@ class EvaCore:
             RuleInterpreter(), self._approvals, self.context, self._on_control
         )
         self._memory = MemoryService(store, clock, recorder, self._require_visible)
+        self._contacts = ContactService(store, clock, recorder, self._require_visible)
         self._workspaces = WorkspaceService(
             store, clock, recorder, folders, self._require_visible, self._authorize
         )
@@ -885,6 +887,10 @@ class EvaCore:
         if project and project not in {w.id for w in self._workspaces.all()}:
             raise MemoryRefusedError("That workspace is closed to Eva, so nothing was saved.")
         return self._memory.add(text, project)
+
+    @property
+    def contacts(self) -> ContactService:
+        return self._contacts
 
     @property
     def planner(self) -> PlannerService:
