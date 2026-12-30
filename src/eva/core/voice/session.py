@@ -65,7 +65,8 @@ _OFF = re.compile(
     re.I,
 )
 _STOP = re.compile(
-    r"(?:(?:please|no|wait)[\s,.!]*)*(?:stop|cancel|quiet|be quiet|shut up|enough|stop talking|"
+    r"(?:(?:please|no|wait|v[ae]e?ndaa?m?|venaa?m|வேண்டாம்|வேணாம்)[\s,.!]*)*"
+    r"(?:(?:ath?a|adha|athai|adhai|idha|ithai|அதை|அத|இதை)\s+)?(?:stop|cancel|quiet|be quiet|shut up|enough|stop talking|"
     r"niru(?:th|dh)+u\w*|niruthunga|நிறுத்து\S*|ஸ்டாப்|கேன்சல்)"
     r"(?:\s+(?:it|that|this|now|please|pannu\w*|பண்ணு\S*))*",
     re.I,

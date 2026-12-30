@@ -4,7 +4,7 @@ files, and reading a part of the screen. The controller owns one; pages talk to 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from time import monotonic
@@ -58,6 +58,10 @@ if TYPE_CHECKING:
 CLOSED = "Eva can't do that now. Unlock and resume it first."
 SETUP = "Set up Windows Hello first."
 NO_WORKSPACE = "Eva can look only in folders you open to it. Add one under Workspaces."
+NOT_IN_FOLDER = (
+    "I found none in a folder called {}. I look only in folders you open to me on the "
+    "Workspaces page."
+)
 NOT_FOUND = "I found no file like that in your workspaces."
 NO_LOG = (
     "I found no log with an error in it. Paste the error here, or press the screen button and pick "
@@ -422,6 +426,11 @@ class ToolsDesk(QObject):
         now = self._round
         try:
             places = self._places()
+            if folder := wanted.folder.casefold():
+                named = [p for p in places if folder in p.name.casefold()]
+                # Not one of the opened folders by name: perhaps a folder within one of them.
+                wanted = wanted if named else replace(wanted, words=wanted.folder)
+                places = named or places
             looks = [
                 (
                     place,
@@ -465,7 +474,9 @@ class ToolsDesk(QObject):
                 raise problem  # for the log
             files = found or []
             if not files:
-                self._controller.say(NOT_FOUND)
+                self._controller.say(
+                    NOT_IN_FOLDER.format(wanted.folder) if wanted.folder else NOT_FOUND
+                )
                 self.found.emit(False)
                 return
             shown = tuple(files[: 1 if wanted.newest and len(places) == 1 else MOST_FOUND])

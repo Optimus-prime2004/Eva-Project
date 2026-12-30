@@ -404,7 +404,7 @@ def test_a_sorted_program_must_be_on_the_list_and_needs_approval(tmp_path: Path)
     ("kind", "said"),
     [("list_reminders", "no reminders"), ("list_tasks", "no open tasks"),
      ("list_notes", "no notes"),
-     ("date_time", "11:30"), ("email", "isn't available")],
+     ("date_time", "11:30"), ("email", "Who is the mail for?")],
 )  # fmt: skip
 def test_sorted_questions_are_answered_by_eva(sorter: EvaCore, kind: str, said: str) -> None:
     turn = sorted_as(sorter, "show the thing I saved", kind)

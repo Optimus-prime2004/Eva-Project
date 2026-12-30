@@ -145,6 +145,8 @@ from eva.core.services.settings import (
     HOTKEY_CHOICES,
     LIVE,
     MICROPHONE,
+    OWNER_LEVEL,
+    OWNER_ONLY,
     QUICK,
     RETENTION_CHOICES,
     SCREEN,
@@ -155,6 +157,12 @@ from eva.core.services.settings import (
     SettingError,
     SettingsService,
     valid_hotkey,
+)
+from eva.core.services.voice_profile import (
+    DELETE_VOICE,
+    VoiceProfileService,
+    save_voice,
+    switch_off,
 )
 from eva.core.services.workspaces import (
     SCREEN_ID,
@@ -376,6 +384,9 @@ class EvaCore:
         self._workspaces = WorkspaceService(
             store, clock, recorder, folders, self._require_visible, self._authorize
         )
+        self._voice_profile = VoiceProfileService(
+            store, clock, recorder, self._require_open, self._authorize
+        )
         self._planner = PlannerService(store, clock, recorder, self._require_visible)
         self._focus = FocusTimer()
         self._errands = Errands(
@@ -442,6 +453,10 @@ class EvaCore:
     @property
     def settings(self) -> SettingsService:
         return self._settings
+
+    @property
+    def voice_profile(self) -> VoiceProfileService:
+        return self._voice_profile
 
     @property
     def awaiting_answer(self) -> bool:
@@ -825,6 +840,7 @@ class EvaCore:
         now = self._clock.now()
         with self._store.transaction() as tx:
             tx.delete_personal_records()
+            switch_off(tx)  # without its voice profile the filter would answer nobody
             self._activity.clear_in(tx, now, "data.clear_personal")
 
     def _remove_backups(self) -> bool:
@@ -866,18 +882,20 @@ class EvaCore:
             return Turn(LOCKED_REPLY)
         return self._assistant.submit(text, origin)
 
-    def meant(self, words: str) -> str:
+    def meant(self, words: str) -> Callable[[], str] | None:
         """What to ask the owner about words nobody would say, by their sound: "open Excel". Only
-        a question: nothing is done with it here. "" for all that Eva understands or can't place."""
+        a question: nothing is done with it here. None for all that Eva understands. Otherwise
+        something to run on another thread, because it compares with every program; "" is none."""
         if self.locked or self.paused or self.private or self.awaiting_answer:
-            return ""
+            return None
         if refusing(in_one_script(words)):
-            return ""
+            return None
         if known(words):
             name = self._apps.asked_for(words)  # "open சேல்": nothing here is called that
             if name is None or self._apps.named(name) is not None or self._apps.like(name):
-                return ""
-        return nearest(words, commands(self._apps.names())) or ""
+                return None
+        names = self._apps.names()
+        return lambda: nearest(words, commands(names)) or ""
 
     def finish_job(self, job: Job, reply: Reply) -> Turn | None:
         """None when it no longer counts: Eva was paused, locked or stopped, or moved on."""
@@ -1400,6 +1418,7 @@ __all__ = [
     "DEFAULT_HOTKEY",
     "DELETE_HISTORY",
     "DELETE_REMINDERS",
+    "DELETE_VOICE",
     "DISPLAY_NAME_MAX",
     "ENROL_AGAIN",
     "FACTORY_RESET",
@@ -1413,6 +1432,8 @@ __all__ = [
     "MAX_INPUT",
     "MICROPHONE",
     "NEW_RECOVERY_CODE",
+    "OWNER_LEVEL",
+    "OWNER_ONLY",
     "PROBLEM_TEXT",
     "RESUME",
     "RETENTION_CHOICES",
@@ -1491,6 +1512,7 @@ __all__ = [
     "matching",
     "message_length",
     "open_folder",
+    "save_voice",
     "setting_change",
     "told_text",
     "valid_hotkey",

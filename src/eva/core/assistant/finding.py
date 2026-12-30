@@ -22,6 +22,7 @@ class Find:
     kinds: tuple[str, ...] = ()
     newest: bool = False
     inside: str = ""  # in the file's text
+    folder: str = ""  # of an opened folder, or one within it
 
 
 def matching(paths: list[tuple[str, float]], find: Find) -> list[str]:
@@ -46,7 +47,21 @@ _NAME = (
     r"(?P<w>[^\s\"'][^\"'?]*\.(?:pdf|docx|txt|md|csv|json|py|java|jsx?|tsx?|sql|ini|cfg|toml|ya?ml|html|css|"
     r"xml|log))"
 )
+_NEWEST = r"(?P<new>latest|newest|last|most\s+recent|recent|kadaisi|pudhu|கடைசி|புதிய)"
+_SHOW = r"(?:thedu|kandupidi|kaa?t{1,2}u|kudu|eduthu|open\s+pannu|தேடு|கண்டுபிடி|காட்டு|திற)"
 _RULES = (
+    # ennoda downloads folder la latest pdf ah kaattu
+    re.compile(
+        r"^(?:(?:ennoda|en|my|என்னோட|என்)\s+)?(?P<f>[^\s\"'?]+(?:\s[^\s\"'?]+)?)\s+(?:folder|ஃபோல்டர்|போல்டர்)\s*"
+        rf"(?:la|le|il|ல|ல்|இல்|உள்ள)\s+(?:(?:irukura|iruka|ulla|இருக்கிற)\s+)?{_NEWEST}\s+(?:{_KIND}s?(?:\s+{_FILE})?|{_FILE})"
+        rf"\s*(?:ah|ai|a|ஐ|ஃபைல்)?\s+{_SHOW}\S*$",
+        re.I,
+    ),
+    re.compile(
+        rf"^(?:{_VERB}\s+)?(?:the\s+|my\s+)?{_NEWEST}\s+(?:{_KIND}s?(?:\s+{_FILE})?|{_FILE})\s+"
+        r"(?:in|from|inside)\s+(?:the\s+|my\s+)?(?P<f>[^\s\"'?]+(?:\s[^\s\"'?]+)?)(?:\s+folder)?$",
+        re.I,
+    ),
     # search for total in my files
     re.compile(
         r"^(?:find|search(?:\s+for)?|look\s+for)\s+(?P<inside>.+?)\s+in(?:side)?\s+(?:all\s+)?"
@@ -111,6 +126,12 @@ def finding(text: str) -> Find | None:
         if not kind and re.search(r"\bpdfs?\b", asked, re.I):
             kind = "pdf"
         inside = (got.get("inside") or "").strip("\"'“” ")
+        if folder := (got.get("f") or "").strip():
+            if re.search(
+                r"\b(?:word|text)\s+(?:in|from|inside)\b|\b(?:files?|document)$", asked, re.I
+            ):
+                return None  # "the last word in this file"
+            return Find(kinds=_KINDS.get(kind, ()), newest=True, folder=folder)
         if _NEW_WORD.match(words):
             return Find(kinds=_KINDS.get(kind, ()), newest=True)
         return Find(words, _KINDS.get(kind, ()), bool(got.get("new")), inside)

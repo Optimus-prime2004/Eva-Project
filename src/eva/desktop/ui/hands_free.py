@@ -10,6 +10,7 @@ What is said here is a request like a typed one. It approves nothing: a spoken y
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -28,7 +29,7 @@ from eva.core.voice import (
 from eva.core.voice.claps import Clap, ClapDetector, ClapSettings
 from eva.core.voice.session import ACTIVE, Said, Stage, heard
 from eva.core.voice.turns import Event, Room, TurnTaker
-from eva.desktop.ui.voice_desk import SURE, VoiceDesk
+from eva.desktop.ui.voice_desk import NOT_THE_OWNER, SURE, VoiceDesk
 from eva.desktop.ui.worker import Worker
 
 AGAIN_MS = 15_000  # until a microphone that failed is tried once more
@@ -37,6 +38,7 @@ ALRIGHT = "Alright."
 NOT_CAUGHT = "I didn't catch that. Please say it again."
 SAY_AGAIN = "OK. Please say it again."
 MIC_OFF = "OK. The microphone is off now. You can switch it on again in Settings."
+STOPPED = "Stopped."
 NOT_BY_VOICE = (
     "I can't take a yes by voice. Please approve it in the approval window, or say no to cancel it."
 )
@@ -52,6 +54,9 @@ class HandsSettings:
     silence: float = 0.9
     window: float = 8.0
     claps: ClapSettings = field(default_factory=ClapSettings)
+    wake_level: int = 3
+    wake_rest: float = 1.0
+    wake_sound: str = "minimal"  # a sound set, or "off"
 
 
 class Assistant(Protocol):
@@ -61,8 +66,13 @@ class Assistant(Protocol):
         """Take a spoken request."""
         ...
 
-    def meant(self, words: str) -> str:
-        """The command these words sound like when Eva knows no such request, else ""."""
+    def meant(self, words: str) -> Callable[[], str] | None:
+        """How to find the command these words sound like: on another thread, because it takes a
+        while. It gives "" for none. None: Eva knows what was said, or must not guess."""
+        ...
+
+    def programs(self) -> tuple[str, ...]:
+        """The names of what is installed here, or nothing while Eva is closed."""
         ...
 
     def stop_all(self) -> None: ...
@@ -127,11 +137,13 @@ class HandsFree(QObject):
         self._run = 0  # each opening of the microphone is its own
         self._streaming = False
         self._device = ""
-        self._with_wake = False
+        self._with_wake: tuple[int, float] | None = None
         self._turn = 0  # goes up when what was heard no longer counts
         self._ear = _Ear()
         self._unsure = ""  # words Eva asked about
         self._missed = 0
+        self._recognised = False  # the owner's voice, in this conversation
+        self._finding: object | None = None  # the request whose meaning is being worked out
         self._told = False  # that the microphone doesn't work; the next tries are silent
         self._recognising = False  # the owner's sentence; nothing goes on before it is known
         self._leaving = False
@@ -187,9 +199,7 @@ class HandsFree(QObject):
             self.end()
             return
         wanted = may and (self.active or self.waits or self._trying)
-        changed = (
-            self._device != self._voice.settings.input or self._with_wake != self._listens_for_name
-        )
+        changed = self._device != self._voice.settings.input or self._with_wake != self._waking
         if self._streaming and (not wanted or changed):
             self._close_line()
         if wanted and not self._streaming:
@@ -198,8 +208,11 @@ class HandsFree(QObject):
             self._set_stage(Stage.STANDBY if wanted else Stage.OFF)
 
     @property
-    def _listens_for_name(self) -> bool:
-        return self.settings.wake and self.can_wake
+    def _waking(self) -> tuple[int, float] | None:
+        """How readily the wake phrase wakes Eva, and its rest. None: it isn't listened for."""
+        if not (self.settings.wake and self.can_wake):
+            return None
+        return self.settings.wake_level, self.settings.wake_rest
 
     def _open_line(self) -> None:
         microphone = self._voice.kit.microphone
@@ -209,21 +222,21 @@ class HandsFree(QObject):
         self._run += 1
         run, voice, device = self._run, self._voice, self._voice.settings.input
         self._streaming, self._device = True, device
-        self._with_wake = with_wake = self._listens_for_name
+        self._with_wake = waking = self._waking
         spectrum = Spectrum(RATE)
 
         def allowed() -> bool:
             return self._run == run and voice.is_open and voice.settings.microphone
 
-        def opened() -> None:
+        def opened() -> None:  # only now: without a microphone there is nothing to detect in
+            if waking is not None and voice.kit.wake is not None and allowed():
+                self._wake = voice.kit.wake(lambda: not allowed(), *waking)
             self._line.post(lambda: self._opened(run))
 
         def ended(_nothing: None, problem: Exception | None) -> None:
             self._ended(run, problem)
 
         def listen() -> None:
-            if with_wake and voice.kit.wake is not None and allowed():
-                self._wake = voice.kit.wake(lambda: not allowed())
             try:
                 microphone.listen(
                     allowed, lambda pcm: self._piece(run, pcm, spectrum), device=device,
@@ -273,6 +286,8 @@ class HandsFree(QObject):
 
     def _piece(self, run: int, pcm: bytes, spectrum: Spectrum) -> None:
         ear, voice = self._ear, self._voice
+        if voice.sampling:
+            return
         itself = voice.hears_itself()
         if voice.talking or (itself and not (self.settings.headphones and self.active)):
             # Eva's own sound: it must neither wake Eva nor count as the owner's words. Only the
@@ -336,6 +351,7 @@ class HandsFree(QObject):
         recogniser, language = self._voice.kit.recogniser, self._voice.settings.language
         if recogniser is not None:
             voice = self._voice
+            recogniser.expect(self._eva.programs())
             self._mind.submit(lambda: recogniser.prepare(language, lambda: not voice.may_listen))
         if self.stage is Stage.GREETING:
             self._welcome()
@@ -346,7 +362,7 @@ class HandsFree(QObject):
             self.activate(how, ear)
 
     def _welcome(self) -> None:
-        self._voice.chime("activate")
+        self._voice.chime("activate", self.settings.wake_sound)
         self._greet()
 
     def end(self) -> None:
@@ -396,10 +412,12 @@ class HandsFree(QObject):
     def _drop(self, *, keep: bool = False) -> None:
         self._turn += 1
         self._recognising = False
+        self._finding = None
         if not keep:
             self._hear(_Ear())
         self._unsure = ""
         self._leaving = False
+        self._recognised = False
         self._soon.stop()
 
     def _hear(self, ear: _Ear) -> None:
@@ -425,7 +443,8 @@ class HandsFree(QObject):
         self._tell(self.greeting())
 
     def greeting(self) -> str:
-        name = self._eva.name_aloud
+        # Before anything was said it could be anybody, so no name then.
+        name = self._eva.name_aloud if self._voice.only is None else ""
         return f"Yes, {name}?" if name else "Yes?"
 
     def _speaking(self, on: bool) -> None:
@@ -447,7 +466,7 @@ class HandsFree(QObject):
     def _follow(self) -> None:
         if not self.active or self.stage is Stage.LISTENING:
             return
-        if self._voice.speaking or self._recognising:
+        if self._voice.speaking or self._recognising or self._finding is not None:
             return
         if self._leaving:
             self._leave()
@@ -512,6 +531,7 @@ class HandsFree(QObject):
         if ear.dropped or not self.active or recogniser is None:
             return
         turn, stage, language = self._turn, self.stage, self._voice.settings.language
+        known = self._recognised
         if stage is Stage.LISTENING:
             # Making out the words takes a while. A "stop" said meanwhile must not be lost.
             self._hear(_Ear(self._taker(math.inf)))
@@ -521,11 +541,16 @@ class HandsFree(QObject):
         def canceled() -> bool:
             return self._turn != turn or not self._voice.is_open
 
-        def work() -> Heard | None:
+        def work() -> tuple[Heard, bool] | None:
             speech = speech_only(said)
-            return recogniser.hear(speech, canceled, language) if speech else None
+            if not speech:
+                return None
+            # A stranger's words are made out too: anybody may say stop.
+            owner = self._voice.is_owner(speech, canceled, known=known)
+            return recogniser.hear(speech, canceled, language), owner
 
-        def done(result: Heard | None, problem: Exception | None) -> None:
+        def done(found: tuple[Heard, bool] | None, problem: Exception | None) -> None:
+            result, owner = found or (None, True)
             if self._turn != turn or not self.active:
                 return
             self._recognising = False
@@ -539,7 +564,7 @@ class HandsFree(QObject):
             if result is None or problem is not None or not result.text.strip():
                 self._not_caught(stage)
             else:
-                self._understood(result, stage)
+                self._understood(result, stage, owner=owner)
 
         self._mind.submit(work, done)
 
@@ -558,9 +583,24 @@ class HandsFree(QObject):
         else:
             self._tell(NOT_CAUGHT)
 
-    def _understood(self, result: Heard, stage: Stage) -> None:
+    def _stranger(self, stage: Stage) -> None:
+        """Another voice gets no answer, is told so once, and nothing it said is shown."""
+        if stage is not Stage.LISTENING:
+            self._still_there()
+            return
+        self._missed += 1
+        if self._missed > 1:
+            self._leave()
+        else:
+            self._tell(NOT_THE_OWNER)
+
+    def _understood(self, result: Heard, stage: Stage, *, owner: bool = True) -> None:
         kind, words = heard(result.text)
         waiting = stage is not Stage.LISTENING
+        if not owner and kind not in (Said.STOP, Said.NO, Said.DONE, Said.OFF):
+            self._stranger(stage)
+            return
+        self._recognised = self._recognised or (owner and self._voice.only is not None)
         if kind is Said.OFF:
             self.said.emit("you", result.text.strip())
             self._eva.stop_all()
@@ -598,9 +638,16 @@ class HandsFree(QObject):
             self._leaving = kind is Said.DONE
             self._soon.start()
         elif kind is Said.STOP or (waiting and kind is Said.NO):
+            # A request that isn't asked yet is unknown to Eva, so it is stopped and told here.
+            early = self._finding is not None and not self._eva.busy
+            self._finding = None
             self._eva.stop_all()
-            self._soon.start()
+            if early:
+                self._tell(STOPPED)
+            else:
+                self._soon.start()
         elif kind is Said.DONE:
+            self._finding = None
             self._eva.stop_all()
             self._leaving = True
             self._tell(ALRIGHT)
@@ -614,9 +661,22 @@ class HandsFree(QObject):
         elif kind is Said.REQUEST and result.confidence < SURE:
             self._unsure = words
             self._tell(f"I heard: {words.rstrip('.')}. Is that right?")
-        elif kind is Said.REQUEST and not unsure and (meant := self._eva.meant(words)):
-            self._unsure = meant
-            self._tell(f"Did you mean: {meant}?")
+        elif kind is Said.REQUEST and not unsure and (find := self._eva.meant(words)) is not None:
+            this = self._finding = object()
+
+            def found(meant: str | None, problem: Exception | None) -> None:
+                if self._finding is not this or not self.active:
+                    return  # stopped, locked or ended meanwhile
+                self._finding = None
+                if meant:
+                    self._unsure = meant
+                    self._tell(f"Did you mean: {meant}?")
+                else:
+                    self._ask(words)
+                if problem is not None:
+                    raise problem  # for the log
+
+            self._mind.submit(find, found)
         else:
             self._ask(words)
 

@@ -19,6 +19,18 @@ from eva.core.assistant.finding import Find, finding, matching
         ("search for total in my files", Find(inside="total")),
         ('find "unit price" in the files', Find(inside="unit price")),
         ("find the latest pdf", Find(kinds=(".pdf",), newest=True)),
+        (
+            "Ennoda reports folder la latest PDF ah kaattu",
+            Find(kinds=(".pdf",), newest=True, folder="reports"),
+        ),
+        (
+            "என்னோட reports folder ல கடைசி pdf காட்டு",
+            Find(kinds=(".pdf",), newest=True, folder="reports"),
+        ),
+        (
+            "show me the newest file in my college notes folder",
+            Find(newest=True, folder="college notes"),
+        ),
     ],
 )
 def test_requests_that_name_a_file_are_understood(said: str, wanted: Find) -> None:
@@ -28,7 +40,8 @@ def test_requests_that_name_a_file_are_understood(said: str, wanted: Find) -> No
 @pytest.mark.parametrize(
     "said",
     ["find my keys", "where is Chennai?", "open calculator", "what is node.js?", "find peace",
-     "explain prices.py", "where is example.com hosted"],
+     "explain prices.py", "where is example.com hosted",
+     "what is the last word in this file?", "find the latest text in the document"],
 )  # fmt: skip
 def test_other_talk_is_not_a_search(said: str) -> None:
     assert finding(said) is None

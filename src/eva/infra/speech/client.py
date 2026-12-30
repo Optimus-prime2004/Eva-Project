@@ -14,10 +14,12 @@ import os
 import re
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +34,12 @@ from eva.core.voice import (
     VoiceProblem,
     Word,
 )
-from eva.core.voice.heard import sounds_tamil
+from eva.core.voice.grammar import Net, meaning, net_of
+from eva.core.voice.heard import as_typed, sounds_tamil
+from eva.core.voice.letters import in_tamil_letters
 from eva.core.voice.near import best, is_tanglish_request
 from eva.core.voice.sounds import Look, Spoken, spoken
+from eva.infra.speech.graph import Graph, pieces, told
 from eva.infra.windows.together import end_with_eva
 
 _log = logging.getLogger("eva.speech")
@@ -75,6 +80,7 @@ class Host:
         self._process: subprocess.Popen[bytes] | None = None
         self._timer: threading.Timer | None = None
         self._closed = False
+        self.started = 0  # how many processes there have been: a new one knows nothing yet
 
     @property
     def running(self) -> bool:
@@ -147,6 +153,7 @@ class Host:
                 )  # fmt: skip
             except OSError:
                 raise VoiceError(VoiceProblem.NO_ENGINE) from None
+            self.started += 1
             end_with_eva(self._process.pid)
             return self._process
 
@@ -316,6 +323,17 @@ class AllVoices:
 # -- hearing --------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class _Expected:
+    programs: tuple[str, ...]
+    net: Net
+    names: dict[int, str]  # the pieces, by their number
+    graph: bytes
+
+    def meaning(self, labels: list[int]) -> str | None:
+        return meaning(told(labels, self.names, self.net))
+
+
 class EvaRecogniser:
     """Implements SpeechToText: IndicConformer for Tamil and Tanglish, Whisper for English."""
 
@@ -324,14 +342,53 @@ class EvaRecogniser:
 
     def __init__(self, home: Path) -> None:
         self.host = Host(home)
+        self._tokens = home / "models" / "indicconformer-ta" / "tokens.txt"
+        self._words = home / "models" / "kokoro" / "words.txt"
+        self._programs: tuple[str, ...] | None = None  # None: nobody said, so no graph
+        self._ready: _Expected | None = None
+        self._given = 0  # the process that has the graph
+
+    def expect(self, programs: tuple[str, ...]) -> None:
+        self._programs = programs
+
+    def _expect(self, canceled: Callable[[], bool]) -> _Expected | None:
+        """The graph for these programs, in the process that listens. Made once for each set of
+        programs; a new process is given it again."""
+        programs = self._programs
+        if programs is None:
+            return None
+        if self._ready is None or self._ready.programs != programs:
+            look = WordList(self._words)
+            net = net_of(programs, lambda word: in_tamil_letters(word, look))
+            labels = pieces(self._tokens.read_text(encoding="utf-8"))
+            graph = Graph(labels).build(net)
+            self._ready = _Expected(programs, net, {i: t for t, i in labels.items()}, graph)
+            self._given = 0
+        if not (self._given and self._given == self.host.started and self.host.running):
+            place = tempfile.NamedTemporaryFile(prefix="eva-", suffix=".fst", delete=False)  # noqa: SIM115
+            try:
+                with place:
+                    place.write(self._ready.graph)
+                self.host.ask({"do": "expect", "graph": place.name}, b"", canceled)
+            finally:
+                Path(place.name).unlink(missing_ok=True)
+            self._given = self.host.started
+        return self._ready
 
     def hear(self, pcm: bytes, canceled: Callable[[], bool], language: str = "auto") -> Heard:
         seconds = len(pcm) / 2 / RATE
 
+        known = None if language == "english" else self._expect(canceled)
+        labels: list[int] = []
+
         def ask(engine: str, spoken_in: str = "") -> tuple[str, str]:
             question = {"do": "hear", "engine": engine, "language": spoken_in}
             answer, _ = self.host.ask(question, pcm, canceled)
-            return tidy(str(answer["text"])), str(answer.get("language", ""))
+            if engine == "tamil":
+                labels.extend(answer.get("labels", ()))
+            # With a graph the engine also writes down the pauses between the sounds.
+            text = str(answer["text"]).replace("<blk>", "")
+            return tidy(text), str(answer.get("language", ""))
 
         if language == "english":
             text, _ = ask("whisper", "en")
@@ -339,15 +396,24 @@ class EvaRecogniser:
             tamil, _ = ask("tamil")
             # Its text is there in a moment and usually tells. If not, Whisper names the language:
             # it is right about English, and Tamil it takes for all sorts of languages.
+            meant = known.meaning(labels) if known is not None and labels else None
+
+            def reading(english: Callable[[], str]) -> str:
+                if meant is None:
+                    return best(tamil, english)
+                return meant or as_typed(tamil)  # "": a refusal, or nothing to guess at
+
             if language != "auto" or sounds_tamil(tamil) or is_tanglish_request(tamil):
-                text = best(tamil, lambda: ask("whisper", "en")[0])
+                text = reading(lambda: ask("whisper", "en")[0])
             else:
                 english, found = ask("whisper")
-                text = english if found == "en" and english else best(tamil, lambda: english)
+                text = english if found == "en" and english else reading(lambda: english)
         return Heard(text, plausible(text, seconds))
 
     def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
         wanted = {"english": (("whisper", "en"),), "auto": (("tamil", ""), ("whisper", ""))}
+        if language != "english":
+            self._expect(canceled)
         for engine, spoken_in in wanted.get(language, (("tamil", ""),)):
             question = {"do": "load", "engine": engine, "language": spoken_in}
             self.host.ask(question, b"", canceled)

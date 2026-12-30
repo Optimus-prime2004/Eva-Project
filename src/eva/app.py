@@ -60,6 +60,7 @@ from eva.infra.security.recovery import (
     try_code,
 )
 from eva.infra.speech.client import AllVoices, EvaRecogniser, EvaVoices, speech_home
+from eva.infra.speech.speakers import speaker_prints
 from eva.infra.speech.wake import wake_phrases
 from eva.infra.storage.fresh_start import FreshStartReport, put_back, set_aside
 from eva.infra.storage.migrator import MigrationError
@@ -637,7 +638,10 @@ def _voice_kit() -> VoiceKit:
         return VoiceKit(Speakers(), Microphone(), WindowsVoices(), WindowsRecogniser())
     voices = AllVoices(EvaVoices(home), WindowsVoices())
     recogniser = EvaRecogniser(home)
-    return VoiceKit(Speakers(), Microphone(), voices, recogniser, wake_phrases(home))
+    return VoiceKit(
+        Speakers(), Microphone(), voices, recogniser, wake_phrases(home),
+        speaker_prints(home, recogniser.host),
+    )  # fmt: skip
 
 
 def _open_or_recover(

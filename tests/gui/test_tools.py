@@ -3,6 +3,7 @@ is started, no real folder is used, and the only picture is one this file draws.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -269,6 +270,22 @@ def test_files_are_found_and_opened_from_the_answer(tools: Tools, qtbot: QtBot) 
     press(tools.window.home, "Stop using this file")
     assert tools.controller.attached is None
     assert tools.window.home.about.isHidden()
+
+
+def test_the_newest_file_of_one_folder(tools: Tools, qtbot: QtBot) -> None:
+    tools.open_folder()
+    inner = tools.folder / "bills"
+    inner.mkdir()
+    for name, when in (("old.txt", 1), ("new.txt", 5)):
+        (inner / name).write_text("x", encoding="utf-8")
+        os.utime(inner / name, (when, when))
+    tools.controller.send("ennoda bills folder la latest file ah kaattu")
+    qtbot.waitUntil(lambda: bool(tools.controller.messages[-1].found), timeout=4000)
+    assert tools.controller.messages[-1].found[0].path.endswith("new.txt")
+    tools.controller.send("show me the latest pdf in my downloads folder")
+    qtbot.waitUntil(
+        lambda: "a folder called downloads" in tools.controller.messages[-1].plain, timeout=4000
+    )
 
 
 def test_a_lock_ends_a_search_and_an_opening(tools: Tools, qtbot: QtBot) -> None:

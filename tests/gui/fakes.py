@@ -195,6 +195,9 @@ class FakeRecogniser:
     next: list[str] = field(default_factory=list)  # what it hears, one after another
     prepared: int = 0
 
+    def expect(self, programs: tuple[str, ...]) -> None:
+        self.programs = programs
+
     def prepare(self, language: str, canceled: Callable[[], bool]) -> None:
         self.prepared += not canceled()
 
@@ -269,18 +272,37 @@ WAKE_SOUND = b"\x01\x00" * 800
 
 
 @dataclass
+class FakeSpeaker:
+    """``voice``: who is talking now. Each number is a voice of its own."""
+
+    voice: int = 0
+    name: str = "test-speakers"
+    broken: bool = False
+    asked: int = 0
+
+    def print_of(self, pcm: bytes, canceled: Callable[[], bool]) -> tuple[float, ...]:
+        self.asked += 1
+        if self.broken:
+            raise VoiceError(VoiceProblem.FAILED)
+        return tuple(1.0 if n == self.voice else 0.0 for n in range(64))
+
+
+@dataclass
 class Room:
     speakers: FakeSpeakers = field(default_factory=FakeSpeakers)
     microphone: FakeMicrophone = field(default_factory=FakeMicrophone)
     recogniser: FakeRecogniser = field(default_factory=FakeRecogniser)
     voices: FakeVoices = field(default_factory=FakeVoices)
     wake: FakeWake | None = None
+    speaker: FakeSpeaker | None = None
 
     @property
     def kit(self) -> VoiceKit:
         wake = self.wake
-        make = None if wake is None else lambda _canceled: wake
-        return VoiceKit(self.speakers, self.microphone, self.voices, self.recogniser, make)
+        make = None if wake is None else lambda _canceled, _level, _rest: wake
+        return VoiceKit(
+            self.speakers, self.microphone, self.voices, self.recogniser, make, self.speaker
+        )
 
     def say(self, words: str) -> None:
         """Somebody says this into the room. The recogniser will hear exactly these words."""

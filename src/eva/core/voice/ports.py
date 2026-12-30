@@ -52,6 +52,11 @@ class SpeechToText(Protocol):
         """Load what the next ``hear`` will need, so that it answers sooner. May do nothing."""
         ...
 
+    def expect(self, programs: tuple[str, ...]) -> None:
+        """The names of the programs on this PC: what "open ..." is likely to be about. Quick; it
+        may be ignored."""
+        ...
+
     def release(self) -> None: ...
 
 

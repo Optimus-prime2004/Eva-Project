@@ -1,0 +1,120 @@
+{
+ "level": 1,
+ "talk, English": {
+  "hours": 0.9,
+  "wakes": 0,
+  "wakes_per_hour": 0.0,
+  "processor_percent_of_real_time": 2.1
+ },
+ "talk, Tamil": {
+  "hours": 0.23,
+  "wakes": 0,
+  "wakes_per_hour": 0.0,
+  "processor_percent_of_real_time": 2.4
+ },
+ "music": {
+  "hours": 0.92,
+  "wakes": 0,
+  "wakes_per_hour": 0.0,
+  "processor_percent_of_real_time": 2.3
+ },
+ "television": {
+  "hours": 0.62,
+  "wakes": 0,
+  "wakes_per_hour": 0.0,
+  "processor_percent_of_real_time": 1.5
+ },
+ "typing, doors, claps": {
+  "hours": 0.33,
+  "wakes": 0,
+  "wakes_per_hour": 0.0,
+  "processor_percent_of_real_time": 2.3
+ },
+ "phrase": {
+  "of": 108,
+  "missed": 24,
+  "which": [
+   "Eva, turn on. (DavidM)",
+   "Eva, turn on. (HeeraM)",
+   "Eva, turn on. (bella)",
+   "Eva, turn on. (eva:ta)",
+   "Eva, wake up. (ZiraM)",
+   "Eva, wake up. (eva:ta)",
+   "Hello Eva. (eva:ta)",
+   "Hey Eva. (DavidM)",
+   "Hey Eva. (HeeraM)",
+   "Hey Eva. (MarkM)",
+   "Hey Eva. (RaviM)",
+   "Hey Eva. (ZiraM)",
+   "Hey Eva. (bella)",
+   "Hey Eva. (eva:ta)",
+   "Hey Eva. (heart)"
+  ]
+ },
+ "near": {
+  "of": 180,
+  "woke": 8,
+  "which": [
+   "Ever turn on the light? (RaviM)",
+   "Hey Ava. (ZiraM)",
+   "Hey Ava. (bella)",
+   "Hey Ava. (emma)",
+   "Hey Ava. (heart)",
+   "Hey Evan. (DavidM)",
+   "Hey Evan. (ZiraM)",
+   "Hey Evan. (bella)"
+  ]
+ },
+ "itself": {
+  "of": 48,
+  "woke": 0,
+  "which": []
+ },
+ "phrase, noisy room": {
+  "of": 108,
+  "missed": 45,
+  "which": [
+   "Eva, turn on. (DavidM)",
+   "Eva, turn on. (HeeraM)",
+   "Eva, turn on. (RaviM)",
+   "Eva, turn on. (bella)",
+   "Eva, turn on. (eva:ta)",
+   "Eva, wake up. (HeeraM)",
+   "Eva, wake up. (MarkM)",
+   "Eva, wake up. (bella)",
+   "Eva, wake up. (eva:ta)",
+   "Eva, wake up. (heart)",
+   "Hello Eva. (bella)",
+   "Hello Eva. (eva:ta)",
+   "Hey Eva. (DavidM)",
+   "Hey Eva. (HeeraM)",
+   "Hey Eva. (MarkM)",
+   "Hey Eva. (ZiraM)",
+   "Hey Eva. (bella)",
+   "Hey Eva. (emma)",
+   "Hey Eva. (eva:ta)",
+   "Hey Eva. (heart)"
+  ]
+ },
+ "phrase, far away": {
+  "of": 108,
+  "missed": 32,
+  "which": [
+   "Eva, turn on. (HeeraM)",
+   "Eva, turn on. (bella)",
+   "Eva, turn on. (eva:ta)",
+   "Eva, wake up. (eva:ta)",
+   "Hello Eva. (eva:ta)",
+   "Hey Eva. (DavidM)",
+   "Hey Eva. (HeeraM)",
+   "Hey Eva. (MarkM)",
+   "Hey Eva. (RaviM)",
+   "Hey Eva. (ZiraM)",
+   "Hey Eva. (bella)",
+   "Hey Eva. (emma)",
+   "Hey Eva. (eva:ta)",
+   "Hey Eva. (heart)"
+  ]
+ },
+ "seconds_after_the_phrase_median": 0.01
+}

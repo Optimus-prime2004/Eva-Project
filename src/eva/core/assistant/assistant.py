@@ -61,6 +61,7 @@ from eva.core.assistant.desktop import (
 )
 from eva.core.assistant.errands import Errands
 from eva.core.assistant.finding import Find, finding
+from eva.core.assistant.followups import more_or_less, once_more, only_asked
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
 from eva.core.assistant.phrases import (
     answer_in_english,
@@ -156,6 +157,15 @@ _THIS_ERROR = re.compile(
     r"^(?:indha|intha|inda|இந்த)\s+(?:error|எரர்|பிழை)[^\n]{0,30}$",
     re.I,
 )
+NO_PROJECT = (
+    "I can open the program, but not choose a project in it. Many editors show the last one again."
+)
+_LATEST_PROJECT = re.compile(
+    r"open\s+(?:my\s+|the\s+)?(?:latest|last|recent|newest)\s+project\s+(?:in|with|on)\s+(?P<a>.+)|"
+    r"(?P<b>.+?)\s+(?:la|le|il|ல|இல்)\s+(?:(?:ennoda|en|my|என்னோட)\s+)?"
+    r"(?:latest|last|recent|kadaisi|கடைசி)\s+project\s*(?:ah|ai|a)?\s+(?:open|திற)\S*(?:\s+(?:pann|பண்ண)\S*)?",
+    re.I,
+)
 TYPED_OFFERS = "Only from what you typed. I haven't checked any price."
 _MISSING = {
     "message": Intent.WHATSAPP,
@@ -231,6 +241,8 @@ class Assistant:
         self._browser = "", datetime.min  # the one last asked for here, and when
         self._day_asked: datetime | None = None  # when the message before this asked for the day
         self._brief: tuple[bool, Language, list[str]] = (False, Language.ENGLISH, USUAL)
+        self._level = ""  # volume or brightness, whichever was changed last here
+        self._said = ""  # Eva's last answer, for "what did you say?"
         self._plans = plans
         self._apps = apps
         self._commands = commands
@@ -272,6 +284,7 @@ class Assistant:
         if about != self._about:
             self.interrupt()
             self._dialogue.reset()
+            self._said = ""
         self._attached, self._about = attachment, about
 
     def interrupt(self) -> None:
@@ -284,13 +297,25 @@ class Assistant:
         self._attached, self._about = None, ""
         self._browser = "", datetime.min
         self._day_asked = None
+        self._level = self._said = ""
         self.temporary = temporary
         self._commands.new_session()
 
     # -- a message ----------------------------------------------------------------------------
 
     def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        if self._said and once_more(text) and not (
+            self._commands.awaiting_answer or self._context().paused
+        ):  # fmt: skip
+            return Turn(self._said)
+        turn = self._submit(text, origin)
+        self._said = turn.reply_text or self._said
+        return turn
+
+    def _submit(self, text: str, origin: Origin) -> Turn:
         self.interrupt()
+        if (whole := more_or_less(text, self._level)) and not self._commands.awaiting_answer:
+            text = whole
         if (turn := self._commands.answered(text)) is not None:
             return turn
         if (small := small_talk(text)) is not None and not self._commands.awaiting_answer:
@@ -423,6 +448,8 @@ class Assistant:
             return turn
         if plan is None and (parts := self._parts(text)):
             return Turn(PAUSED_REPLY) if ctx.paused else Turn("", steps=parts)
+        if plan is None and not ctx.paused and (turn := self._latest_project(text, origin)):
+            return turn
         name = None if plan is not None else self._apps.asked_for(text)
         find = None if plan is not None else finding(text)
         if plan is None and name is None and find is None:
@@ -495,6 +522,7 @@ class Assistant:
     def _exactly(self, wanted: Desktop, app: App | None) -> ActionProposal:
         match wanted:
             case Level(what, to, by):
+                self._level = what
                 return self._pc.level(what, to, by)
             case Mute(on):
                 return self._pc.mute(on)
@@ -551,6 +579,14 @@ class Assistant:
             names = ", ".join(a.name for a in likely)
             return Turn(f"Which one do you mean: {names}? Say open and its whole name.")
         return Turn(NO_APP)
+
+    def _latest_project(self, text: str, origin: Origin) -> Turn | None:
+        """ "Open my latest project in VS Code": the program can be opened, a project not chosen."""
+        match = _LATEST_PROJECT.fullmatch(plain_request(text).strip(" .!?"))
+        if match is None:
+            return None
+        turn = self._open((match["a"] or match["b"]).strip(), origin, unsure=_unsure(text))
+        return replace(turn, reply_text=f"{NO_PROJECT} {turn.reply_text}") if turn.request else turn
 
     def _agenda(self, plan: Agenda, text: str) -> Turn:
         """The day, with the weather once a service has answered, if the owner wants that in it."""
@@ -720,7 +756,9 @@ class Assistant:
                 return self._told_day()
             return Turn(problem if found is None else why, failed=True)
         self._live.keep(replace(wanted, briefing=False), found)
-        return self._with_weather(found) if wanted.briefing else self._told(found)
+        turn = self._with_weather(found) if wanted.briefing else self._told(found)
+        self._said = turn.reply_text or self._said
+        return turn
 
     def _with_weather(self, found: Live) -> Turn:
         told = self._live.told(found, self._context())
@@ -745,7 +783,9 @@ class Assistant:
             local = ctx.now.astimezone(ZoneInfo(ctx.zone))
             return Turn(f"It's {clock_text(local)} on {_date(local)}.")
         if intent is Intent.SYSTEM:
-            return Turn(self._system() if self._system else "I can't read that on this PC.")
+            if self._system is None:
+                return Turn("I can't read that on this PC.")
+            return Turn(only_asked(text, self._system()))
         if intent is Intent.FORGET:
             self.new_session(temporary=self.temporary)
             return Turn(FORGOTTEN, forget=True)
@@ -818,6 +858,7 @@ class Assistant:
             notes.insert(0, CUT_NOTE)
         if job.label:
             notes.append(job.label)
+        self._said = answer
         return Turn(answer, " ".join(notes), link=job.link)
 
     def fail(self, job: Job, problem: ModelProblem) -> Turn | None:

@@ -35,6 +35,7 @@ AI_PROVIDERS = ("off", "ollama")
 MICROPHONE = "voice.microphone"
 SCREEN = "screen.on"
 WAKE, CLAP = "hands.wake", "hands.clap"  # the microphone stays open while Eva waits
+OWNER_ONLY, OWNER_LEVEL = "hands.owner", "hands.owner_level"  # answer only the owner's voice
 QUICK = "pc.quick"  # small, reversible controls of this PC without asking each time
 LIVE = "live.on"  # may ask public services on the internet
 SENSES = (MICROPHONE, SCREEN, WAKE, CLAP, QUICK, LIVE)  # switching one on needs the owner
@@ -153,6 +154,11 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     "hands.window": _whole(4, 30),  # seconds Eva waits for the next one
     "hands.clap_level": _whole(1, 5),
     "hands.clap_gap": _whole(300, 1200),  # ms
+    "hands.wake_level": _whole(1, 5),
+    "hands.wake_rest": _whole(0, 10),  # seconds
+    "hands.wake_sound": _choice((*SOUND_SETS, "off")),
+    OWNER_ONLY: _bool,
+    OWNER_LEVEL: _whole(1, 5),
     "hands.size": _choice(("compact", "large", "full")),
     "hands.on_top": _bool,
     "hands.pos": _position,
@@ -211,6 +217,11 @@ DEFAULTS: dict[str, JsonValue] = {
     "hands.window": 8,
     "hands.clap_level": 3,
     "hands.clap_gap": 700,
+    "hands.wake_level": 3,
+    "hands.wake_rest": 1,
+    "hands.wake_sound": "minimal",
+    OWNER_ONLY: False,
+    OWNER_LEVEL: 3,
     "hands.size": "large",
     "hands.on_top": True,
     "hands.pos": None,
@@ -257,7 +268,7 @@ def _history(key: str, value: JsonValue) -> str:
     """The history entry for this change, or "" for the many that don't matter there."""
     if key == MICROPHONE:
         return "voice.microphone_on" if value is True else "voice.microphone_off"
-    if key in (WAKE, CLAP, QUICK, LIVE):
+    if key in (WAKE, CLAP, QUICK, LIVE, OWNER_ONLY):
         return f"{key}_{'on' if value is True else 'off'}"
     if key == SCREEN:
         return "screen.on" if value is True else "screen.off"
@@ -292,12 +303,16 @@ class SettingsService:
         return DEFAULTS[key] if value is None else value
 
     def is_sensitive(self, key: str, value: JsonValue) -> bool:
-        """Keeping things for a shorter time deletes them sooner, and an open microphone hears the
-        room: both need the owner."""
+        """Keeping things for a shorter time deletes them sooner, an open microphone hears the
+        room, and a looser voice filter lets others in: each needs the owner."""
         current = self.get(key)
         if key in SENSES:
             return value is True and current is not True
-        if not key.startswith("retention."):
+        if key == OWNER_ONLY:
+            return current is True and value is not True
+        if key == OWNER_LEVEL and self.get(OWNER_ONLY) is not True:
+            return False
+        if not (key.startswith("retention.") or key == OWNER_LEVEL):
             return False
         return not (isinstance(value, int) and isinstance(current, int) and value >= current)
 

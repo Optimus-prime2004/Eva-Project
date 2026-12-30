@@ -82,7 +82,7 @@ def core(env: Env, folder: Folder) -> EvaCore:
         env.keyring.audit_mac,
         ZONE,
         folders=folder,
-        system=lambda: "Battery 80%.",
+        system=lambda: "Processor: 7% busy.\nBattery: 80%, on battery.",
     )
     core.settings.set("ai.model", MODEL)
     core.settings.set("ai.provider", "ollama")
@@ -187,7 +187,9 @@ def test_what_eva_knows_itself(core: EvaCore) -> None:
     assert (
         said(core.submit_text("what time is it?")) == "It's 11:30 AM on Monday, 21 December 2026."
     )
-    assert said(core.submit_text("how much battery is left?")) == "Battery 80%."
+    assert (
+        said(core.submit_text("how much battery is left?")) == "Your battery is at 80%, on battery."
+    )
 
 
 # -- a conversation ------------------------------------------------------------------------------
@@ -631,8 +633,6 @@ def test_thinking_never_asks_for_more_than_the_model_can_hold(tmp_path: Path) ->
 TRACE = """Traceback (most recent call last):
   File "app.py", line 7, in <module>
 KeyError: 'milk'"""
-    "Traceback (most recent call last):\n  File \"app.py\", line 7, in <module>\nKeyError: 'milk'"
-)
 
 
 @pytest.mark.parametrize("model", ["", MODEL])

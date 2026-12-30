@@ -171,6 +171,23 @@ def test_without_the_small_model_the_wake_phrase_cant_be_switched_on(eva: Talk) 
     assert not page.wake.isEnabled()
     assert page.wake_row.detail_label.text() == NO_WAKE
     assert not page.owner.isEnabled()
+    assert all(row.isHidden() for row in page.wake_rows)
+
+
+def test_the_owner_sets_how_the_wake_phrase_behaves(eva: Talk, until: Until) -> None:  # noqa: F811
+    made: list[tuple[int, float]] = []
+    kit = eva.controller.voice._kit
+    object.__setattr__(kit, "wake", lambda _c, *how: made.append(how) or eva.room.wake)
+    page = eva.window.settings_page.hands
+    page.load()
+    assert not any(row.isHidden() for row in page.wake_rows)
+    eva.set("voice.microphone", True)
+    eva.set("hands.wake", True)
+    until(lambda: made == [(3, 1)])
+    eva.set("hands.wake_level", 5)  # the line is opened again with it
+    until(lambda: made == [(3, 1), (5, 1)])
+    eva.set("hands.wake_rest", 4)
+    until(lambda: made[-1] == (5, 4))
 
 
 def test_trying_the_claps_starts_nothing_and_saves_what_fits(eva: Talk, until: Until) -> None:  # noqa: F811

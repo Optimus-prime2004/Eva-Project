@@ -20,6 +20,7 @@ from typing import Any, BinaryIO
 
 MOST = 40_000_000  # bytes of sound in one message
 THREADS = max(2, min(4, (os.cpu_count() or 4) // 2))
+ACTIVE = 3000  # how many ways through the graph are followed at once
 VOICES = {"af_heart": 3, "af_bella": 2, "bf_emma": 21}
 
 
@@ -64,6 +65,8 @@ class Engines:
         self._mouth: tuple[str, Any] = ("", None)
         self._spotter: Any = None
         self._listened: Any = None
+        self._how = (0.0, 0.0)  # how readily it wakes
+        self._speaker: Any = None
 
     def _path(self, *parts: str) -> str:
         return os.path.join(self._models, *parts)
@@ -94,6 +97,25 @@ class Engines:
             self._ears[name] = found
         return self._ears[name]
 
+    def expect(self, message: dict[str, Any]) -> None:
+        """Load the Tamil recogniser with a graph of what may be said. Eva wrote the file and
+        deletes it afterwards."""
+        from sherpa_onnx.lib import _sherpa_onnx  # type: ignore[import-not-found,unused-ignore]
+
+        self._ears.pop("tamil/", None)  # give the memory back first
+        model = _sherpa_onnx.OfflineModelConfig()
+        model.nemo_ctc = _sherpa_onnx.OfflineNemoEncDecCtcModelConfig(
+            model=self._path("indicconformer-ta", "model.int8.onnx")
+        )
+        model.tokens = self._path("indicconformer-ta", "tokens.txt")
+        model.num_threads = THREADS
+        decoder = _sherpa_onnx.OfflineCtcFstDecoderConfig(
+            graph=str(message["graph"]), max_active=ACTIVE
+        )
+        self._ears["tamil/"] = _sherpa_onnx.OfflineRecognizer(
+            _sherpa_onnx.OfflineRecognizerConfig(model_config=model, ctc_fst_decoder_config=decoder)
+        )
+
     def load(self, message: dict[str, Any]) -> None:
         self._recogniser(str(message["engine"]), str(message.get("language", "")))
 
@@ -105,17 +127,25 @@ class Engines:
         result = stream.result
         chances = [float(value) for value in result.ys_log_probs]
         sure = math.exp(sum(chances) / len(chances)) if chances else -1.0
-        return {"text": result.text, "language": result.lang.strip("<|>"), "sure": sure}
+        return {
+            "text": result.text, "language": result.lang.strip("<|>"), "sure": sure,
+            "labels": list(getattr(result, "words", [])),
+        }  # fmt: skip
 
     def wake(self, message: dict[str, Any], pcm: bytes) -> str:
         """Which of the wake phrases was said in this piece or just before it, or ""."""
-        if self._spotter is None:
+        how = float(message.get("worth", 1.5)), float(message.get("sure", 0.2))
+        if self._spotter is None or how != self._how:
+            self._how, self._listened = how, None
             self._spotter = self._sherpa.KeywordSpotter(
                 tokens=self._path("wake", "tokens.txt"),
                 encoder=self._path("wake", "encoder.int8.onnx"),
                 decoder=self._path("wake", "decoder.onnx"),
                 joiner=self._path("wake", "joiner.int8.onnx"),
                 keywords_file=self._path("wake", "keywords.txt"),
+                keywords_score=how[0],
+                keywords_threshold=how[1],
+                num_trailing_blanks=3,  # so "hello, ever since" isn't taken for "Hello Eva"
                 num_threads=1,
             )
         if message.get("new") or self._listened is None:
@@ -129,6 +159,19 @@ class Engines:
                 self._spotter.reset_stream(self._listened)
                 return str(found)
         return ""
+
+    def print_of(self, pcm: bytes) -> bytes:
+        """What the voice sounds like, as 32-bit numbers."""
+        if self._speaker is None:
+            self._speaker = self._sherpa.SpeakerEmbeddingExtractor(
+                self._sherpa.SpeakerEmbeddingExtractorConfig(
+                    model=self._path("speaker", "model.onnx"), num_threads=THREADS
+                )
+            )
+        stream = self._speaker.create_stream()
+        stream.accept_waveform(16_000, to_floats(pcm))
+        stream.input_finished()
+        return array.array("f", self._speaker.compute(stream)).tobytes()
 
     def _voice(self, engine: str) -> Any:
         if self._mouth[0] != engine:
@@ -180,11 +223,16 @@ def main() -> None:
                 engines = Engines(sys.argv[1])
             if message["do"] == "hear":
                 write(answers, {"ok": True, **engines.hear(message, sound)})
+            elif message["do"] == "expect":
+                engines.expect(message)
+                write(answers, {"ok": True})
             elif message["do"] == "load":
                 engines.load(message)
                 write(answers, {"ok": True})
             elif message["do"] == "wake":
                 write(answers, {"ok": True, "name": engines.wake(message, sound)})
+            elif message["do"] == "print":
+                write(answers, {"ok": True}, engines.print_of(sound))
             elif message["do"] == "say":
                 facts, pcm = engines.say(message)
                 write(answers, {"ok": True, **facts}, pcm)

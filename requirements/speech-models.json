@@ -195,5 +195,68 @@
     "sha256": "e49a5f947bfe64bc232d9f900a163b3b771b812780fd8efe0d411a3d8f4b4ee2"
    }
   ]
+ },
+ {
+  "name": "wake",
+  "repo": "k2-fsa/sherpa-onnx (release kws-models)",
+  "revision": "2024-01-01",
+  "licence": "Apache-2.0 by its own README; trained on GigaSpeech, whose terms for commercial use are not settled. For testing only.",
+  "archive": {
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+   "size": 17626723,
+   "sha256": "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+  },
+  "files": [
+   {
+    "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+    "as": "encoder.int8.onnx",
+    "size": 4807159,
+    "sha256": "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678"
+   },
+   {
+    "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+    "as": "decoder.onnx",
+    "size": 1063189,
+    "sha256": "f61ebd3eed3773a44d088d53dfae92dbb6aec4839f4dcaee2d402414741663a3"
+   },
+   {
+    "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+    "as": "joiner.int8.onnx",
+    "size": 163380,
+    "sha256": "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c"
+   },
+   {
+    "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt",
+    "as": "tokens.txt",
+    "size": 5006,
+    "sha256": "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53"
+   },
+   {
+    "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/bpe.model",
+    "as": "bpe.model",
+    "size": 244837,
+    "sha256": "c8a2a0129c4ab8e463164c142f82d25649661b122c8cd0b7aab5c9e80b90ad24"
+   },
+   {
+    "path": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/README.md",
+    "as": "README.md",
+    "size": 726,
+    "sha256": "74e42d37d63acd2366b042151d576fcc0c4917a41de339414a37f1e79f4e80e2"
+   }
+  ]
+ },
+ {
+  "name": "speaker",
+  "repo": "csukuangfj/speaker-embedding-models",
+  "revision": "7829dca2f727a909e19d85983779c16db91a8f98",
+  "licence": "CC BY 4.0 (WeSpeaker ResNet34, trained on VoxCeleb). Credit is required.",
+  "files": [
+   {
+    "path": "wespeaker_en_voxceleb_resnet34_LM.onnx",
+    "as": "model.onnx",
+    "size": 26530589,
+    "sha256": "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"
+   }
+  ]
  }
 ]
