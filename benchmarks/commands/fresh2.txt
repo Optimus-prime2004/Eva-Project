@@ -1,0 +1,66 @@
+# Held out: written on 2026-12-30 before the model's form learned more kinds. Scored when that was finished.
+tg | konjam sound yethu | pc:Set the volume to 50%
+tg | romba sathama irukku, korachidu | pc:Set the volume to 30%
+tg | sound kekkala, konjam increase pannu | pc:Set the volume to 50%
+tg | screen romba bright ah irukku | pc:Set the brightness to 60%
+tg | screen light konjam yethi vidu | pc:Set the brightness to 80%
+tg | volume 70 ku maathu | pc:Set the volume to 70%
+tg | sound off pannidu | pc:Mute the sound
+tg | indha paatu pidikala, vera podu | pc:Go to the next track
+tg | paattu nikkattum | pc:Play or pause the media
+tg | munnadi vandha paattu thirumba podu | pc:Go to the previous track
+tg | chrome thevai illa, moodidu | pc:Close Google Chrome
+tg | ella window um keezha anuppu | pc:Minimise all windows
+tg | bluetooth on pannanum, settings kaattu | pc:Open Bluetooth settings
+tg | wifi settings enga irukku, open pannu | pc:Open Wi-Fi settings
+tg | naan excel use pannanum | app:Microsoft Excel
+tg | spotify aarambi | app:Spotify
+tg | enakku calculator venum | app:Calculator
+tg | whatsapp ah konjam open pannen | app:WhatsApp
+tg | word document type pannanum, word open pannu | app:Microsoft Word
+tg | vs code ah start pannitu vaa | app:VS Code
+tg | sambar recipe youtube la paaru | web:YouTube sambar recipe
+tg | youtube la rajini padam trailer kaami | web:YouTube rajini padam trailer
+tg | google la pakkathula irukka hospital thedi paaru | web:Google pakkathula irukka hospital
+tg | cricket score google pannu | web:Google cricket score
+tg | github la react templates irukka nu paaru | web:GitHub react templates
+tg | wikipedia la thanjavur periya kovil pathi thedu | web:Wikipedia thanjavur periya kovil
+tg | naalaiku kaalaila 7 manikku ezhunthukanum nyabagam paduthu | reminder:ezhunthukanum@2026-12-22T07:00
+tg | saayangalam 6 manikku thambi ku phone panna sollu | reminder:thambi@2026-12-21T18:00
+tg | oru mani nerathula thanni kudikka remind pannu | reminder:thanni@2026-12-21T09:30
+tg | night 10 manikku maathirai saapdanum marakkama sollu | reminder:maathirai@2026-12-21T22:00
+tg | naalaiku madhiyam 1 manikku lunch meeting remind pannidu | reminder:lunch meeting@2026-12-22T13:00
+tg | 45 nimishathula oven off pannanum nu sollu | reminder:oven@2026-12-21T09:15
+tg | current bill kattanum nu to-do la serthuko | task:current bill
+tg | shopping list la thakkali vengayam podu | task:thakkali
+tg | wifi password maathanum nu note pannu | note:wifi password
+tg | vandi service number 4521 nu ezhudhi vai | note:vandi service number
+tg | en notes ellam kaami | show:note
+tg | innum enna ellam mudikkala | pending
+tg | innaiku enakku enna ellam irukku | agenda
+tg | mani enna aachu | time
+tg | innaiku enna kizhamai | time
+tg | charge evlo irukku | system
+tg | laptop slow ah irukku, memory evlo free | system
+tg | 20 nimisham focus pannanum timer vai | focus:20
+tg | resume pdf enga vachen nu thedu | find:resume
+tg | chrome open panna vendam | quiet
+tg | volume maathadha | quiet
+tg | naalaiku office leave | quiet
+tg | paattu nalla irukku | quiet
+tg | nee romba nalla pesura | quiet
+ta | சத்தம் ரொம்ப அதிகமா இருக்கு | pc:Set the volume to 30%
+ta | திரை வெளிச்சம் பத்தல | pc:Set the brightness to 80%
+ta | இந்த பாட்டு வேண்டாம், அடுத்தது போடு | pc:Go to the next track
+ta | எனக்கு கால்குலேட்டர் வேணும் | app:Calculator
+ta | ஸ்பாட்டிஃபை ஓபன் பண்ணு | app:Spotify
+ta | யூடியூபில் சமையல் வீடியோ காட்டு | web:YouTube சமையல் வீடியோ
+ta | கூகுளில் ரயில் நேரம் பாரு | web:Google ரயில் நேரம்
+ta | நாளைக்கு காலை 9 மணிக்கு வங்கிக்கு போகணும் ஞாபகப்படுத்து | reminder:வங்கி@2026-12-22T09:00
+ta | அரை மணி நேரத்துல அடுப்ப அணைக்க சொல்லு | reminder:அடுப்ப@2026-12-21T09:00
+ta | பால் வாங்கணும்னு பட்டியலில் சேர்த்துக்கோ | task:பால்
+ta | இன்னும் என்ன வேலை மிச்சம் இருக்கு | pending
+ta | இன்னைக்கு என்ன கிழமை | time
+ta | சார்ஜ் எவ்வளவு இருக்கு | system
+ta | பாட்டு நல்லா இருக்கு | quiet
+ta | க்ரோம் திறக்க வேண்டாம் | quiet
