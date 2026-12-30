@@ -63,6 +63,36 @@ One run of a whole conversation with the real recognisers and voices, a made-up 
 
 The third request in that run, "Chrome open pannu", was misheard and not understood; the same clip was understood in an earlier run. Not measured: a real microphone, music, typing, doors, television, battery, hours of use.
 
+## Hands-free commands again (2026-12-30)
+
+Three new sets, each written and committed before the work it judges, and scored once when that was finished. `fresh2` and `fresh3` are roundabout on purpose ("the sound is too low, raise it"), so they are harder than the sets above. The author of the rules also wrote the sentences; nobody else has checked them. Computer voices only. Files: `spoken/*.json`.
+
+**Typed, so without any hearing mistakes:**
+
+| Set | Tanglish, rules only | Tanglish, with Qwen3 4B | Tamil, rules only | Tamil, with Qwen3 4B |
+|---|---|---|---|---|
+| `fresh2` | 13 of 50 | 24 of 50 | 4 of 15 | 9 of 15 |
+| `fresh3`, code before the wording was widened | 18 of 50 | 25 of 50 | 9 of 15 | 10 of 15 |
+| `fresh3`, code after it | **21 of 50** | **28 of 50** | **11 of 15** | **12 of 15** |
+
+The sentences that failed were then used to widen the rules again. The rules now get 61 of the 65 right, which proves nothing about new ones.
+
+**Spoken, language chosen by Eva, right in the end (after at most one "Did you mean ...?"):**
+
+| Set | Voice | Rules only | With Qwen3 4B | Wrong action suggested, rules / model |
+|---|---|---|---|---|
+| `fresh`, 60 Tanglish | Tamil | 32 | 33 | 9 / 9 |
+| | Windows' English (India) | 16 | 18 | 5 / 6 |
+| `fresh2`, 50 Tanglish | Tamil | 17 | 26 | 2 / 5 |
+| | Windows' English (India) | 9 | 14 | 0 / 6 |
+| **`fresh3`, 50 Tanglish** | Tamil | 21 | **22** | 5 / 8 |
+| | Windows' English (India) | 9 | **12** | 2 / 6 |
+| `fresh3`, 15 Tamil | Tamil | 9 | **10** | 0 / 1 |
+
+So spoken Tanglish is right in **24 to 44 %** of new, roundabout commands. The earlier 36 % was measured on easier ones, so this is not a clear improvement. **Hearing is the limit:** the same `fresh3` sentences are right in 56 % when typed, and 45 to 54 % of the sounds in the recognised words are wrong. A wrong suggestion still needs an approval that shows it in full.
+
+**Compared:** Whisper small alone and IndicConformer alone do far worse on Tanglish than Eva's choice between them. For Tamil IndicConformer is the best, with 5 to 6 % of sounds wrong; for English Whisper, with 5 to 6 %. Listening takes 1.2 to 1.4 s with Automatic and 0.2 s with the language chosen (median).
+
 ## Speed and memory, with nothing else running
 
 | | |

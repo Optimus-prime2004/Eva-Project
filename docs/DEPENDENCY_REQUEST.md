@@ -18,6 +18,19 @@ Approved by the owner on 2026-12-28 (speech: 1 GB in all; Qwen3 4B: up to 3 GB) 
 - **Checks:** every speech file is compared with a pinned size and SHA-256 before it is used, and the engine is installed with `--require-hashes`. No downloaded code is run apart from the published packages.
 - **To undo:** delete `D:\eva-speech`; `ollama rm qwen3:4b-q4_K_M`.
 
+### Recommended, not fetched: a stronger model for spoken Tanglish
+
+Spoken Tanglish stays too weak for daily use with the models here (`../benchmarks/results/speech.md`). One model is worth trying:
+
+| What | Version | Licence | Size | For |
+|---|---|---|---|---|
+| Whisper large-v3-turbo, INT8 ([files](https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo)) | `2ca6ff69fc` | MIT, for [OpenAI's model](https://huggingface.co/openai/whisper-large-v3-turbo); the converted files name none of their own | 1,037 MB: `turbo-encoder.int8.onnx` 675, `turbo-decoder.int8.onnx` 361, `turbo-tokens.txt` 1 | Tanglish, and perhaps Tamil |
+
+- **Why this one:** it is a much larger version of the Whisper model Eva already runs, and needs no new program.
+- **Not known until tried:** whether it hears Tanglish better, how slow it is on this processor, and how much memory it takes. It will be slower than Whisper small and will not run at the same time as Qwen3 4B without memory pressure. `fresh3` can no longer judge it fairly, so a new set comes first.
+- **Looked at and not recommended:** a Whisper small adapter for Tanglish, whose [own page](https://friendli.ai/models/Dhanush66-rv/whisper-small-tanglish-lora) reports 68 % of words wrong; Tamil-only versions of Whisper large; [Omnilingual ASR 300M](https://huggingface.co/csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12) (365 MB), for which no Tanglish result was found.
+- **A free alternative:** the owner's own voice may do better or worse than computer voices. Items 121 to 131 of the checklist show that first.
+
 ### Wake phrase and voice (approved and fetched 2026-12-30)
 
 | What | File kept in `D:\eva-speech\models` | Licence | Size | For |

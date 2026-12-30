@@ -6,8 +6,8 @@ Snapshot: 2026-12-30. **E0 and E1a are on GitHub `main`** (`ef15ea1`). **E1b, E2
 
 | Fully working | Experimental: works, often wrong | Not available, and Eva says so |
 |---|---|---|
-| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 18 of 50 new test commands right, 2 of them after "Did you mean ...?" | Calls. Sending a WhatsApp message or a mail by itself: Eva fills it in, you press Send |
-| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** about 1 word in 3 wrong; 13 of 25 commands understood | Booking and paying: Eva gathers the details and opens a booking site. It knows no price |
+| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 12 to 22 of 50 new test commands right, depending on the voice. Typed Tanglish in loose words: 28 of 50. Not good enough for daily use | Calls. Sending a WhatsApp message or a mail by itself: Eva fills it in, you press Send |
+| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** 10 of 15 new test commands right with a computer voice; about 1 word in 3 wrong on recordings of people | Booking and paying: Eva gathers the details and opens a booking site. It knows no price |
 | Reminders, notes, tasks, calendar entries, focus timer, "what is my day like?" | **Tamil and Tanglish answers and translations from the AI model:** often wrong, sometimes nonsense. Every one carries a warning | Cloud AI: not built, never a fallback |
 | Opening installed programs by name, web pages and searches, closing programs, volume, brightness, media and windows, after approval; several steps in one request | **Voices:** clear enough for the recognisers; nobody has judged how natural they sound | Gmail and Outlook accounts (groundwork only), other calendars, phone |
 | Files: find, read (text, code, PDF, Word), summarise, ask about; one change after approval, with undo | **Reading text from the screen:** English only, some letters wrong; tried on made-up pictures only | Running code |
