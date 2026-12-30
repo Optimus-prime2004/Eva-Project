@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, Compose, IdentityState
+from eva.core.domain.states import RequestState
 from eva.desktop.ui.approval_window import NOT_VERIFIED_TEXT, ApprovalWindow
 from eva.desktop.ui.brand import app_icon
 from eva.desktop.ui.compose_dialog import ComposeDialog
@@ -783,6 +784,9 @@ class MainWindow(QMainWindow):
             view = self._controller.request_view(request_id)
             if view is None and not self._controller.locked:
                 self._close_approval(request_id)  # deleted with Eva's data
+                continue
+            if view is not None and view.state is RequestState.DENIED:
+                self._close_approval(request_id)  # the owner's own no, here or spoken
                 continue
             window.refresh(view)
             if not window.isVisible() and (view is None or view.seconds_left == 0):

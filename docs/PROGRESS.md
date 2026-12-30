@@ -4,7 +4,7 @@
 
 **Phase:** E0 and E1a are on GitHub `main` (`ef15ea1`). E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`.
 **Automated checks:** see the newest run in `TEST_REPORT.md`.
-**Next step:** the owner's check (items 91 to 140), their yes or no to the wake-phrase and voice models, and their decision on a merge into `main`.
+**Next step:** the owner's check (items 91 to 159), their yes or no to a stronger model for spoken Tanglish (`DEPENDENCY_REQUEST.md`), and their decision on a merge into `main`.
 
 ## Milestones
 
@@ -20,9 +20,10 @@
 | E2 Local AI, memory, workspaces | Built. The models' Tamil is poor | `STATUS.md`, `SECURITY.md` §10.1 |
 | E3 (owner's brief of 2026-12-28) Screen text, code help, files | Built; tried on made-up files and pictures only | `superpowers/plans/2026-12-28-e3-e4-build.md` |
 | E4 (same brief) Programs, notes, tasks, calendar, focus timer | Built | same |
-| Hands-free assistant and PC control (owner's brief of 2026-12-29) | Built, except the wake phrase and owner's voice, which wait for a model. Not tried with a real microphone | `STATUS.md`, `SECURITY.md` §10.1, `TEST_REPORT.md` |
+| Hands-free assistant and PC control (owner's brief of 2026-12-29) | Built, with the wake phrase and the owner's voice since 2026-12-30. Spoken Tanglish is still weak. Not tried with a real microphone | `STATUS.md`, `SECURITY.md` §10.1, `TEST_REPORT.md` |
 | Android app and pairing (E3 in the first plan) | Not started | — |
-| Messaging, calls, other calendars (E4 in the first plan) | Not started | — |
+| Communication and web information (E5 in the owner's brief of 2026-12-30) Contacts, WhatsApp hand-over, email drafts, look-ups, trip planning, daily briefing | Built; tried with made-up contacts and answers only. No account is connected and nothing is sent, booked or paid by Eva | `STATUS.md`, `SECURITY.md`, `TEST_REPORT.md` |
+| Calls, sending mail through an account, other calendars (E4 in the first plan) | Not started | — |
 | E5 Remote session and encrypted delivery | Not started | — |
 | E6 Telephone gateway, sandbox booking | Not started | — |
 | E7 Security review, updates, recovery | Not started | — |
@@ -145,3 +146,11 @@ None. The owner answered Q2, Q3, Q5, Q6, Q7 and Q8 in the E0.2 brief; see `IMPLE
 - An independent reviewer read the hands-free work in four rounds. The important findings, among them steps that went on after an interruption and a microphone that could stay open after a lock, are fixed with tests.
 - 3,470 tests passed offscreen and 812 GUI tests on the real desktop (`TEST_REPORT.md`).
 - Waits for: the owner's check with a real microphone (items 121 to 140), and a yes or no to the two small models for the wake phrase and the owner's voice (`DEPENDENCY_REQUEST.md`).
+
+### 2026-12-30 — Wake phrase, owner's voice, Tanglish, and communication (E5)
+
+- The owner approved two small models for evaluation. Fetched, pinned and checked: `DEPENDENCY_REQUEST.md`. The wake-phrase model may be tried, but not sold until the terms of its training data are settled.
+- Built: "Hey Eva", "Hello Eva", "Eva, turn on" and "Eva, wake up"; "only my voice" with an encrypted voice profile; looser wordings in Tanglish; contacts, WhatsApp hand-over, email drafts, look-ups with source and time, trip planning, and a daily briefing.
+- Found why idle CPU went above 1 %: Intel's graphics driver keeps working while Eva holds on to it. Eva now gives it back after 10 seconds without movement.
+- Measured: `../benchmarks/results/speech.md`, `../benchmarks/results/wake/`, `../benchmarks/results/owner.json`. The wake phrase and the voice check work with recordings; spoken Tanglish did not clearly improve, because the words are misheard before Eva can understand them.
+- An independent reviewer read the changes in rounds. Every critical and important finding was fixed with tests that failed first (`TEST_REPORT.md`).

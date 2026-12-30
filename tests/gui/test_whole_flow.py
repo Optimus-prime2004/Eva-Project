@@ -75,3 +75,19 @@ def test_from_the_tray_by_voice_and_back(launcher: FakeLauncher, eva: Talk, unti
     assert ALRIGHT in eva.room.voices.said
     assert not eva.window.isVisible()  # the main window never came up
     assert eva.controller.hands.microphone_open
+
+
+def test_a_spoken_no_also_takes_the_window_away(
+    launcher: FakeLauncher, eva: Talk, until: Until
+) -> None:
+    ready(eva, until)
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    eva.room.say("Open Chrome.")
+    until(waiting(eva, Stage.APPROVAL))
+    until(lambda: len(eva.window.approval_windows()) == 1)
+    until(lambda: not eva.controller.voice.hears_itself())
+    eva.room.say("No.")
+    until(lambda: not eva.controller.pending())
+    assert eva.window.approval_windows() == []  # it was the owner's own answer
+    assert launcher.started == []

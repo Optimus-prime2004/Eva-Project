@@ -189,15 +189,18 @@ def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object
         for text, voice in (
             ("Open Chrome.", english), ("Search for Python tutorials.", english),
             ("Chrome open pannu", tamil), ("That's all.", english),
+            ("Turn the volume up.", english),
         )
     }  # fmt: skip
+    # The Tamil voice isn't the enrolled one, so with an owner it would rightly be refused.
+    third = "Turn the volume up." if owner else "Chrome open pannu"
     phrases = [spoken(t) for t in ("Hello Eva.", "Eva, wake up.", "Hey Eva.")]
     stranger = spoken("What is my day like?", "eva:bf_emma")
     samples = [spoken(text) for text in SENTENCES] if owner else []
     maker.host.close()
     app = QApplication([])
     install_theme(app, load_fonts(), mode="dark")
-    launcher, microphone = FakeLauncher(), Line()
+    launcher, microphone, pc = FakeLauncher(), Line(), FakePc()
     launcher.found = [App("sys-0000000000000001", "Google Chrome", CHROME)]
     ears = EvaRecogniser(home)
     voices = AllVoices(EvaVoices(home), WindowsVoices())
@@ -205,7 +208,7 @@ def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object
         env = make_env(Path(folder))
         core = EvaCore.create(
             env.store, ManualClock(T0), env.keyring.audit_mac, ZONE, launcher=launcher,
-            controls=FakePc(),
+            controls=pc,
         )  # fmt: skip
         kit = VoiceKit(
             Loud(), microphone, voices, ears, wake_phrases(home), speaker_prints(home, ears.host)
@@ -250,8 +253,11 @@ def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object
 
         def approve() -> None:
             view = controller.pending()[0]
+            wait("window ready", lambda: any(
+                w.approve_button.isEnabled() for w in window.approval_windows()
+            ))  # fmt: skip
             note("approved", view.title)
-            controller.approve(view.id, view.digest)
+            window.approval_windows()[0].approve_button.click()
 
         if owner and kit.speaker is not None:
             prints = tuple(kit.speaker.print_of(pcm, lambda: False) for pcm in samples)
@@ -271,9 +277,10 @@ def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object
         rest(8)  # standby: the greeting is made ready meanwhile
         used: list[dict[str, object]] = []
         for _ in range(rounds):
+            pc.loud = 40
             before, begin = usage(), time.perf_counter()
             wake_up()
-            for text in ("Open Chrome.", "Search for Python tutorials.", "Chrome open pannu"):
+            for text in ("Open Chrome.", "Search for Python tutorials.", third):
                 microphone.said.put(lines[text])
                 if not wait("approval window", lambda: bool(controller.pending())):
                     break
