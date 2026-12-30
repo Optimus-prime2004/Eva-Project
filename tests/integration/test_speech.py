@@ -1,13 +1,13 @@
 """Eva's speech processes. The first tests use a stand-in process; the last need the engines that
 scripts/get_speech.py fetches, and only computer-made sound. No microphone, no speakers."""
 
-from __future__ from difflib import SequenceMatcher
-import annotations
+from __future__ import annotations
 
 import sys
 import threading
 import time
 from collections.abc import Iterator
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import pytest
@@ -176,7 +176,7 @@ def test_eva_hears_what_eva_says() -> None:
             heard = ears.hear(_to_16k(made.pcm, made.rate), _no, language)
             # The Tamil voice is a little different each time, and 1 in 20 loses a letter.
             close = SequenceMatcher(None, text.casefold(), heard.text.casefold()).ratio()
-            assert close > 0.85 and words[-1 if language == "english" else 0] in heard.text, heard.text
+            assert close > 0.85 and words[0] in heard.text, heard.text
             assert heard.confidence > 0.6
     finally:
         voices.host.close()
