@@ -7,11 +7,14 @@ the owner to send.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
 
+from eva.core.ai.intents import Intent, recognise
 from eva.core.assistant.booking import Trip, described, filled, next_question, too_late, where
 from eva.core.assistant.conversation import CommandService, Compose, Turn
+from eva.core.assistant.phrases import in_one_script
 from eva.core.assistant.sending import Send
 from eva.core.domain.models import ActionProposal, JsonValue, Origin
 from eva.core.people.contacts import Contact, ContactError, ContactService, email, look_up, phone
@@ -21,6 +24,10 @@ from eva.core.services.apps import App, AppService
 from eva.core.services.controls import LockedError
 from eva.core.services.pc import PcService
 
+PRIVATE = (
+    "Private mode is on, so I don't use or name your contacts. Say the number or the address "
+    "itself, or switch Private mode off first."
+)
 SETUP_FOR_CONTACTS = "Set up Windows Hello first. Then I can use your contacts."
 NO_CALLS = (
     "I can't make calls: WhatsApp lets no program call for a personal account, and Eva has no "
@@ -35,13 +42,18 @@ BOOKS_NOTHING = (
 )
 
 
+_AN_ANSWER = (Intent.CONVERSATION, Intent.BOOKING)
+
+
 class Errands:
     def __init__(
         self, commands: CommandService, contacts: ContactService, apps: AppService,
         country: Callable[[], str], pc: PcService, context: Callable[[], PolicyContext],
+        private: Callable[[], bool],
     ) -> None:  # fmt: skip
         self._commands, self._contacts, self._apps = commands, contacts, apps
         self._country, self._pc, self._context = country, pc, context
+        self._private = private
 
     # -- a trip, a room, a film -------------------------------------------------------------------
 
@@ -55,6 +67,9 @@ class Errands:
             field, question = missing
 
             def take(answer: str) -> Turn | None:
+                meant = recognise(in_one_script(answer))
+                if meant is Intent.REMINDER or (field != "title" and meant not in _AN_ANSWER):
+                    return None  # another request, not the answer
                 now = self._context()
                 more = filled(trip, field, answer, now.now, now.zone)
                 return None if more is None else self.book(more, origin, doubtful=doubtful)
@@ -79,28 +94,33 @@ class Errands:
             who = answer.strip(" .!")
             if not who or "?" in who or len(who.split()) > 4:
                 return None  # something else
-            return self.send(Send(how, who), origin, doubtful=doubtful)
+            return self.send(Send(how, who), origin, doubtful=doubtful) or Turn(unknown_person(who))
 
         return self._commands.ask_open(
             f"Who is the {'mail' if how == 'email' else 'message'} for?", take
         )
 
-    def send(self, wanted: Send, origin: Origin, *, doubtful: bool = False) -> Turn:
-        if wanted.how == "call":
-            return Turn(self._no_call(wanted.who), NOT_AVAILABLE_LABEL)
+    def send(self, wanted: Send, origin: Origin, *, doubtful: bool = False) -> Turn | None:
+        """None: nobody the owner knows is called that."""
+        direct = self._direct(wanted)
+        if direct is None and self._private():
+            if wanted.how == "call":
+                return Turn(NO_CALLS, NOT_AVAILABLE_LABEL)
+            return None if wanted.only_if_known else Turn(PRIVATE)
+        if direct is not None and wanted.how != "call":
+            return self._to(direct, wanted, origin, doubtful)
         try:
-            if (direct := self._direct(wanted)) is not None:
-                return self._to(direct, wanted, origin, doubtful)
             found = self._contacts.find(wanted.who)
         except LockedError:
-            return Turn(SETUP_FOR_CONTACTS)
+            return Turn(NO_CALLS if wanted.how == "call" else SETUP_FOR_CONTACTS)
+        if wanted.only_if_known and direct is None and not (found.sure or found.named):
+            return None
+        if wanted.how == "call":
+            return Turn(self._no_call(found.only), NOT_AVAILABLE_LABEL)
         if (only := found.only) is not None:
             return self._to(only, wanted, origin, doubtful)
         if not found.all:
-            return Turn(
-                f"I don't have {wanted.who} in your contacts, so I haven't prepared anything. "
-                "Add them on the Contacts page, then ask me again."
-            )
+            return None
         if len(found.all) == 1:
             one = found.all[0]
             return self._commands.ask_first(
@@ -120,17 +140,15 @@ class Errands:
         """A number or an address that was typed out instead of a name."""
         try:
             if wanted.how == "email":
-                return Contact(wanted.who, emails=(email(wanted.who),))
+                many = tuple(email(a) for a in re.split(r"\s*(?:,|&|\band\b)\s*", wanted.who))
+                return Contact(", ".join(many), emails=many)
             number = phone(wanted.who, self._country())
             return Contact(number, phones=(("phone", number),))
         except ContactError:
             return None
 
-    def _no_call(self, who: str) -> str:
-        try:
-            contact = self._contacts.find(who).only
-        except LockedError:
-            contact = None
+    @staticmethod
+    def _no_call(contact: Contact | None) -> str:
         if contact is None or not contact.phones:
             return NO_CALLS
         return f"{NO_CALLS} You find the number of {contact.name} on the Contacts page."
@@ -139,6 +157,8 @@ class Errands:
 
     def _to(self, contact: Contact, wanted: Send, origin: Origin, doubtful: bool) -> Turn:
         mail = wanted.how == "email"
+        if mail and len(contact.emails) > 1 and contact.name == ", ".join(contact.emails):
+            return self._says(contact.name, contact.name, wanted, origin, doubtful)  # to them all
         ways = [("", a) for a in contact.emails] if mail else list(contact.phones)
         if not ways:
             what = "an email address" if mail else "a phone number"
@@ -171,7 +191,9 @@ class Errands:
             draft = Compose("email", name, to, subject)
 
             def written(text: str) -> Turn:
-                return self.mail([to], subject, _sentence(text), origin, doubtful=doubtful)
+                return self.mail(
+                    to.split(", "), subject, _sentence(text), origin, doubtful=doubtful
+                )
 
             about = f" about {wanted.words}" if wanted.words else ""
             asked = self._commands.ask_open(f"What should the mail to {name}{about} say?", written)
@@ -220,6 +242,13 @@ class Errands:
 
     def _browser(self) -> App | None:
         return self._apps.browser("")
+
+
+def unknown_person(who: str) -> str:
+    return (
+        f"I don't have {who} in your contacts, so I haven't prepared anything. "
+        "Add them on the Contacts page, then ask me again."
+    )
 
 
 def _either(names: list[str]) -> str:

@@ -169,6 +169,8 @@ def _money(wanted: Look, now: datetime, fetch: Fetch) -> Live:
             raise LiveError(NO_ANSWER)
         rate, amount = Decimal(str(rates[b])), Decimal(wanted.amount)
         day = datetime.fromisoformat(str(data["date"])).date()
+        if not (rate.is_finite() and 0 < rate < 10**9 and amount < 10**15):
+            raise LiveError(NO_ANSWER)
     except KeyError, ValueError, InvalidOperation:
         raise LiveError(NO_ANSWER) from None
     total = (amount * rate).quantize(Decimal("0.01"))

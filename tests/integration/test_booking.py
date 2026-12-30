@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date
 from pathlib import Path
 
@@ -145,3 +146,76 @@ def test_equal_prices_and_no_times() -> None:
 def test_nothing_is_offered_while_paused(core: EvaCore) -> None:
     core.pause()
     assert core.submit_text("book a train to Madurai").reply_text != "Where from?"
+
+
+# -- found by the second review --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "price"),
+    [("IndiGo 6E-2341 4500 2h", 4500), ("Air India AI 540 5200 1h 45m", 5200),
+     ("Akasa QP1102 ₹3,900", 3900), ("Vande Bharat rs 1200 seat 45", 1200), ("Bus 850/-", 850)],
+)  # fmt: skip
+def test_a_flight_number_is_no_price(line: str, price: int) -> None:
+    found = options(f"compare these: {line}; Other 9999")
+    assert isinstance(found, list) and found[0].price == price
+
+
+@pytest.mark.parametrize(
+    "line", ["Train 12637 450", "A 1000 off 200 rs 800", "Air India AI 540", "B 1200 or 1500"]
+)
+def test_an_unclear_price_is_asked_about_and_never_chosen(core: EvaCore, line: str) -> None:
+    reply = core.submit_text(f"compare these: {line}; Other ₹900").reply_text
+    assert f'which number is the price in "{line}"' in reply
+    assert "cheapest" not in reply
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["write a function to book train tickets", "my movie ticket price was 200",
+     "bus ticket project report", "add book flight tickets to my list",
+     "explain the jungle book movie", "design a flight ticket booking website"],
+)  # fmt: skip
+def test_talk_about_bookings_starts_none(text: str) -> None:
+    assert booking(text, T0, ZONE) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [("book Jailer movie for two", "Jailer"), ("book Leo movie at PVR tonight", "Leo"),
+     ("book tickets for the movie Leo in Chennai", "Leo"), ("book a movie for two", "")],
+)  # fmt: skip
+def test_a_film_title_is_never_made_up(text: str, title: str) -> None:
+    trip = booking(text, T0, ZONE)
+    assert trip is not None and trip.title == title
+
+
+@pytest.mark.parametrize(
+    "said", ["remind me to call mum at 5 pm", "open calculator", "what's my battery level"]
+)
+def test_another_request_is_done_instead_of_filling_a_gap(core: EvaCore, said: str) -> None:
+    alone = core.submit_text(said).reply_text
+    core.drop_question()
+    core.submit_text("book a flight from Chennai to Delhi on friday")
+    assert core.submit_text(said).reply_text == alone
+    core.drop_question()
+    core.submit_text("book a flight")
+    assert core.submit_text(said).reply_text == alone
+
+
+@pytest.mark.parametrize(
+    ("said", "people"),
+    [("just me", "1 person"), ("me and my wife", "2 people"), ("4 people please", "4 people"),
+     ("rendu peru", "2 people")],
+)  # fmt: skip
+def test_how_many_people(core: EvaCore, said: str, people: str) -> None:
+    core.submit_text("book a flight from Chennai to Delhi on friday")
+    core.submit_text(said)
+    assert people in core.submit_text("any").reply_text
+
+
+def test_one_very_long_word_takes_no_time() -> None:
+    start = time.perf_counter()
+    booking("book train tickets " + "x" * 50_000, T0, ZONE)
+    booking("டிக்கெட் புக் பண்ணு ரயில் " + "அ" * 50_000, T0, ZONE)
+    assert time.perf_counter() - start < 1.5

@@ -390,8 +390,9 @@ class EvaCore:
         self._planner = PlannerService(store, clock, recorder, self._require_visible)
         self._focus = FocusTimer()
         self._errands = Errands(
-            self._commands, self._contacts, self._apps, lambda: COUNTRY, self._pc, self.context
-        )
+            self._commands, self._contacts, self._apps, lambda: COUNTRY, self._pc, self.context,
+            lambda: self._controls.private,
+        )  # fmt: skip
         self._live = LiveService(
             lambda: self._settings.get(LIVE) is True,
             lambda: self._controls.private,

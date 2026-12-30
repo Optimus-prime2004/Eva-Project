@@ -69,8 +69,20 @@ def fits(prints: Sequence[Print], one: Print) -> bool:
     return not prints or likeness(prints, one) >= _FITS
 
 
+PART = 8 * 2 * RATE  # bytes
+
+
 def seconds(pcm: bytes) -> float:
     return len(pcm) / 2 / RATE
+
+
+def parts(pcm: bytes) -> list[bytes]:
+    """Pieces of up to eight seconds: more tells a voice no better. The last one is a whole piece
+    too, so that no short rest is judged by itself."""
+    if len(pcm) <= PART:
+        return [pcm]
+    starts = [*range(0, len(pcm) - PART, PART), len(pcm) - PART]
+    return [pcm[start : start + PART] for start in starts]
 
 
 class OwnerFilter:
@@ -95,11 +107,14 @@ class OwnerFilter:
         runs on a worker thread."""
         if self._model is None or self._profile is None or not self.works:
             return False
-        try:
-            one = self._model.print_of(pcm, canceled)
-        except VoiceError:
-            return False
         wanted = self._level
         if known and seconds(pcm) < _SHORT:
             wanted = max(_LEAST, wanted - _EASIER)
-        return likeness(self._profile.prints, one) >= wanted
+        for part in parts(pcm):  # all of them: somebody else may go on where the owner stopped
+            try:
+                one = self._model.print_of(part, canceled)
+            except VoiceError:
+                return False
+            if likeness(self._profile.prints, one) < wanted:
+                return False
+        return True

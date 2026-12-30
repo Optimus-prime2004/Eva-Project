@@ -15,6 +15,8 @@ from eva.core.clock import ManualClock
 from eva.core.domain.models import ActionProposal, Origin
 from eva.core.domain.states import RequestState
 from eva.core.policy.decisions import Deny
+from eva.core.policy.message import is_chat_address
+from eva.core.policy.web import typed_address
 from eva.core.services.apps import App, AppError, add_app
 from eva.core.services.workspaces import FolderError, UnfinishedError
 from eva.infra.windows.apps import WindowsApps
@@ -36,6 +38,7 @@ class FakeLauncher:
     def look(self) -> None: ...
 
     def open_page(self, browser: str, url: str) -> None:
+        assert typed_address(url) == url or is_chat_address(url)  # as the real one
         self.pages = [*getattr(self, "pages", []), (browser, url)]
 
     def open_mail(self, url: str) -> None:

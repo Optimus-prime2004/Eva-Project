@@ -667,3 +667,12 @@ def test_a_correction_and_an_unknown_error_go_to_the_model(core: EvaCore) -> Non
 def test_no_error_is_explained_while_paused(core: EvaCore) -> None:
     core.pause()
     assert core.submit_text(TRACE).label != ERROR_LABEL
+
+
+def test_a_mail_to_somebody_unknown_can_still_be_written(core: EvaCore) -> None:
+    asked = core.submit_text("write an email to my manager about leave")
+    assert "Shall I just write the text" in asked.reply_text and asked.job is None
+    turn = core.submit_text("yes")
+    assert "my manager about leave" in prompt(turn)
+    core.submit_text("write an email to my manager about leave")
+    assert core.submit_text("no").job is None

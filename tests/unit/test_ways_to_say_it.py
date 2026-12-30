@@ -36,6 +36,8 @@ from eva.core.assistant.phrases import (
 )
 from eva.core.assistant.planning import Focus, Reminders, Save, Show, planned
 from eva.core.clock import ManualClock
+from eva.core.policy.message import is_chat_address
+from eva.core.policy.web import typed_address
 from eva.core.services.planner import Kind
 from tests.helpers import make_env
 
@@ -50,6 +52,7 @@ class OneProgram:
     def look(self) -> None: ...
 
     def open_page(self, browser: str, url: str) -> None:
+        assert typed_address(url) == url or is_chat_address(url)  # as the real one
         self.pages = [*getattr(self, "pages", []), (browser, url)]
 
     def open_mail(self, url: str) -> None:

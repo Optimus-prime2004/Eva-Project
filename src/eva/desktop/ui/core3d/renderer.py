@@ -84,6 +84,7 @@ class Renderer:
 
     _shared: ClassVar[Renderer | None] = None
     _failed: ClassVar[bool] = False
+    _let_go: ClassVar[bool] = False
 
     @classmethod
     def shared(cls) -> Renderer | None:
@@ -95,8 +96,22 @@ class Renderer:
         return cls._shared
 
     @classmethod
+    def usable(cls) -> bool:
+        """Whether there is one, or was one that can be made again. Makes none itself."""
+        return cls._shared is not None or (cls._let_go and not cls._failed)
+
+    @classmethod
+    def let_go(cls) -> None:
+        """Nothing has moved for a while. Intel's driver keeps two threads awake for as long as a
+        context exists, about 0.7 % of a core with nothing drawn; making it again takes 0.1 s."""
+        if cls._shared is not None:
+            cls._shared.close()
+            cls._shared, cls._let_go = None, True
+
+    @classmethod
     def close_shared(cls) -> None:
         """Before Qt goes: its objects need their context while they are deleted."""
+        cls._let_go = False
         if cls._shared is not None:
             cls._shared.close()
         cls._shared, cls._failed = None, False

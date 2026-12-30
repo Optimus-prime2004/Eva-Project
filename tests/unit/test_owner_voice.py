@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import random
+from array import array
 from collections.abc import Callable
 
 import pytest
 
-from eva.core.voice.owner import LEVELS, OwnerFilter, Print, VoiceProfile, fits, likeness, unit
+from eva.core.voice.owner import (
+    LEVELS,
+    OwnerFilter,
+    Print,
+    VoiceProfile,
+    fits,
+    likeness,
+    seconds,
+    unit,
+)
 from eva.core.voice.ports import RATE, VoiceError, VoiceProblem
+from eva.infra.speech.speakers import SpeakerPrints
 
 PCM = b"\0\0" * RATE * 2
 
@@ -90,3 +101,36 @@ def test_a_sample_must_be_the_same_voice() -> None:
     assert fits((), voice(3))
     assert fits(profile().prints, voice(1, 0.6, 9))
     assert not fits(profile().prints, voice(3))
+
+
+class Changing(Model):
+    """The owner for some pieces, somebody else for the others."""
+
+    def __init__(self, *who: Print) -> None:
+        super().__init__(who[0])
+        self.who, self.lengths = list(who), []
+
+    def print_of(self, pcm: bytes, canceled: Callable[[], bool]) -> Print:
+        self.lengths.append(seconds(pcm))
+        return self.who.pop(0)
+
+
+@pytest.mark.parametrize("stranger_at", [0, 1, 2, None])
+def test_a_long_sentence_is_checked_to_its_end(stranger_at: int | None) -> None:
+    owner = profile().prints[0]
+    who = [voice(99) if i == stranger_at else owner for i in range(3)]
+    model = Changing(*who)
+    twenty = b"\0\0" * RATE * 20
+    assert OwnerFilter(model, profile()).is_owner(twenty, lambda: False) is (stranger_at is None)
+    assert set(model.lengths) == {8.0}  # no short rest is judged by itself
+
+
+def test_the_model_s_numbers_are_brought_to_one_size() -> None:
+    """The real model gives numbers above 1, which a saved profile may not have."""
+
+    class Host:
+        def ask(self, _what: object, _pcm: bytes, _canceled: object) -> tuple[None, bytes]:
+            return None, array("f", [3.0, -4.0]).tobytes()
+
+    made = SpeakerPrints(Host()).print_of(PCM, lambda: False)  # type: ignore[arg-type]
+    assert made == pytest.approx((0.6, -0.8))

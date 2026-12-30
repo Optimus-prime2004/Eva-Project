@@ -4,7 +4,8 @@ Not connected to anything: each service wants Eva to be registered with it first
 owner can do, and nothing here opens a connection. What is settled is what may be asked for and how
 an answer is checked, so that it can't be widened later by accident:
 
-* The right to write drafts, never to send. Both services still count that as access to mail.
+* The narrowest right each service has for writing drafts. Google's (gmail.compose) also allows
+  sending; Microsoft's (Mail.ReadWrite) doesn't. Eva has nothing here that could send.
 * The owner signs in on the service's own page in their browser. Eva never sees the password.
 * PKCE (RFC 7636) and a one-time ``state``: a code that wasn't asked for here, or was caught by
   another program, is worth nothing.

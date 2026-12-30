@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from eva.core.policy.message import chat_address
 from eva.core.policy.pc import PAGES
 from eva.core.services.apps import AppError
 from eva.infra.windows import control
@@ -144,7 +145,11 @@ def test_what_is_passed_to_a_program_has_a_fixed_form(tmp_path: Path) -> None:
     if edge.is_file():
         apps.open_page(str(edge), "https://example.org/")
         assert runs[-1][1:] == ["https://example.org/"]
+        long = chat_address("+919876500001", "நாளைக்கு பத்து மணிக்கு " * 20)
+        assert long is not None and len(long) > 3000
+        apps.open_page(str(edge), long)
+        assert runs[-1][1:] == [long]
         for url in ("--headless", "file:///C:/", "http://example.org/", "https://example.org/ -x"):
             with pytest.raises(AppError):
                 apps.open_page(str(edge), url)
-    assert len(runs) <= 2
+    assert len(runs) <= 3

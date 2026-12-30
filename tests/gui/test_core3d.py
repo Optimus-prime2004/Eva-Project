@@ -8,8 +8,10 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from eva.desktop.ui import orb
 from eva.desktop.ui.core3d.core import POSES, CoreModel
 from eva.desktop.ui.core3d.renderer import QUALITIES, Renderer
+from eva.desktop.ui.orb import OrbState
 from eva.desktop.ui.tokens import THEMES
 from eva.desktop.ui.worker import Worker
 
@@ -106,3 +108,23 @@ def test_a_worker_gives_its_results_back_on_this_thread(qtbot: QtBot) -> None:
     qtbot.waitUntil(lambda: len(seen) == 2, timeout=2000)
     assert seen[1] is ValueError
     worker.close()
+
+
+def test_the_graphics_driver_is_given_back_when_nothing_moves(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if Renderer.shared() is None:
+        pytest.skip("no OpenGL 3.3 here")
+    monkeypatch.setattr(orb, "REST_MS", 300)
+    core = orb.Orb(160, reduce_motion=True)  # drawn once, then still
+    qtbot.addWidget(core)
+    core.show()
+    qtbot.waitUntil(lambda: Renderer._shared is not None and core._picture is not None)
+    qtbot.waitUntil(lambda: Renderer._shared is None, timeout=5000)
+    before = core.grab().toImage()  # painting what is there needs no driver
+    assert Renderer._shared is None and core.is_solid()
+    core.set_state(OrbState.PROCESSING)
+    core.grab()
+    assert Renderer._shared is not None
+    core.set_state(OrbState.READY)
+    assert core.grab().toImage() == before

@@ -12,7 +12,7 @@ import subprocess
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from eva.core.policy.message import MAX_MAIL_ADDRESS
+from eva.core.policy.message import MAX_MAIL_ADDRESS, is_chat_address
 from eva.core.policy.pc import PAGES
 from eva.core.policy.web import typed_address
 from eva.core.services.apps import BROWSERS, App, AppError
@@ -222,7 +222,8 @@ class WindowsApps:
             app.program for app in self.built_in() if app.id == "browser"
         }:
             raise AppError("That isn't a web browser.")
-        if typed_address(url) != url:  # so it can't be taken for an option either
+        # Either way it can't be taken for an option.
+        if typed_address(url) != url and not is_chat_address(url):
             raise AppError("That isn't a web address.")
         self._launch([browser, url])
 

@@ -17,7 +17,8 @@ INTRO = (
 )
 SWITCH = (
     "Needs Windows Hello to switch on. Eva never sends your messages, contacts, notes or files, "
-    "asks nothing in Private mode or with a workspace open, and shows where each answer is from."
+    "asks nothing in Private mode, in a temporary conversation or with a workspace open, and shows "
+    "where each answer is from."
 )
 PLACE = (
     "Used for “what's the weather?” without a place, and then told to Open-Meteo. Kept encrypted. "

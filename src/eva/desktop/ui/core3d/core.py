@@ -286,6 +286,14 @@ class CoreModel:
 
     # -- drawing --------------------------------------------------------------------------------
 
+    @staticmethod
+    def let_go() -> None:
+        """Give the graphics driver back: see ``Renderer.let_go``. The next picture asks anew."""
+        if CoreModel._made is not None:
+            with CoreModel._made[0]:  # its shapes need their context while they are deleted
+                CoreModel._made = None
+        Renderer.let_go()
+
     def draw(self, r: Renderer, side: int, quality: Quality, c: CoreColours, glow: float) -> QImage:
         made = CoreModel._made
         if made is None or made[0] is not r:

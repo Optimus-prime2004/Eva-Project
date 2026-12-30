@@ -61,7 +61,9 @@ _ARTICLE_FORMS = (
     r"(?P<words>.{2,80}?)\s+(?:pathi|patri|பற்றி|பத்தி)\s+wikipedia\s*(?:la|ல)?\s+\S+(?:\s+\S+)?",
 )
 _PAGE_FORMS = (
-    r"(?:summari[sz]e|read|explain|give\s+me\s+a\s+summary\s+of)\s+(?:this\s+|the\s+)?(?:page|website|site|article|link)?\s*:?\s*(?P<words>(?:https?://)?[^\s]+\.[^\s]+)",
+    r"(?:summari[sz]e|read|explain|give\s+me\s+a\s+summary\s+of)\s+(?:this\s+|the\s+)?(?:page|website|site|article|link)?\s*:?\s*(?P<words>https?://[^\s]+)",
+    # "Explain socket.io" is a question about a library.
+    r"(?:(?:summari[sz]e|read)\s+|(?:explain|give\s+me\s+a\s+summary\s+of)\s+(?=\S*/|(?:this\s+|the\s+)?(?:page|website|site|article|link)\b))(?:this\s+|the\s+)?(?:page|website|site|article|link)?\s*:?\s*(?P<words>[^\s]+\.[^\s]+)",
     r"(?P<words>https?://[^\s]+)\s+(?:summari[sz]e|summary|padi|padichu\s+\S+|சுருக்கமா\S*|சுருக்கம்)\s*\S*",
 )
 

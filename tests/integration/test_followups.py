@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -129,3 +130,24 @@ def test_a_project_is_not_claimed_to_be_opened(core: EvaCore, text: str) -> None
     turn = core.submit_text(text)
     assert turn.request is not None and turn.request.preview.title == "Open VS Code?"
     assert "not choose a project" in turn.reply_text
+
+
+@pytest.mark.parametrize("between", ["what time is it?", None])
+def test_more_means_a_level_only_right_after_it(tmp_path: Path, between: str | None) -> None:
+    clock = ManualClock(T0)
+    env = make_env(tmp_path)
+    core = EvaCore.create(env.store, clock, env.keyring.audit_mac, ZONE, controls=FakePc())
+    assert core.submit_text("volume up").request is not None
+    assert core.submit_text("more").request is not None
+    if between is None:
+        clock.advance(45 * 60)
+    else:
+        core.submit_text(between)
+    assert core.submit_text("more").request is None
+
+
+def test_thousands_of_empty_lines_take_no_time(core: EvaCore) -> None:
+    start = time.perf_counter()
+    core.submit_text("remind me" + "\n" * 20_000 + "to buy milk at 5 pm")
+    core.submit_text("remind me" + " \t" * 20_000 + "to buy milk at 5 pm")
+    assert time.perf_counter() - start < 1.5

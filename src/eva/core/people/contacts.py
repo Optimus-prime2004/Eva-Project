@@ -49,10 +49,11 @@ class Contact:
 @dataclass(frozen=True)
 class Found:
     """``sure``: the name, another name or the relation is exactly this. ``like``: part of it is,
-    or it sounds like it."""
+    or it sounds like it. ``named``: a part of the name, or the whole of it in another script."""
 
     sure: tuple[Contact, ...] = ()
     like: tuple[Contact, ...] = ()
+    named: bool = False
 
     @property
     def all(self) -> tuple[Contact, ...]:
@@ -114,8 +115,10 @@ def checked(contact: Contact, country: str = COUNTRY) -> Contact:
 
 _RELATIONS = {
     "mother": "amma|mom|mum|mummy|mother|அம்மா", "father": "appa|dad|daddy|father|அப்பா",
-    "brother": "brother|anna|annan|thambi|bro|அண்ணா|அண்ணன்|தம்பி",
-    "sister": "sister|akka|thangachi|thangai|sis|அக்கா|தங்கச்சி|தங்கை",
+    "brother": "brother|bro", "elder brother": "elder brother|anna|annan|அண்ணா|அண்ணன்",
+    "younger brother": "younger brother|thambi|தம்பி",
+    "sister": "sister|sis", "elder sister": "elder sister|akka|அக்கா",
+    "younger sister": "younger sister|thangachi|thangai|தங்கச்சி|தங்கை",
     "wife": "wife|manaivi|மனைவி", "husband": "husband|kanavar|கணவர்",
     "son": "son|magan|மகன்", "daughter": "daughter|magal|மகள்",
     "manager": "manager|boss|மேனேஜர்", "doctor": "doctor|டாக்டர்", "friend": "friend|நண்பன்|தோழி",
@@ -133,25 +136,41 @@ def _relation(text: str) -> str:
     return _RELATION_OF.get(text, text)
 
 
+def _related(relation: str, wanted: str) -> bool:
+    """A brother may be the elder or the younger one; those two are never the same."""
+    return relation.endswith(f" {wanted}") or wanted.endswith(f" {relation}")
+
+
 def look_up(asked: str, among: Iterable[Contact]) -> Found:
-    asked = _MY.sub("", _plain(asked))
+    """Sure only of what was said in full. Whatever has to be interpreted is asked about."""
+    whole = _plain(asked)
+    asked = _MY.sub("", whole)
     if not asked:
         return Found()
     people = list(among)
-    sure = [c for c in people if asked in {_plain(n) for n in (c.name, *c.aliases)}]
-    if not sure:
-        sure = [c for c in people if c.relation and _relation(c.relation) == _relation(asked)]
-    if not sure and not asked.isascii():  # the same name, said the same, in the other script
-        said = sound(asked)
-        sure = [c for c in people if said in {sound(n) for n in (c.name, *c.aliases)}]
-    if sure:
+    if sure := [c for c in people if asked in {_plain(n) for n in (c.name, *c.aliases)}]:
         return Found(tuple(sure))
-    said, like = sound(asked), []
+    wanted = _relation(asked)
+    kin = [c for c in people if c.relation and _relation(c.relation) == wanted]
+    # "Anna" is a name as well as "elder brother".
+    part = [
+        c for c in people
+        if asked in {word for n in (c.name, *c.aliases) for word in _plain(n).split()}
+    ]  # fmt: skip
+    if kin and (asked != whole or not part):
+        return Found(tuple(kin))
+    said = sound(asked)
+    if not part and not kin and not asked.isascii():  # the same name in the other script
+        part = [c for c in people if said in {sound(n) for n in (c.name, *c.aliases)}]
+    if not part and not kin:
+        kin = [c for c in people if c.relation and _related(_relation(c.relation), wanted)]
+    if part or kin:
+        both = {c.id or c.name: c for c in (*part, *kin)}
+        return Found((), tuple(both.values())[:6], named=True)
+    like = []
     for contact in people:
         names = [n for full in (contact.name, *contact.aliases) for n in (full, *full.split())]
-        if asked in map(_plain, names):
-            like.append((0.0, contact))
-        elif len(said) >= 3:
+        if len(said) >= 3:
             far = min(distance(said, sound(n), _LIKE) for n in names)
             if far < _LIKE:
                 like.append((far, contact))
@@ -325,12 +344,27 @@ def _usable(raw: Contact, country: str) -> Contact | None:
         return None
 
 
+def _split_cards(text: str) -> Iterable[list[str]]:
+    """Line by line: one expression over a damaged file took minutes, with the window frozen."""
+    card: list[str] | None = None
+    for line in text.splitlines():
+        match line.strip().upper():
+            case "BEGIN:VCARD":
+                card = []
+            case "END:VCARD":
+                if card is not None:
+                    yield card
+                card = None
+            case _ if card is not None:
+                card.append(line)
+
+
 def _cards(text: str) -> Iterable[Contact]:
     text = re.sub(r"=\r?\n", "", text)  # a long quoted-printable line
     text = re.sub(r"\r?\n[ \t]", "", text)  # a long line of the newer kind
-    for card in re.findall(r"(?ims)^BEGIN:VCARD\s*$(.*?)^END:VCARD\s*$", text):
+    for card in _split_cards(text):
         fields: dict[str, list[tuple[str, str]]] = {}
-        for line in card.splitlines():
+        for line in card:
             head, colon, value = line.partition(":")
             if not colon:
                 continue

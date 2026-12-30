@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import socket
+import threading
+import time
 from datetime import timedelta
 
 import pytest
 
 from eva.core.live import sources
-from eva.core.live.asking import Look
+from eva.core.live.asking import Look, asking
 from eva.core.live.service import IN_WORKSPACE, OFF, PERSONAL, PRIVATE
-from eva.core.live.sources import Live, LiveError
+from eva.core.live.sources import Live, LiveError, look
 from eva.core.people.contacts import Contact
 from eva.infra.live import LONGEST, fetcher
+from tests.helpers import T0
 from tests.integration.test_pc_and_web import World, world  # noqa: F401
 
 CHENNAI = Look("weather", "Chennai")
@@ -181,3 +186,118 @@ def test_an_address_at_home_is_refused_after_its_name_was_looked_up(monkeypatch)
 def test_every_kind_has_a_source_that_says_what_it_is_told():
     assert set(sources.SOURCES) == {"weather", "money", "news", "article", "page"}
     assert all(s.name and s.told for s in sources.SOURCES.values())
+
+
+# -- found by the second review --------------------------------------------------------------------
+
+
+local_socket = pytest.mark.allow_hosts(["127.0.0.1"])  # both ends of it are in this test
+
+
+class Slow:
+    """A service that sends one byte now and then, for as long as somebody listens."""
+
+    def __init__(self, monkeypatch, start: bytes) -> None:
+        from eva.infra import live
+
+        self.ours, self.theirs = socket.socketpair()
+        self.gone = threading.Event()
+        monkeypatch.setattr(live, "public_address", lambda _host: "203.0.113.9")
+        monkeypatch.setattr(live, "SECONDS", 0.6)
+        monkeypatch.setattr(
+            live._Pinned, "connect", lambda connection: setattr(connection, "sock", self.ours)
+        )
+        threading.Thread(target=self._send, args=(start,), daemon=True).start()
+
+    def _send(self, start: bytes) -> None:
+        try:
+            self.theirs.sendall(start)
+            for _ in range(100):
+                time.sleep(0.05)
+                self.theirs.sendall(b"x")
+        except OSError:
+            self.gone.set()
+        finally:
+            self.theirs.close()
+
+
+HEAD = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 60000\r\n"
+
+
+@local_socket
+@pytest.mark.parametrize("start", [HEAD + b"\r\n", HEAD + b"X-A: "], ids=["body", "headers"])
+def test_a_service_that_dawdles_is_left_in_time(monkeypatch, start):
+    slow, began = Slow(monkeypatch, start), time.monotonic()
+    with pytest.raises(LiveError, match="too long"):
+        fetcher((), lambda: False)("https://example.org/")
+    assert time.monotonic() - began < 2
+    assert slow.gone.wait(2)  # and the connection is closed, not only forgotten
+
+
+@local_socket
+def test_stop_closes_a_connection_at_once(monkeypatch):
+    slow, began = Slow(monkeypatch, HEAD + b"\r\n"), time.monotonic()
+    monkeypatch.setattr("eva.infra.live.SECONDS", 30.0)
+    with pytest.raises(LiveError, match="Stopped"):
+        fetcher((), lambda: time.monotonic() - began > 0.3)("https://example.org/")
+    assert time.monotonic() - began < 1.5
+    assert slow.gone.wait(2)
+
+
+@local_socket
+def test_an_answer_that_comes_in_pieces_is_read_whole(monkeypatch):
+    whole = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 12\r\n\r\nab"
+    slow = Slow(monkeypatch, whole)
+    monkeypatch.setattr("eva.infra.live.SECONDS", 5.0)
+    assert fetcher((), lambda: False)("https://example.org/") == b"ab" + b"x" * 10
+    assert slow.gone.wait(2)
+
+
+@pytest.mark.parametrize("inside", ["64:ff9b::a00:1", "64:ff9b:1::a00:1", "::ffff:10.0.0.1"])
+def test_an_address_that_leads_home_in_another_form_is_refused(monkeypatch, inside):
+    from eva.infra import live
+
+    monkeypatch.setattr(
+        live.socket, "getaddrinfo", lambda *_a, **_k: [(23, 1, 6, "", (inside, 443))]
+    )
+    with pytest.raises(LiveError, match="public internet"):
+        live.public_address("example.org")
+
+
+def test_a_temporary_conversation_asks_nobody(online):
+    online.core.new_conversation(temporary=True)
+    turn = online.core.submit_text("weather in Chennai")
+    assert turn.look is None and "temporary conversation" in turn.reply_text
+    online.core.new_conversation()
+    assert online.core.submit_text("weather in Chennai").look is not None
+
+
+@pytest.mark.parametrize(
+    "words", ["https://example.org/?q=ravi%20kumar", "https://example.org/?q=ravi+kumar",
+              "https://example.org/?to=me%40example.com"],
+)  # fmt: skip
+def test_a_name_hidden_in_an_address_is_noticed(online, words):
+    online.core.contacts.save(Contact("Ravi Kumar"))
+    turn = online.core.submit_text(f"summarise {words}")
+    assert turn.look is None and "private" in turn.reply_text
+    assert online.core.submit_text("look up Kumar, Ravi on wikipedia").look is None
+
+
+@pytest.mark.parametrize("rate", ["NaN", "Infinity", "-3", "0"])
+def test_a_rate_that_is_none_is_not_shown(rate):
+    data = json.dumps({"date": "2026-12-29", "rates": {"INR": rate}}).encode()
+    with pytest.raises(LiveError):
+        look(Look("money", "USD INR", "100"), T0, lambda _url: data)
+
+
+def test_an_amount_nobody_has_is_no_crash():
+    data = json.dumps({"date": "2026-12-29", "rates": {"INR": 90.1}}).encode()
+    with pytest.raises(LiveError):
+        look(Look("money", "USD INR", "9" * 40), T0, lambda _url: data)
+
+
+@pytest.mark.parametrize("said", ["explain socket.io", "explain next.config"])
+def test_a_library_is_no_page(said):
+    assert asking(said) is None
+    assert asking("explain example.org/story") == Look("page", "example.org/story")
+    assert asking("explain the page example.org") == Look("page", "example.org")

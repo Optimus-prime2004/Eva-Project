@@ -9,7 +9,12 @@ import pytest
 from eva.core.application import Origin
 from eva.core.domain.models import ActionProposal
 from eva.core.people.contacts import Contact
-from eva.core.policy.message import MAX_MAIL_ADDRESS, chat_address, mail_address
+from eva.core.policy.message import (
+    MAX_MAIL_ADDRESS,
+    chat_address,
+    is_chat_address,
+    mail_address,
+)
 from tests.integration.test_pc_and_web import CHROME, World, world  # noqa: F401
 
 RAVI, ASHA = "+919876500001", "+919876500002"
@@ -181,3 +186,76 @@ def test_paused_locked_or_said_with_a_no_nothing_is_prepared(people):
     assert rows(spoken)["Requested from"] == "Spoken at this PC"
     core.pause()
     assert core.submit_text("message Ravi Shankar that I'm late").request is None
+
+
+# -- found by the second review --------------------------------------------------------------------
+
+TAMIL_TEXT = "நாளைக்கு மீட்டிங் பத்து மணிக்கு இருக்கு, மறக்காம வந்துடுங்க சரியா"
+
+
+@pytest.mark.parametrize("text", [TAMIL_TEXT, TAMIL_TEXT * 8, "See you at ten. " * 60])
+def test_a_long_message_that_was_approved_really_opens(people, text):
+    """The launcher once took only short addresses, and a Tamil letter is nine characters there."""
+    assert people.approve(people.core.request_message(RAVI, text.strip())) == "completed"
+    [(_, url)] = people.launcher.pages
+    assert parse_qs(urlsplit(url).query)["text"] == [text.strip()]
+
+
+def test_a_message_too_long_for_a_link_is_refused_before_the_approval(people):
+    turn = people.core.request_message(RAVI, "அ" * 990)
+    assert turn.request is None
+    assert "too long" in turn.reply_text
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://wa.me/919876500001", "https://wa.me/919876500001?text=a&phone=1",
+     "https://wa.me/x?text=a",
+     "https://wa.me.example.org/919876500001?text=a", "--flag",
+     "https://wa.me/919876500001?text=a b",
+     "https://wa.me/919876500001?text=" + "a" * 9000],
+)  # fmt: skip
+def test_only_a_chat_link_counts_as_one(url):
+    assert not is_chat_address(url)
+
+
+def test_in_private_mode_no_contact_is_named_or_used(people):
+    people.core.contacts.save(Contact("Ravi Kumar", phones=(("mobile", "+919876500003"),)))
+    people.core.set_private(True)
+    for said in (
+        "send a message to Ravi saying hi",
+        "send a message to Asha saying hi",
+        "message my sister that hi",
+        "call Asha Kumar",
+        "send a mail to Asha Kumar",
+    ):
+        turn = people.core.submit_text(said)
+        assert turn.request is None and turn.compose is None
+        assert not any(n in turn.reply_text for n in ("Kumar", "Shankar", "+91", "asha@")), said
+    turn = people.core.submit_text("send a message to +91 98765 43210 saying hi")
+    assert rows(turn)["Number"] == "+91 98765 43210"
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["message queue: explain kafka", "mail server: setup steps",
+     "call by value and call by reference", "text wrapping: how does it work in css"],
+)  # fmt: skip
+def test_what_only_looks_like_a_message_is_left_to_the_model(people, said):
+    turn = people.core.submit_text(said)
+    assert "contacts" not in turn.reply_text and "make calls" not in turn.reply_text
+
+
+def test_the_short_form_works_for_people_there_are(people):
+    assert rows(people.core.submit_text("message Ravi Shankar: dinner is ready"))["To"] == (
+        "Ravi Shankar"
+    )
+    assert "make calls" in people.core.submit_text("call Ravi Shankar").reply_text
+
+
+def test_several_addresses_all_get_the_mail(people):
+    turn = people.core.submit_text("send a mail to boss@example.com, x@example.com about fees")
+    assert turn.compose is not None
+    assert (turn.compose.to, turn.compose.subject) == ("boss@example.com, x@example.com", "Fees")
+    shown = rows(people.core.submit_text("The fees are due"))
+    assert "boss@example.com" in shown["To"] and "x@example.com" in shown["To"]

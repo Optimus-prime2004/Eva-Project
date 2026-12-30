@@ -23,6 +23,7 @@ MAX_MESSAGE = 1000
 MAX_SUBJECT = 150
 MAX_PEOPLE = 10
 MAX_MAIL_ADDRESS = 2000  # characters Windows passes to a mail program
+MAX_CHAT_ADDRESS = 6000  # about 650 Tamil letters: each is nine characters in a link
 _NUMBER = re.compile(r"\+[1-9]\d{7,14}")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+'-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,24}")
 _SECRET = Deny(
@@ -36,6 +37,12 @@ def chat_address(number: str, text: str) -> str | None:
     if not _NUMBER.fullmatch(number):
         return None
     return f"https://wa.me/{number[1:]}?text={quote(text, safe='')}"
+
+
+def is_chat_address(url: str) -> bool:
+    """Exactly what ``chat_address`` makes: one number, one text and nothing else."""
+    form = r"https://wa\.me/[1-9]\d{7,14}\?text=(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})*"
+    return len(url) <= MAX_CHAT_ADDRESS and re.fullmatch(form, url) is not None
 
 
 def mail_address(to: list[str], subject: str, body: str) -> str | None:
@@ -72,6 +79,12 @@ def validate_chat(params: Mapping[str, JsonValue], ctx: PolicyContext) -> Offer 
         return Deny("invalid_params", "The message is empty.")
     if len(text) > MAX_MESSAGE:
         return Deny("invalid_params", f"Keep the message under {MAX_MESSAGE} characters.")
+    if url == chat_address(number, text) and len(url) > MAX_CHAT_ADDRESS:
+        return Deny(
+            "invalid_params",
+            "That message is too long to pass on to WhatsApp in one piece. Shorten it, or send it "
+            "in two parts.",
+        )
     if (
         url != chat_address(number, text)
         or not _shown(text, MAX_MESSAGE)

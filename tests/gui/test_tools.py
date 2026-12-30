@@ -19,6 +19,8 @@ from pytestqt.qtbot import QtBot
 from eva.core.application import App, AppError, EvaCore, Kind, Workspace
 from eva.core.clock import ManualClock
 from eva.core.domain.states import RequestState
+from eva.core.policy.message import is_chat_address
+from eva.core.policy.web import typed_address
 from eva.desktop.ui.approval_window import ApprovalWindow
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.fonts import load_fonts
@@ -47,6 +49,7 @@ class Launcher:
     def look(self) -> None: ...
 
     def open_page(self, browser: str, url: str) -> None:
+        assert typed_address(url) == url or is_chat_address(url)  # as the real one
         self.pages = [*getattr(self, "pages", []), (browser, url)]
 
     def open_mail(self, url: str) -> None:

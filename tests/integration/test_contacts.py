@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from eva.core.application import EvaCore
@@ -65,8 +67,9 @@ def test_a_contact_is_added_changed_and_deleted(core):
 def test_names_are_found_in_both_scripts_by_alias_and_by_relation(core):
     add(core, "Lakshmi", aliases=("Amma", "அம்மா"), relation="mother")
     add(core, "முருகன்")
-    for asked in ("lakshmi", "Amma", "அம்மா", "my mother", "லக்ஷ்மி"):
+    for asked in ("lakshmi", "Amma", "அம்மா", "my mother"):
         assert [c.name for c in core.contacts.find(asked).sure] == ["Lakshmi"], asked
+    assert [c.name for c in core.contacts.find("லக்ஷ்மி").like] == ["Lakshmi"]  # Eva asks
     assert [c.name for c in core.contacts.find("murugan").all] == ["முருகன்"]
 
 
@@ -161,3 +164,42 @@ def test_there_is_a_limit(core):
     assert core.contacts.add_all(people) == (MAX_CONTACTS, 5)
     with pytest.raises(ContactError):
         add(core, "One more")
+
+
+# -- found by the second review --------------------------------------------------------------------
+
+
+def names(found):
+    return [c.name for c in found.sure], [c.name for c in found.like]
+
+
+def test_an_elder_and_a_younger_brother_are_never_taken_for_each_other(core):
+    add(core, "Ravi Shankar", relation="annan")
+    assert names(core.contacts.find("my annan")) == (["Ravi Shankar"], [])
+    assert names(core.contacts.find("என் அண்ணா")) == (["Ravi Shankar"], [])
+    assert names(core.contacts.find("my thambi")) == ([], [])
+    assert names(core.contacts.find("my brother")) == ([], ["Ravi Shankar"])  # asked about
+
+
+def test_a_name_that_is_also_a_relation_is_asked_about(core):
+    add(core, "Ravi Shankar", relation="annan")
+    add(core, "Anna Thomas")
+    assert names(core.contacts.find("Anna")) == ([], ["Anna Thomas", "Ravi Shankar"])
+    assert names(core.contacts.find("my anna")) == (["Ravi Shankar"], [])
+
+
+@pytest.mark.parametrize(
+    ("saved", "said"), [("Jeeva", "சிவா"), ("Kita", "கீதா"), ("Zara", "சாரா"), ("Ravi", "ரவி")]
+)
+def test_a_name_that_only_sounds_the_same_is_asked_about(core, saved, said):
+    add(core, saved)
+    assert names(core.contacts.find(said)) == ([], [saved])
+
+
+def test_a_damaged_contact_file_is_read_at_once(core):
+    start = time.perf_counter()
+    assert from_file("x.vcf", "BEGIN:VCARD\n" * 100_000) == ([], 0)
+    card = "BEGIN:VCARD\r\nFN:Asha Kumar\r\nTEL;CELL:+919876543210\r\nEND:VCARD\r\n"
+    found, _ = from_file("x.vcf", "BEGIN:VCARD\n" * 50_000 + card + "END:VCARD\n" * 50_000)
+    assert [c.name for c in found] == ["Asha Kumar"]
+    assert time.perf_counter() - start < 3

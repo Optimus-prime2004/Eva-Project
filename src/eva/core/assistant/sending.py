@@ -17,6 +17,8 @@ class Send:
     how: str  # whatsapp, message, email or call
     who: str
     words: str = ""
+    # "message queue: explain it" has the same form: only somebody the owner knows makes it one.
+    only_if_known: bool = False
 
 
 _NOT = re.compile(
@@ -42,7 +44,12 @@ _SAYING = (
 _WHO = r"(?P<who>[^:,]{1,60}?)"
 _WORDS = r"(?P<words>.+)"
 
+_ADDRESS = r"[^\s,@]{1,64}@[^\s,@]{1,190}"
+_SHORT = "short"
 _ENGLISH = (
+    (rf"(?:send|write|compose|draft)\s+(?:an?\s+|the\s+)?(?:\w+\s+)?{_MAIL}\s+to\s+(?P<who>{_ADDRESS}(?:\s*(?:,|and|&)\s*{_ADDRESS})+)(?:(?:\s+(?:about|regarding|on)\s+|{_SAYING}){_WORDS})?", "email"),
+    (rf"(?P<how>{_WA}|{_MSG})\s+{_WHO}\s*[:,]\s*{_WORDS}", _SHORT),
+    (rf"{_MAIL}\s+{_WHO}\s*[:,]\s*{_WORDS}", "email " + _SHORT),
     (rf"(?:send|write|drop|shoot)\s+(?:an?\s+|the\s+)?(?P<how>{_WA}(?:\s+{_MSG})?|{_MSG})\s+to\s+{_WHO}(?:\s+(?:on|in|via)\s+(?P<via>{_WA}))?(?:{_SAYING}{_WORDS})?", ""),
     (rf"send\s+{_WHO}\s+an?\s+(?P<how>{_WA}(?:\s+{_MSG})?|{_MSG})(?:\s+(?:on|in|via)\s+(?P<via>{_WA}))?(?:{_SAYING}{_WORDS})?", ""),
     (rf"(?P<how>{_WA}|{_MSG})\s+{_WHO}(?:\s+(?:on|in|via)\s+(?P<via>{_WA}))?{_SAYING}{_WORDS}", ""),
@@ -76,7 +83,9 @@ def sending(text: str) -> Send | None:
         if _NOT.search(about):  # what the message says may well be about a task
             return None
         said = f"{found.get('how') or ''} {found.get('via') or ''}"
+        short = how.endswith(_SHORT) or how == "call"
+        how = how.removesuffix(_SHORT).strip()
         if not how:
             how = "whatsapp" if re.search(_WA, said, re.I) else "message"
-        return Send(how, found["who"].strip(), words)
+        return Send(how, found["who"].strip(), words, short)
     return None

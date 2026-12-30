@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from eva.core.assistant.sending import Send, sending
@@ -30,7 +32,10 @@ from eva.core.assistant.sending import Send, sending
     ],
 )  # fmt: skip
 def test_who_and_what(said, how, who, words):
-    assert sending(said) == Send(how, who, words)
+    found = sending(said)
+    assert found is not None
+    assert replace(found, only_if_known=False) == Send(how, who, words)
+    assert found.only_if_known is (how == "call" or f"{who}:" in said)
 
 
 @pytest.mark.parametrize(

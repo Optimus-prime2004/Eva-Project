@@ -6,11 +6,10 @@ from array import array
 from collections.abc import Callable
 from pathlib import Path
 
-from eva.core.voice.owner import Print
+from eva.core.voice.owner import PART, Print, unit
 from eva.core.voice.ports import RATE, VoiceError, VoiceProblem
 from eva.infra.speech.client import Host
 
-_ENOUGH = 8 * 2 * RATE  # bytes: more than eight seconds tells no more
 _LEAST = RATE // 2  # bytes: a quarter of a second tells nothing
 
 
@@ -25,10 +24,10 @@ class SpeakerPrints:
     def print_of(self, pcm: bytes, canceled: Callable[[], bool]) -> Print:
         if len(pcm) < _LEAST:
             raise VoiceError(VoiceProblem.NOTHING_HEARD)
-        _, found = self._host.ask({"do": "print"}, pcm[:_ENOUGH], canceled)
+        _, found = self._host.ask({"do": "print"}, pcm[:PART], canceled)
         if len(found) < 4 or len(found) % 4:
             raise VoiceError(VoiceProblem.FAILED)
-        return tuple(array("f", found))
+        return unit(array("f", found))  # what counts is the direction, not the size
 
 
 def speaker_prints(home: Path, host: Host) -> SpeakerPrints | None:

@@ -79,6 +79,7 @@ _FLAT_MOVES = frozenset(
     {OrbState.PROCESSING, OrbState.WAITING, OrbState.SUCCESS, OrbState.LISTENING, OrbState.SPEAKING}
 )
 SUCCESS_SECONDS = 0.9
+REST_MS = 10_000  # nothing drawn for so long: the graphics driver isn't needed
 
 
 @dataclass
@@ -91,7 +92,29 @@ class Look:
 
 
 class _Watcher(QObject):
+    """What all cores have in common: the owner's choices, and when the last one moved."""
+
     changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._drawn = 0.0
+        self._rest = QTimer(self)
+        self._rest.setSingleShot(True)
+        self._rest.setTimerType(Qt.TimerType.VeryCoarseTimer)
+        self._rest.timeout.connect(self._rested)
+
+    def drew(self) -> None:
+        self._drawn = time.perf_counter()
+        if not self._rest.isActive():
+            self._rest.start(REST_MS)
+
+    def _rested(self) -> None:
+        left = REST_MS - round((time.perf_counter() - self._drawn) * 1000)
+        if left > 0:
+            self._rest.start(max(1000, left))
+        else:
+            CoreModel.let_go()
 
 
 class Orb(QWidget):
@@ -182,12 +205,18 @@ class Orb(QWidget):
 
     def is_solid(self) -> bool:
         """Whether this one is drawn in three dimensions."""
-        return self._renderer() is not None
+        return self._solid()
 
     # -- when to move ---------------------------------------------------------------------------
 
     def _quiet(self) -> bool:
         return self._reduce_motion or Orb.look.quality == "still"
+
+    def _solid(self) -> bool:
+        """As ``_renderer``, without making one that was let go."""
+        if self._size < SOLID_FROM or theme.high_contrast_active():
+            return False
+        return Renderer.usable() or Renderer.shared() is not None
 
     def _renderer(self) -> Renderer | None:
         if self._size < SOLID_FROM or theme.high_contrast_active():
@@ -211,7 +240,7 @@ class Orb(QWidget):
             self._pace()
 
     def _moves(self) -> bool:
-        if self._renderer() is not None:
+        if self._solid():
             return True  # until it has settled; the model says when
         return self._state in _FLAT_MOVES and not (
             self._state is OrbState.SUCCESS and self._phase >= SUCCESS_SECONDS
@@ -219,10 +248,8 @@ class Orb(QWidget):
 
     def _pace(self) -> None:
         """60 pictures a second for short changes, 30 while something goes on, 15 to save power."""
-        if Orb.look.saver:
-            wait = 66
-        else:
-            wait = 16 if self._renderer() is not None and self._model.lively else 33
+        lively = self._solid() and self._model.lively
+        wait = 66 if Orb.look.saver else 16 if lively else 33
         if self._timer.interval() != wait or not self._timer.isActive():
             # Windows rounds a coarse 33 ms up to about 47: 21 pictures a second instead of 30.
             fine = Qt.TimerType.CoarseTimer if Orb.look.saver else Qt.TimerType.PreciseTimer
@@ -233,7 +260,7 @@ class Orb(QWidget):
         now = time.perf_counter()
         passed, self._last = min(0.1, now - self._last), now
         self._phase += passed
-        if self._renderer() is None:
+        if not self._solid():
             if not self._moves():
                 self._timer.stop()
         elif self._model.step(passed, theme.active_tokens().core):
@@ -293,15 +320,18 @@ class Orb(QWidget):
         except NoGraphicsError:
             return None
         self._learn(time.perf_counter() - began)
+        if Orb._watcher is not None:
+            Orb._watcher.drew()
         return picture
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
         painter = QPainter(self)
-        renderer = self._renderer()
-        if renderer is not None and (self._stale or self._picture is None):
-            self._picture = self._draw_solid(renderer)
+        solid = self._solid()
+        if solid and (self._stale or self._picture is None):
+            renderer = self._renderer()
+            self._picture = None if renderer is None else self._draw_solid(renderer)
             self._stale = False
-        if renderer is not None and self._picture is not None:
+        if solid and self._picture is not None:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(QRectF(0, 0, self._size, self._size), self._picture)
         else:

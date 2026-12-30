@@ -43,6 +43,19 @@ def message_length(text: str) -> int:
     return len(_squeezed(text))
 
 
+def without_long_gaps(text: str) -> str:
+    """At most two empty lines in a row, and no run of more than 200 blanks. The length of a message
+    is counted without them, and thousands of them made the rules take minutes."""
+    if len(text) <= MAX_INPUT:
+        return text
+    lines, empty = [], 0
+    for line in text.splitlines():
+        empty = empty + 1 if not line.strip() else 0
+        if empty <= 2:
+            lines.append(re.sub(r"[^\S\n]{200,}", " " * 200, line) if line.strip() else "")
+    return "\n".join(lines)
+
+
 def _squeezed(text: str) -> str:
     return " ".join(text.split())
 

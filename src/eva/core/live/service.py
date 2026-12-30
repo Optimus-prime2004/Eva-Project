@@ -2,7 +2,8 @@
 
 Off until the owner switches it on with Windows Hello. Then each question goes to one named service
 and tells it only the words shown in the answer. Nothing goes out while Eva is paused or locked, in
-Private mode or in a workspace, and never a secret or something from the owner's contacts.
+Private mode, in a temporary conversation or in a workspace, and never a secret or something from
+the owner's contacts.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from urllib.parse import unquote_plus
 from zoneinfo import ZoneInfo
 
 from eva.core.ai.secrets import is_sensitive
@@ -27,6 +29,9 @@ OFF = (
 PRIVATE = "Private mode is on, so I don't look anything up online."
 IN_WORKSPACE = (
     "A workspace is open in this conversation, so I don't look anything up online. Close it first."
+)
+TEMPORARY = (
+    "This is a temporary conversation, so nothing of it goes online. Start a normal one first."
 )
 PERSONAL = "That names something private, so I won't send it to a website."
 LASTS = {
@@ -64,7 +69,7 @@ class LiveService:
         place = self._place()
         return replace(wanted, words=place) if place else None
 
-    def refusal(self, wanted: Look, *, in_workspace: bool) -> str:
+    def refusal(self, wanted: Look, *, in_workspace: bool, temporary: bool = False) -> str:
         """Why it isn't looked up, or "". Asked again before the answer is shown."""
         if not self._allowed():
             return OFF
@@ -72,11 +77,14 @@ class LiveService:
             return PRIVATE
         if in_workspace:
             return IN_WORKSPACE
+        if temporary:
+            return TEMPORARY
         if wanted.words and wanted.kind != "money" and self._personal(wanted.words):
             return PERSONAL
         return ""
 
     def _personal(self, words: str) -> bool:
+        words = unquote_plus(words)  # an address can spell a name as "ravi%20kumar"
         if is_sensitive(words) or re.search(r"[^\s@]+@[^\s@]+\.\w|(?:\d[\s-]?){8,}", words):
             return True
         low = f" {' '.join(re.findall(r'[^\W_]+', words.casefold()))} "
@@ -84,7 +92,8 @@ class LiveService:
             for name in (contact.name, *contact.aliases):
                 plain = " ".join(re.findall(r"[^\W_]+", name.casefold()))
                 # One common word, like "Rose", is no reason: a whole name is.
-                if " " in plain and f" {plain} " in low:
+                turned = " ".join(reversed(plain.split()))  # "Kumar, Ravi"
+                if " " in plain and (f" {plain} " in low or f" {turned} " in low):
                     return True
         return False
 

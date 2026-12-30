@@ -7,10 +7,12 @@ address is then used, so a name can't lead there in a second try.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -25,7 +27,14 @@ SECONDS = 12.0
 _HOPS = 4
 _TEXT = ("application/json", "text/html", "text/plain", "application/xhtml+xml",
          "application/problem+json")  # fmt: skip
+TOO_SLOW = "That took too long, so I stopped."
+# A network may translate these to addresses inside it (RFC 6052), so they don't count as public.
+_TRANSLATED = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 NOT_REACHED = "I couldn't reach that service. Check the internet connection and try again."
+
+
+def _public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return address.is_global and not any(address in network for network in _TRANSLATED)
 
 
 def public_address(host: str) -> str:
@@ -34,7 +43,7 @@ def public_address(host: str) -> str:
         found = {str(i[4][0]) for i in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
     except OSError:
         raise LiveError(NOT_REACHED) from None
-    if not found or not all(ipaddress.ip_address(a).is_global for a in found):
+    if not found or not all(_public(ipaddress.ip_address(a)) for a in found):
         raise LiveError("That address isn't on the public internet, so I don't open it.")
     return sorted(found, key=lambda a: ":" in a)[0]
 
@@ -58,19 +67,62 @@ class _Pinned(http.client.HTTPSConnection):
 type Get = Callable[[str, str], tuple[int, dict[str, str], bytes]]
 
 
-def _get(host: str, target: str) -> tuple[int, dict[str, str], bytes]:
-    end = time.monotonic() + SECONDS
-    connection = _Pinned(host, public_address(host), ssl.create_default_context())
+class _Fetch:
+    """One request on a thread of its own. Whoever waits for it can leave at any moment: a service
+    that sends a byte now and then would otherwise hold it, and every later question, for as long
+    as it likes."""
+
+    def __init__(self, host: str, target: str) -> None:
+        self._host, self._target = host, target
+        self._connection: _Pinned | None = None
+        self._left = False
+        self._result: tuple[int, dict[str, str], bytes] | Exception = LiveError(NOT_REACHED)
+        self._thread = threading.Thread(target=self._run, name="eva-fetch", daemon=True)
+
+    def _run(self) -> None:
+        try:
+            self._connection = _Pinned(
+                self._host, public_address(self._host), ssl.create_default_context()
+            )
+            self._result = _ask(self._connection, self._target, lambda: self._left)
+        except Exception as problem:
+            self._result = problem
+
+    def wait(self, end: float, canceled: Callable[[], bool]) -> tuple[int, dict[str, str], bytes]:
+        self._thread.start()
+        while self._thread.is_alive():
+            self._thread.join(0.05)
+            stopped = canceled()
+            if stopped or (time.monotonic() > end and self._thread.is_alive()):
+                self._leave()
+                raise LiveError("Stopped." if stopped else TOO_SLOW)
+        if isinstance(self._result, Exception):
+            raise self._result
+        return self._result
+
+    def _leave(self) -> None:
+        self._left = True
+        connection = self._connection
+        if connection is not None and isinstance(sock := connection.sock, socket.socket):
+            # Not the secure socket's own way out, which would wait for the other side.
+            with contextlib.suppress(OSError):
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+
+def _ask(
+    connection: _Pinned, target: str, left: Callable[[], bool]
+) -> tuple[int, dict[str, str], bytes]:
     try:
+        connection.connect()
+        if left():  # while connecting: nothing is asked any more
+            raise LiveError("Stopped.")
         headers = {"User-Agent": "personal-assistant/1.0", "Accept": ", ".join(_TEXT)}
         connection.request("GET", target, headers=headers)
         answer = connection.getresponse()
         parts, size = [], 0
-        while (part := answer.read(65536)) and size < LONGEST:
+        while not left() and (part := answer.read1(65536)) and size < LONGEST:
             size += len(part)
             parts.append(part)
-            if time.monotonic() > end:
-                raise LiveError("That took too long, so I stopped.")
         facts = {k.casefold(): v for k, v in answer.getheaders()}
         return answer.status, facts, b"".join(parts)[:LONGEST]
     except (OSError, http.client.HTTPException) as problem:
@@ -82,9 +134,12 @@ def _get(host: str, target: str) -> tuple[int, dict[str, str], bytes]:
 
 
 def fetcher(
-    hosts: tuple[str, ...], canceled: Callable[[], bool], get: Get = _get
+    hosts: tuple[str, ...], canceled: Callable[[], bool], get: Get | None = None
 ) -> Callable[[str], bytes]:
-    """``hosts``: the only ones it goes to. Empty: any public site, for a page the owner named."""
+    """``hosts``: the only ones it goes to. Empty: any public site, for a page the owner named.
+    Everything it fetches together has ``SECONDS``."""
+    end = time.monotonic() + SECONDS
+    get = get or (lambda host, target: _Fetch(host, target).wait(end, canceled))
 
     def fetch(url: str) -> bytes:
         for _ in range(_HOPS):

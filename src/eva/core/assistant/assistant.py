@@ -15,7 +15,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from eva.core.ai.dialogue import (
@@ -59,10 +59,10 @@ from eva.core.assistant.desktop import (
     desktop,
     search_here,
 )
-from eva.core.assistant.errands import Errands
+from eva.core.assistant.errands import NO_CALLS, Errands, unknown_person
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.followups import more_or_less, once_more, only_asked
-from eva.core.assistant.interpreter import MAX_INPUT, message_length
+from eva.core.assistant.interpreter import MAX_INPUT, message_length, without_long_gaps
 from eva.core.assistant.phrases import (
     answer_in_english,
     doubtful,
@@ -84,7 +84,7 @@ from eva.core.assistant.planning import (
     planned,
 )
 from eva.core.assistant.plans import SETUP, PlanAnswers
-from eva.core.assistant.sending import sending
+from eva.core.assistant.sending import Send, sending
 from eva.core.assistant.small_talk import ANSWERS, small_talk, there
 from eva.core.assistant.sorting import sort_ask, worth_sorting
 from eva.core.assistant.steps import DO, Step, error, split
@@ -132,6 +132,7 @@ SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you appro
 NO_APP = "I can't find that program on this PC. You can add it under Settings, Programs."
 ONLY_OPENS = "I can open and close programs, but not remove them. Say which one to close."
 BROWSER_LASTS = timedelta(minutes=10)
+LEVEL_LASTS = timedelta(minutes=2)
 _CLOSES = re.compile(
     r"\b(?:close|kill|quit|exit|uninstall|shut|remove|delete|terminate|get rid of|mood[ui]\w*|"
     r"niru[th]+[ui]\w*|(?:stop|off) pann\w*)\b|"
@@ -241,7 +242,8 @@ class Assistant:
         self._browser = "", datetime.min  # the one last asked for here, and when
         self._day_asked: datetime | None = None  # when the message before this asked for the day
         self._brief: tuple[bool, Language, list[str]] = (False, Language.ENGLISH, USUAL)
-        self._level = ""  # volume or brightness, whichever was changed last here
+        # Volume or brightness, whichever was changed last here, and when.
+        self._level, self._level_at = "", datetime.min.replace(tzinfo=UTC)
         self._said = ""  # Eva's last answer, for "what did you say?"
         self._plans = plans
         self._apps = apps
@@ -304,6 +306,7 @@ class Assistant:
     # -- a message ----------------------------------------------------------------------------
 
     def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        text = without_long_gaps(text)
         if self._said and once_more(text) and not (
             self._commands.awaiting_answer or self._context().paused
         ):  # fmt: skip
@@ -314,7 +317,10 @@ class Assistant:
 
     def _submit(self, text: str, origin: Origin) -> Turn:
         self.interrupt()
-        if (whole := more_or_less(text, self._level)) and not self._commands.awaiting_answer:
+        last, self._level = self._level, ""  # only the very next message can mean it
+        if self._context().now - self._level_at > LEVEL_LASTS:
+            last = ""
+        if (whole := more_or_less(text, last)) and not self._commands.awaiting_answer:
             text = whole
         if (turn := self._commands.answered(text)) is not None:
             return turn
@@ -390,6 +396,8 @@ class Assistant:
             return self._known(intent, text)
         if (how := _WRITES.get(intent)) is not None:
             return self._whom(how, origin, unsure=_unsure(text))
+        if intent is Intent.CALL:
+            return Turn(NO_CALLS, NOT_AVAILABLE_LABEL)
         if (missing := NOT_YET.get(intent)) is not None:
             return Turn(missing.reply, NOT_AVAILABLE_LABEL)
         if (hint := HOW.get(intent)) is not None:
@@ -426,14 +434,37 @@ class Assistant:
         if (send := sending(text)) is not None:
             if ctx.paused:
                 return Turn(PAUSED_REPLY)
-            return self._errands.send(send, origin, doubtful=_unsure(text))
+            turn = self._errands.send(send, origin, doubtful=_unsure(text))
+            if turn is not None or send.only_if_known:
+                return turn if turn is not None else self._by_other_feature(text, origin)
+            return self._write_anyway(send, text, origin)
+        return self._by_other_feature(text, origin)
+
+    def _write_anyway(self, wanted: Send, text: str, origin: Origin) -> Turn:
+        """A mail to somebody Eva doesn't know can still be written, for the owner to copy."""
+        model = self.model
+        if wanted.how != "email" or model is None or self._attached is not None:
+            return Turn(unknown_person(wanted.who))
+        return self._commands.ask_first(
+            f"I don't have {wanted.who} in your contacts. Shall I just write the text, for you to "
+            "copy? Say yes or no.",
+            lambda: Turn("", job=self._chat(text, origin, model, Intent.CONVERSATION)),
+        )
+
+    def _by_other_feature(self, text: str, origin: Origin) -> Turn | None:
+        ctx = self._context()
         if (look := asking(text)) is not None:
             return self._look(look)
         if (trip := booking(text, ctx.now, ctx.zone)) is not None:
             if ctx.paused:
                 return Turn(PAUSED_REPLY)
             return self._errands.book(trip, origin, doubtful=_unsure(text))
-        if (offers := options(text)) is not None:
+        if isinstance(offers := options(text), str):
+            return Turn(
+                f'I can\'t tell which number is the price in "{offers}". Write the price with ₹ in '
+                "front, for example ₹4,500."
+            )
+        if offers is not None:
             return Turn(compared(offers), TYPED_OFFERS)
         text = in_one_script(text)
         plan = planned(text, ctx.now, ctx.zone)
@@ -522,7 +553,7 @@ class Assistant:
     def _exactly(self, wanted: Desktop, app: App | None) -> ActionProposal:
         match wanted:
             case Level(what, to, by):
-                self._level = what
+                self._level, self._level_at = what, self._context().now
                 return self._pc.level(what, to, by)
             case Mute(on):
                 return self._pc.mute(on)
@@ -741,7 +772,9 @@ class Assistant:
 
     def _not_online(self, wanted: Look) -> str:
         try:
-            return self._live.refusal(wanted, in_workspace=self._attached is not None)
+            return self._live.refusal(
+                wanted, in_workspace=self._attached is not None, temporary=self.temporary
+            )
         except LockedError:
             return SETUP_FOR_LIVE
 

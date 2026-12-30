@@ -24,12 +24,18 @@ _KINDS = {
     "movie": r"\b(?:movies?|cinema|films?|padam)\b|படம்|படத்து|சினிமா",
 }
 _WANTED = re.compile(
-    r"\b(?:book|reserve|tickets?)\b|\bbooking\s+(?:pann|sei)|டிக்கெட்|புக்\s+(?:பண்|செய்)|முன்பதிவு", re.I
+    r"(?:^|\b(?:to|and|please|me|us|you|let'?s|just|now)\s+)(?:book|reserve)\b|"
+    r"\b(?:book|booking|reserve|reservation)\s+(?:pann|sei|venu|vend)|"
+    r"\b(?:want|need|get|buy)\b.*\btickets?\b|\btickets?\s+(?:to|from|for)\b|"
+    r"\btickets?\b.*\b(?:venu|vend|vaang|edu)|டிக்கெட்|புக்\s+(?:பண்|செய்)|முன்பதிவு",
+    re.I,
 )
 _OTHER = re.compile(  # a question, or about a booking there is already
     r"\b(?:a|an|the|this|that|my|read|good)\s+book\b|"
     r"^(?:how|why|what|when|where|who|which|is|are|did|do|does|have|has|can i|should|remind)\b|"
-    r"\b(?:cancel|refund|booked|already|reminder|note|to-?do|calendar)\b",
+    r"\b(?:cancel|refund|booked|already|reminder|note|to-?do|calendar|list|was|were|"
+    r"function|method|code|script|program|app|web\s?site|page|api|class|database|sql|query|"
+    r"project|report|essay|story|poem|explain|write|design)\b",
     re.I,
 )
 _NUMBERS = {
@@ -49,16 +55,16 @@ _DAYS = {
     "நாளை": "tomorrow", "innaiku": "today", "innaikku": "today", "tonight": "today",
     "இன்னைக்கு": "today", "இன்று": "today",
 }  # fmt: skip
-_NAME = r"([^\W\d_]+(?:\s(?!(?:to|on|for|from|in|next|by|at|today|tomorrow|and|with)\b)[^\W\d_]+)?)"
+_NAME = r"([^\W\d_]{1,40}(?:\s(?!(?:to|on|for|from|in|next|by|at|today|tomorrow|and|with)\b)[^\W\d_]{1,40})?)"  # noqa: E501
 _FROM = (
     re.compile(rf"\bfrom\s+{_NAME}", re.I),
-    re.compile(r"([^\W\d_]+?)\s*-?\s*(?:la|le)?\s*(?:irundhu|irunthu|irundu)\b", re.I),
-    re.compile(r"(\S+?)(?:யிலிருந்து|விலிருந்து|இலிருந்து|ல\s+இருந்து|லிருந்து)"),
+    re.compile(r"\b([^\W\d_]{1,40}?)\s*-?\s*(?:la|le)?\s*(?:irundhu|irunthu|irundu)\b", re.I),
+    re.compile(r"(?<!\S)(\S{1,40}?)(?:யிலிருந்து|விலிருந்து|இலிருந்து|ல\s+இருந்து|லிருந்து)"),
 )  # fmt: skip
 _TO = (
     re.compile(rf"\bto\s+{_NAME}", re.I),
-    re.compile(r"\b([^\W\d_]+?)(?:\s*-?\s*(?:ku|kku|uku|ukku))\b", re.I),
-    re.compile(r"([^\s\d]+?)(?:வுக்கு|உக்கு|ுக்கு|க்கு)(?=\s|$)"),
+    re.compile(r"\b([^\W\d_]{1,40}?)(?:\s*-?\s*(?:ku|kku|uku|ukku))\b", re.I),
+    re.compile(r"(?<!\S)([^\s\d]{1,40}?)(?:வுக்கு|உக்கு|ுக்கு|க்கு)(?=\s|$)"),
 )
 _IN = re.compile(rf"\b(?:in|at|near)\s+{_NAME}", re.I)
 _NO_PLACE = re.compile(
@@ -67,9 +73,10 @@ _NO_PLACE = re.compile(
     re.I,
 )
 _TITLE = (
+    re.compile(r"(?:tickets?\s+(?:for|to)|book)\s+(?:the\s+)?(.{1,80}?)\s+(?:movie|film|padam)\b", re.I),  # noqa: E501
     re.compile(r"(?:movie|film)\s+(?:called\s+)?[\"'\u201c]?([^\"'\u201d]+?)[\"'\u201d]?(?=\s+(?:in|on|at|for|today|tomorrow)\b|$)", re.I),  # noqa: E501
-    re.compile(r"(?:tickets?\s+(?:for|to)|book)\s+(?:the\s+)?(.+?)\s+(?:movie|film|padam)\b", re.I),
 )  # fmt: skip
+_NO_TITLE = re.compile(r"(?:for|at|in|on|to|from|today|tonight|tomorrow|tickets?)\b", re.I)
 _PLAIN = re.compile(r"(?:\d+|a|the|some|me|tickets?|two|three|four|movie|\s)+", re.I)
 
 
@@ -94,12 +101,13 @@ def booking(text: str, now: datetime, zone: str) -> Trip | None:
         return None
     trip = Trip(kind, on=_day(asked, now, zone), people=_people(asked))
     if kind in ("hotel", "movie"):
-        title = next((m[1].strip() for p in _TITLE if (m := p.search(asked))), "")
+        titles = (m[1].strip() for p in _TITLE if (m := p.search(asked)))
+        title = next((t for t in titles if not (_PLAIN.fullmatch(t) or _NO_TITLE.match(t))), "")
         return replace(
             trip,
             to=_place(asked, (_IN,)),
             nights=_count(_NIGHTS.search(asked)) if kind == "hotel" else None,
-            title=title if kind == "movie" and not _PLAIN.fullmatch(title) else "",
+            title=title if kind == "movie" else "",
         )
     return replace(trip, origin=_place(asked, _FROM), to=_place(asked, _TO))
 
@@ -163,6 +171,17 @@ def next_question(trip: Trip) -> tuple[str, str] | None:
     return None
 
 
+_ONLY_NUMBER = re.compile(
+    rf"(?:(?:for|just|only|we|we're|there|are|it's|its|is|naanga|namma)\s+)*{_NUMBER}"
+    r"(?:\s*(?:of|us|people|persons?|passengers?|adults?|guests?|tickets?|seats?|nights?|days?|"
+    r"naal|per|pe?ru?kk?u|peru|only|please|mattum|dhaan|thaan|பேர்|பேருக்கு|பேரு|டிக்கெட்|நாள்|இரவு|மட்டும்))*",
+    re.I,
+)
+_ME_AND_ONE = re.compile(
+    r"(?:(?:for|just)\s+)?(?:me\s+and\s+(?:my\s+)?[^\W\d_]+|[^\W\d_]+\s+and\s+(?:me|i))", re.I
+)
+
+
 def filled(trip: Trip, field: str, text: str, now: datetime, zone: str) -> Trip | None:
     """None: that was no answer to it."""
     said = " ".join(text.split()).strip(" .!?")
@@ -170,8 +189,7 @@ def filled(trip: Trip, field: str, text: str, now: datetime, zone: str) -> Trip 
         day = _day(said, now, zone)
         return None if day is None else replace(trip, on=day)
     if field in ("people", "nights"):
-        found = re.search(rf"\b{_NUMBER}\b", said, re.I)
-        number = _count(found) if len(said) <= 40 else None
+        number = 2 if _ME_AND_ONE.fullmatch(said) else _count(_ONLY_NUMBER.fullmatch(said))
         if number is None:
             return None
         return replace(trip, people=number) if field == "people" else replace(trip, nights=number)
@@ -182,6 +200,8 @@ def filled(trip: Trip, field: str, text: str, now: datetime, zone: str) -> Trip 
         return replace(trip, wishes="" if nothing else said[:120])
     if not said or len(said) > 60 or "?" in text:
         return None
+    if field != "title" and (len(said.split()) > 5 or re.search(r"\d", said)):
+        return None  # no place is called that
     said = re.sub(r"^(?:from|to|in)\s+", "", said, flags=re.I)
     said = said[:1].upper() + said[1:]
     match field:
@@ -230,10 +250,12 @@ def too_late(trip: Trip, now: datetime, zone: str) -> bool:
 # -- offers the owner typed ------------------------------------------------------------------------
 
 _COMPARE = re.compile(r"^\s*compare\b\s*(?:these|the)?\s*(?:options|prices|offers|tickets|flights|trains|buses|hotels)?\s*:?\s*(?P<list>.+)$", re.I | re.S)  # fmt: skip  # noqa: E501
-_PRICE = re.compile(
-    r"(?:₹|rs\.?|inr)\s*(\d[\d,]*)|\b(\d[\d,]*)\s*(?:₹|rs\b|rupees|inr|/-)|\b(\d{1,3}(?:,\d{2,3})+|\d{3,6})\b(?!\s*(?:h|m)\b)",
-    re.I,
+_MARKED = (
+    re.compile(r"(?:₹|\brs\.?|\binr)\s*(\d[\d,]{0,9})", re.I),
+    re.compile(r"\b(\d[\d,]{0,9})\s*(?:₹|rs\b|rupees\b|inr\b|/-)", re.I),
 )
+_BARE = re.compile(r"(?<![\w-])(\d{1,3}(?:,\d{2,3})+|\d{3,6})\b(?!\s*(?:h|m)\b)", re.I)
+_CODE = re.compile(r"\b(?:[A-Z]{2}|\d[A-Z]|[A-Z]\d)[ -]?\d{2,4}\b")  # a flight number
 _TIME = re.compile(r"\b(\d{1,2})\s*h(?:ours?|rs?)?(?:\s*(\d{1,2})\s*m?(?:in\w*)?)?\b|\b(\d{1,3})\s*min\w*\b", re.I)  # fmt: skip  # noqa: E501
 
 
@@ -244,25 +266,47 @@ class Option:
     minutes: int | None = None
 
 
-def options(text: str) -> list[Option] | None:
-    """Two offers or more, one on a line or with semicolons. None: it isn't such a list."""
+def _price(line: str) -> tuple[int, tuple[int, int]] | None:
+    """The one number that is the price, and where it stands. None: none, or more than one could
+    be: then it is the owner who says which."""
+    found = {m.span(1): (m[1], m.span()) for form in _MARKED for m in form.finditer(line)}
+    if not found:
+        codes = [m.span() for m in _CODE.finditer(line)]
+        found = {
+            m.span(1): (m[1], m.span()) for m in _BARE.finditer(line)
+            if not any(a < m.end() and m.start() < b for a, b in codes)
+        }  # fmt: skip
+    if len(found) != 1:
+        return None
+    [(number, span)] = found.values()
+    return int(number.replace(",", "")), span
+
+
+def options(text: str) -> list[Option] | str | None:
+    """Two offers or more, one on a line or with semicolons. None: it isn't such a list. Words: the
+    first line whose price isn't clear."""
     found = _COMPARE.match(text)
     if found is None:
         return None
     result: list[Option] = []
-    for line in re.split(r"[;\n]", found["list"]):
+    unclear = ""
+    lines = [line for line in re.split(r"[;\n]", found["list"]) if line.strip()]
+    for line in lines:
         time = _TIME.search(line)
         rest = line if time is None else line[: time.start()] + " " + line[time.end() :]
-        price = _PRICE.search(rest)
+        price = _price(rest)
         if price is None:
+            unclear = unclear or (line.strip() if re.search(r"\d{3}", line) else "")
             continue
-        name = (rest[: price.start()] + " " + rest[price.end() :]).strip(" -,:.*•\t")
+        cost, (start, end) = price
+        name = (rest[:start] + " " + rest[end:]).strip(" -,:.*•\t")
         minutes = None
         if time is not None:
             minutes = int(time[3]) if time[3] else int(time[1]) * 60 + int(time[2] or 0)
-        cost = int(next(g for g in price.groups() if g).replace(",", ""))
         name = " ".join(name.split())[:60] or f"Offer {len(result) + 1}"
         result.append(Option(name, cost, minutes))
+    if unclear and len(lines) >= 2:
+        return unclear[:80]
     return result if len(result) >= 2 else None
 
 

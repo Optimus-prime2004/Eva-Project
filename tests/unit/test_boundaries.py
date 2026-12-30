@@ -73,6 +73,7 @@ READS_ADDRESSES = (
     SRC / "core" / "policy" / "web.py",
     SRC / "core" / "policy" / "message.py",
     SRC / "core" / "live" / "sources.py",
+    SRC / "core" / "live" / "service.py",
     SRC / "core" / "mail" / "accounts.py",
 )
 
