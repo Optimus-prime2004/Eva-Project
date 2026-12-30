@@ -45,10 +45,10 @@ tg | innaiku date enna | time:
 tg | laptop la charge evlo meedhi irukku | system:
 tg | memory evlo free ah irukku | system:
 tg | arai mani neram focus mode podu | focus:30
-tg | nee yaaru | talk:
-tg | bore adikuthu oru joke sollu | talk:
+tg | nee yaaru | quiet:
+tg | bore adikuthu oru joke sollu | quiet:
 tg | arasu nu oru file irukka paaru | find:arasu
-tg | adha pannadha, vidu | none:
+tg | adha pannadha, vidu | quiet:
 ta | சத்தம் கம்மியா இருக்கு, கொஞ்சம் கூட்டு | pc:Set the volume to 50%
 ta | திரை ரொம்ப வெளிச்சமா இருக்கு | pc:Set the brightness to 60%
 ta | பாட்டை நிறுத்து | pc:Play or pause the media
@@ -63,4 +63,4 @@ ta | இன்னைக்கு என்ன திட்டம் | agenda:
 ta | முடிக்காத வேலை என்ன இருக்கு | pending:
 ta | இப்போ மணி என்ன | time:
 ta | பேட்டரி எவ்வளவு இருக்கு | system:
-ta | ஒரு நல்ல புத்தகம் சொல்லு | talk:
+ta | ஒரு நல்ல புத்தகம் சொல்லு | quiet:
