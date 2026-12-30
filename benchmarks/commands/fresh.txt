@@ -1,0 +1,81 @@
+# Held out: written on 2026-12-30 before the work on spoken Tanglish began, and scored once, when it was finished.
+tg | konjam spotify start pannunga | app:Spotify
+tg | enakku excel thevai, open pannu | app:Microsoft Excel
+tg | Eva chrome ah thirandhu vidu | app:Google Chrome
+tg | notepad thirakkanum | app:Notepad
+tg | word file onnu ezhudhanum, word open pannu | app:Microsoft Word
+tg | calculator konjam open pannen | app:Calculator
+tg | whatsapp ah open panni vidu | app:WhatsApp
+tg | antigravity start pannunga | app:Antigravity IDE
+tg | edge browser open pannu | app:Microsoft Edge
+tg | file explorer ah open pannunga | app:File Explorer
+tg | VS Code thorandhu vai | app:VS Code
+tg | sound romba kammi ah irukku, konjam kootu | pc:Set the volume to 50%
+tg | volume ah 60 percent ku maathu | pc:Set the volume to 60%
+tg | satham konjam kuraikkanum | pc:Set the volume to 30%
+tg | sound ah off pannu | pc:Mute the sound
+tg | mute ah eduthudu | pc:Unmute the sound
+tg | screen brightness konjam yethu | pc:Set the brightness to 80%
+tg | velicham konjam kuraichidu | pc:Set the brightness to 60%
+tg | indha paattu vendam adutha paattu ku po | pc:Go to the next track
+tg | munnadi paattu ku po | pc:Go to the previous track
+tg | paattu konjam pause pannu | pc:Play or pause the media
+tg | spotify ah close pannidu | pc:Close Spotify
+tg | word window ah minimise pannunga | pc:Minimise Microsoft Word
+tg | display settings open pannu | pc:Open Display settings
+tg | wifi settings page kaattu | pc:Open Wi-Fi settings
+tg | youtube la AR Rahman songs podu | web:YouTube AR Rahman songs
+tg | youtube la tamil comedy search pannunga | web:YouTube tamil comedy
+tg | google la train timing paaru | web:Google train timing
+tg | google la java interview questions thedu | web:Google java interview questions
+tg | github open pannu | web:GitHub
+tg | github la react projects thedu | web:GitHub react projects
+tg | youtube ku po | web:YouTube
+tg | naalaiku kaalaila 7 manikku walking poga nyabagam paduthu | reminder:walking@2026-12-22T07:00
+tg | innaiku saayangalam 6 manikku milk vaanga remind pannu | reminder:milk@2026-12-21T18:00
+tg | naalaiku 10 manikku office meeting nu reminder vai | reminder:meeting@2026-12-22T10:00
+tg | innum 20 nimishathula adupu off panna sollu | reminder:adupu@2026-12-21T08:50
+tg | innum oru mani nerathula thanni kudikka remind pannu | reminder:thanni@2026-12-21T09:30
+tg | naalaiku night 9 manikku amma ku call panna remind pannu | reminder:call@2026-12-22T21:00
+tg | tablet podanum nu night 8 manikku nyabagam paduthu | reminder:tablet@2026-12-21T20:00
+tg | naalaiku madhiyam 1 manikku lunch ku poga reminder podu | reminder:lunch@2026-12-22T13:00
+tg | innaiku enna enna velai irukku | pending
+tg | innaiku en schedule enna | agenda
+tg | mani enna aachu | time
+tg | innaiku enna thedhi | time
+tg | laptop la charge evlo irukku | system
+tg | battery evlo percent irukku nu sollu | system
+tg | RAM evlo free ah irukku | system
+tg | report anuppanum nu task la add pannu | task:report
+tg | mutta vaanganum nu todo list la podu | task:mutta
+tg | en task list ah kaattu | show:task
+tg | en notes ellam kaattu | show:note
+tg | ennoda reminders ah kaattu | reminders
+tg | 45 nimisham focus pannanum, timer podu | focus:45
+tg | 20 minutes focus mode start pannu | focus:20
+tg | resume file enga irukku nu thedu | find:resume
+tg | invoice file ah thedi kudu | find:invoice
+tg | calculator vendam, open pannadhe | quiet
+tg | indha reminder vendam vidu | quiet
+tg | ellathayum niruthu | stop
+tg | Eva unna lock pannikko | lock
+ta | குரோம் திற | app:Google Chrome
+ta | கால்குலேட்டரை திறக்கவும் | app:Calculator
+ta | நோட்பேடைத் திற | app:Notepad
+ta | சத்தத்தை கூட்டு | pc:Set the volume to 50%
+ta | சத்தத்தைக் குறை | pc:Set the volume to 30%
+ta | வெளிச்சத்தை அதிகமாக்கு | pc:Set the brightness to 80%
+ta | அடுத்த பாட்டு போடு | pc:Go to the next track
+ta | யூடியூபில் தமிழ் பாடல்கள் தேடு | web:YouTube தமிழ் பாடல்கள்
+ta | கூகுளில் இன்றைய செய்திகள் தேடு | web:Google இன்றைய செய்திகள்
+ta | நாளை காலை 7 மணிக்கு நடைப்பயிற்சி நினைவூட்டு | reminder:நடைப்பயிற்சி@2026-12-22T07:00
+ta | இன்று மாலை 6 மணிக்கு பால் வாங்க நினைவூட்டு | reminder:பால்@2026-12-21T18:00
+ta | 20 நிமிடத்தில் அடுப்பை அணைக்க நினைவூட்டு | reminder:அடுப்பை@2026-12-21T08:50
+ta | நாளை இரவு 9 மணிக்கு அம்மாவை அழைக்க ஞாபகப்படுத்து | reminder:அம்மாவை@2026-12-22T21:00
+ta | இன்று என்ன வேலைகள் உள்ளன | pending
+ta | மணி என்ன ஆச்சு | time
+ta | பேட்டரி எவ்வளவு இருக்கிறது | system
+ta | என் நினைவூட்டல்களைக் காட்டு | reminders
+ta | என் குறிப்புகளைக் காட்டு | show:note
+ta | 30 நிமிடம் கவனம் செலுத்த டைமர் வை | focus:30
+ta | எல்லாவற்றையும் நிறுத்து | stop
