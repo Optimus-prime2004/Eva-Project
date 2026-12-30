@@ -1,0 +1,200 @@
+{
+ "people": 40,
+ "with_a_separate_recording": 31,
+ "milliseconds_for_one_check": 36,
+ "level 1": {
+  "measure": 0.3,
+  "0.7 s": {
+   "owner_missed_percent": 5.38,
+   "stranger_let_in_percent": 2.49,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "1.0 s": {
+   "owner_missed_percent": 1.58,
+   "stranger_let_in_percent": 3.24,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2.0 s": {
+   "owner_missed_percent": 0.32,
+   "stranger_let_in_percent": 4.93,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "3.0 s": {
+   "owner_missed_percent": 0.0,
+   "stranger_let_in_percent": 5.54,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2 s, noisy room: owner_missed_percent": 5.41,
+  "computer voices let in for a person, percent": 2.67,
+  "Tamil speakers let in, percent": 0.88,
+  "owner's recording played back let in, percent": 100.0
+ },
+ "level 2": {
+  "measure": 0.35,
+  "0.7 s": {
+   "owner_missed_percent": 10.13,
+   "stranger_let_in_percent": 0.86,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "1.0 s": {
+   "owner_missed_percent": 3.48,
+   "stranger_let_in_percent": 1.28,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2.0 s": {
+   "owner_missed_percent": 1.58,
+   "stranger_let_in_percent": 2.1,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "3.0 s": {
+   "owner_missed_percent": 0.63,
+   "stranger_let_in_percent": 2.59,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2 s, noisy room: owner_missed_percent": 9.01,
+  "computer voices let in for a person, percent": 0.78,
+  "Tamil speakers let in, percent": 0.27,
+  "owner's recording played back let in, percent": 97.5
+ },
+ "level 3": {
+  "measure": 0.4,
+  "0.7 s": {
+   "owner_missed_percent": 16.77,
+   "stranger_let_in_percent": 0.25,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "1.0 s": {
+   "owner_missed_percent": 7.59,
+   "stranger_let_in_percent": 0.37,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2.0 s": {
+   "owner_missed_percent": 2.53,
+   "stranger_let_in_percent": 0.83,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "3.0 s": {
+   "owner_missed_percent": 1.9,
+   "stranger_let_in_percent": 0.99,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2 s, noisy room: owner_missed_percent": 17.12,
+  "computer voices let in for a person, percent": 0.39,
+  "Tamil speakers let in, percent": 0.04,
+  "owner's recording played back let in, percent": 97.5
+ },
+ "level 4": {
+  "measure": 0.45,
+  "0.7 s": {
+   "owner_missed_percent": 24.37,
+   "stranger_let_in_percent": 0.07,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "1.0 s": {
+   "owner_missed_percent": 13.29,
+   "stranger_let_in_percent": 0.14,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2.0 s": {
+   "owner_missed_percent": 3.16,
+   "stranger_let_in_percent": 0.23,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "3.0 s": {
+   "owner_missed_percent": 2.53,
+   "stranger_let_in_percent": 0.3,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2 s, noisy room: owner_missed_percent": 24.32,
+  "computer voices let in for a person, percent": 0.22,
+  "Tamil speakers let in, percent": 0.0,
+  "owner's recording played back let in, percent": 97.5
+ },
+ "level 5": {
+  "measure": 0.5,
+  "0.7 s": {
+   "owner_missed_percent": 38.61,
+   "stranger_let_in_percent": 0.02,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "1.0 s": {
+   "owner_missed_percent": 20.25,
+   "stranger_let_in_percent": 0.05,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2.0 s": {
+   "owner_missed_percent": 5.06,
+   "stranger_let_in_percent": 0.05,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "3.0 s": {
+   "owner_missed_percent": 3.48,
+   "stranger_let_in_percent": 0.06,
+   "tests": [
+    316,
+    12324
+   ]
+  },
+  "2 s, noisy room: owner_missed_percent": 33.33,
+  "computer voices let in for a person, percent": 0.0,
+  "Tamil speakers let in, percent": 0.0,
+  "owner's recording played back let in, percent": 90.0
+ }
+}
