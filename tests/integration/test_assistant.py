@@ -726,3 +726,12 @@ def test_what_a_model_took_it_for_is_only_proposed(
 def test_a_wrong_form_becomes_a_conversation(pc: EvaCore, text: str, form: tuple[str, str]) -> None:
     turn = sort(pc, text, kind=form[0], what=form[1])
     assert turn is not None and turn.request is None and turn.job is not None
+
+
+def test_a_focus_timer_a_model_suggests_is_asked_about_first(pc: EvaCore) -> None:
+    turn = sort(pc, "focus 45 minutes panna mudiyala da", kind="focus_timer", what="")
+    assert turn is not None and "45 minutes" in turn.reply_text and pc.focus.left(T0) is None
+    assert pc.submit_text("no").did is False and pc.focus.left(T0) is None
+    sort(pc, "focus 45 minutes panna mudiyala da", kind="focus_timer", what="")
+    pc.submit_text("yes")
+    assert pc.focus.left(T0) is not None

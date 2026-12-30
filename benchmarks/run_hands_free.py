@@ -262,6 +262,10 @@ def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object
                 microphone.said.put(sound)
                 if wait("Reactor on the desktop", window.hands.isVisible, 4):
                     break
+            greeted = len(log)
+            wait("greeted", lambda: any(
+                kind == "eva:" and "Yes" in text for _, kind, text in log[greeted:]
+            ))  # fmt: skip
             wait("listening", listening)
 
         rest(8)  # standby: the greeting is made ready meanwhile

@@ -183,6 +183,18 @@ def test_small_controls_run_at_once_only_when_that_is_switched_on(world: World) 
     assert any("Control of this PC" in line for line in said)
 
 
+@pytest.mark.parametrize(
+    "said",
+    ["volume kuraikadha", "volume yethudha", "mute edukadha", "next song vendam",
+     "screen 2 la podu", "volume koraikanuma", "paattu niruthiten", "satham adhigama irukku",
+     "konjam volume yethu"],
+)  # fmt: skip
+def test_loose_words_never_act_at_once(world: World, said: str) -> None:
+    world.core.settings.set("pc.quick", True)
+    turn = world.core.submit_text(said)
+    assert not turn.did and world.pc.log == [] and world.pc.loud == 40
+
+
 def test_closing_and_web_pages_always_ask(world: World) -> None:
     world.core.settings.set("pc.quick", True)
     for said in ("close chrome", "open youtube", "open word"):

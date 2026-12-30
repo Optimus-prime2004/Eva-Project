@@ -292,14 +292,14 @@ def too_late(trip: Trip, now: datetime, zone: str) -> bool:
 
 _COMPARE = re.compile(r"^\s*compare\b\s*(?:these|the)?\s*(?:options|prices|offers|tickets|flights|trains|buses|hotels)?\s*:?\s*(?P<list>.+)$", re.I | re.S)  # fmt: skip  # noqa: E501
 _ABOUT_MONEY = re.compile(
-    r"^\s*compare\s*:|₹|\brs\b|\binr\b|\brupees?\b|/-|\b(?:options|prices?|offers?|fares?|costs?|tickets?|flights?|"
+    r"^\s*compare\s*:|₹|\brs\b|\drs\b|\binr\b|\brupees?\b|/-|\b(?:options|prices?|offers?|fares?|costs?|tickets?|flights?|"
     r"trains?|bus(?:es)?|hotels?|rooms?)\b|\d\s*h(?:ours?|rs?)?\b|\d\s*min",
     re.I,
 )
 _TIMES = {"k": 1000, "thousand": 1000, "lakh": 100_000, "lac": 100_000, "crore": 10_000_000,
-          "cr": 10_000_000}  # fmt: skip
+          "cr": 10_000_000, "million": 1_000_000}  # fmt: skip
 _AMOUNT = re.compile(
-    r"(?<![^\W_])(?<![\d][.,])(?<!-)(?P<n>\d[\d,]*(?:\.\d{1,2})?)\s*(?P<times>k|thousand|la(?:kh|c)s?|crores?|cr)?"
+    r"(?<![^\W_])(?<![\d][.,])(?<!-)(?P<n>\d[\d,]*(?:\.\d{1,2})?)\s*(?P<times>k|thousand|la(?:kh|c)s?|crores?|cr|millions?)?"
     r"(?![^\W_]|[.,]\d)",
     re.I,
 )
@@ -308,6 +308,12 @@ _AFTER = re.compile(r"\s*(?:₹(?!\s*\d)|(?:rs|rupees?|inr)(?![^\W_])\.?|/-)", r
 _MARK = re.compile(r"(?:₹|(?<![^\W_])(?:rs\.?|inr))\s*(?=\d)", re.I)
 _OTHER_MONEY = re.compile(
     r"[$€£¥]|(?<![^\W_])(?:usd|eur|gbp|aed|sgd|myr|dollars?|euros?|pounds?|dirhams?|ringgit)(?![^\W_])",
+    re.I,
+)
+# "₹ 4 500", "₹4500-5000", "₹4500 to 5000"
+_UNCLEAR = re.compile(
+    r"(?:₹|\brs\.?|\binr)\s*\d[\d,.]*(?:\s\d{3}(?![\d:])|\s*(?:-|–|to)\s*(?:₹|rs\.?)?\s*\d)|"
+    r"\d\s*(?:-|–|to)\s*\d[\d,]*\s*(?:₹|rs\b)",
     re.I,
 )
 _MOST = 1_000_000_000
@@ -326,6 +332,8 @@ def _price(line: str) -> tuple[int | Decimal, tuple[int, int]] | None:
     """The one number that is the price, and where it stands. None: none, or more than one could
     be, or it isn't clear how much it says: then it is the owner who says so."""
     if _OTHER_MONEY.search(line):
+        return None
+    if _UNCLEAR.search(line):
         return None
     line = re.sub(r"(?i)\brs(?=\d)", "₹ ", line)  # as long as before, so that places stay right
     marked: list[tuple[Decimal, tuple[int, int]]] = []
@@ -361,6 +369,7 @@ def _price(line: str) -> tuple[int | Decimal, tuple[int, int]] | None:
 def options(text: str) -> list[Option] | str | None:
     """Two offers or more, one on a line or with semicolons. None: it isn't such a list. Words: the
     first line whose price isn't clear."""
+    text = re.sub(r"(?i)(?<=\d)(?=rs\b)", " ", text)  # "4500rs"
     found = _COMPARE.match(text)
     if found is None or not _ABOUT_MONEY.search(text):
         return None

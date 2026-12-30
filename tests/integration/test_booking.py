@@ -316,3 +316,22 @@ def test_no_wishes_is_no_refusal(core: EvaCore) -> None:
     core.submit_text("book a train from Chennai to Madurai tomorrow for 2 people")
     turn = core.submit_text("no")
     assert turn.request is not None and "2 people" in turn.reply_text
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["compare: A ₹ 4 500; B ₹ 5 200",
+     "compare: A ₹4500-5000; B ₹4800"],
+)  # fmt: skip
+def test_a_price_that_is_not_one_plain_number_is_asked_about(said: str) -> None:
+    assert isinstance(options(said), str)
+
+
+def test_a_price_with_rs_right_behind_it() -> None:
+    found = options("compare A 4500rs; B 5200rs")
+    assert isinstance(found, list) and [o.price for o in found] == [4500, 5200]
+
+
+def test_a_million_is_read_as_one() -> None:
+    found = options("compare: A ₹5 million; B ₹90 lakh")
+    assert isinstance(found, list) and [o.price for o in found] == [5_000_000, 9_000_000]

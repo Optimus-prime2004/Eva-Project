@@ -19,10 +19,10 @@ from eva.core.assistant.controls import (
     SettingsPage,
     Window,
 )
-from eva.core.assistant.loosely import loose
+from eva.core.assistant.loosely import PANNU
 from eva.core.policy.web import ADDRESS, SITES, typed_address
 
-_DO = r"(?:pann[ui]\w*|pannunga|seiy?\w*|vai\w*|vei|podu|பண்ணு\w*|பண்ணுங்க|செய்\w*|வை|போடு)"
+_DO = rf"(?:{PANNU}|seiy?(?:yu|yunga)?|vai(?:nga)?|vei|podu|பண்ணு\w*|பண்ணுங்க|செய்\w*|வை|போடு)"
 _VOLUME = r"(?:volume|sound|audio|வால்யூம்|வால்யும்|வாலியம்|சவுண்ட்|சத்தத்தை|சத்தம்|ஒலியை|ஒலி)"
 _LIGHT = r"(?:(?:screen\s+)?brightness|screen\s+light|பிரைட்னஸ்|பிரைட்னெஸ்|வெளிச்சத்தை|வெளிச்சம்)"
 _MORE = (
@@ -66,7 +66,7 @@ _MUTE = re.compile(
     re.I,
 )
 _UNMUTE = re.compile(
-    rf"mute\s+edu\w*(?:\s+(?:vidu|podu))?|un-?mute(?:\s+{_THE_SOUND})?(?:\s+{_DO})?|{_VOLUME}\s*(?:ah|a)?\s+(?:unmute|on|ஆன்)"
+    rf"mute\s+edu(?:t?thu)?(?:du|\s+(?:vidu|podu))?|un-?mute(?:\s+{_THE_SOUND})?(?:\s+{_DO})?|{_VOLUME}\s*(?:ah|a)?\s+(?:unmute|on|ஆன்)"
     rf"(?:\s+{_DO})?|turn\s+on\s+(?:the\s+)?{_VOLUME}|அன்மியூட்(?:\s+{_DO})?",
     re.I,
 )
@@ -278,8 +278,6 @@ def desktop(text: str) -> Desktop | None:
                 return SettingsPage(page)
     if (page_asked := _page(asked)) is not None:
         return page_asked
-    if (control := loose(asked)) is not None:
-        return control
     for pattern, what in _WINDOWS:
         if match := pattern.fullmatch(asked):
             name = next(v for v in match.groupdict().values() if v)

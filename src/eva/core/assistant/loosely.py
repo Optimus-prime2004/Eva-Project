@@ -19,42 +19,53 @@ _LIGHT = "brightness|light|velicham|பிரைட்னஸ்|பிரைட�
 _SCREEN = "screen|display|thirai|ஸ்கிரீன்|திரை"
 _MUSIC = "song|music|track|paatt?[ua]|paatt?ukku|paatt?uku|paadal|padal|பாட்டு|பாட்டை|பாடல்|பாடலை"
 _WINDOW = "windows?|விண்டோ|விண்டோஸ்"
+# "pannu", "pannunga", "pannidu" ask for something; "pannadha", "pannanuma" and "pannitten" don't.
+PANNU = r"pann(?:u|unga|unge|uda|udi|upa|idu|idunga|iru|irunga|en)"
+_ASK = r"(?:u|unga|idu|idunga|i|udu)"
 _KINDS = {
     "volume": _VOLUME,
     "light": _LIGHT,
     "screen": _SCREEN,
     "music": _MUSIC,
     "window": _WINDOW,
-    # What to do
-    "up": r"increase|raise|yet?th?[ui]\w*|koott?(?:u|idu|unga)|ஏத்து\S*|ஏற்று\S*|கூட்டு\S*",
-    "down": r"decrease|reduce|k[ou]rai\w*|k[ou]ra(?:ch|i?chi)\w*|குறை\S*",
-    "all": r"ella|ellaa|ellam|ellaa?th\w+|all|எல்லா\S*",
+    # What to do. Every ending is listed: "yethadha" and "korachiya" are not "yethu" and "korai".
+    "up": rf"increase|raise|(?:yet?th?|koott?){_ASK}|(?:ஏத்து|ஏற்று|கூட்டு)(?:ங்க)?",
+    "down": rf"decrease|reduce|k[ou]rai(?:yunga)?|k[ou]ra(?:ch|i?chi?ch){_ASK}|"
+    r"குறை(?:ங்க|ச்சிடு|த்துவிடு)?",
+    "all": r"ella|ellaa|ellam|ellaa?th(?:ai|aiy|a)?(?:yum|um)|all|எல்லா|எல்லாம்|எல்லாத்தையும்",
     "below": r"minimi[sz]e|keezha|keela|கீழ|மினிமைஸ்",
-    "send": r"anupp?u\w*|irakku|அனுப்பு",
+    "send": r"anupp?u(?:nga)?|irakku|அனுப்பு",
     "next": r"next|adut?th?a|adut?th?adh?u|vera|அடுத்த|அடுத்தது|வேற",
     "previous": r"previous|pona|munnadi|mundh?ina|munthina|முந்தின|முந்தைய|முன்னாடி",
-    "halt": r"pause|niruth\w*|nikk?att?um|நிறுத்து\S*|நிக்கட்டும்",
+    "halt": rf"pause|niru(?:t?th|dh){_ASK}|nikk?att?um|நிறுத்து(?:ங்க)?|நிக்கட்டும்",
     "set": r"maath?t?h?u|set|vai|vei|v[ae]chidu|po|மாத்து|மாற்று|வை",
     # How it is
-    "much": r"velichama|வெளிச்சமா|adhigam\w*|"
-    r"athigam\w*|jaa?s?th?i\w*|bright|loud|அதிகம்\S*|அதிகமா\S*|ஜாஸ்தி\S*",
-    "little": r"iruttaa?|இருட்டா|kammi\w*|low|dim|dull|கம்மி\S*",
+    "much": r"velichama|வெளிச்சமா|(?:adhigam|athigam)(?:aa?|ah)?|jaa?s?th?i(?:yaa?)?|bright|loud|"
+    r"(?:அதிகம்|அதிகமா|அதிகமாக|ஜாஸ்தி|ஜாஸ்தியா)",
+    "little": r"iruttaa?|இருட்டா|kammi(?:yaa?)?|low|dim|dull|கம்மி|கம்மியா",
     "lacking": r"kekk?ala|kekk?alai|pathala|paththala|கேக்கல|கேட்கல|பத்தல|பத்தலை",
-    "is": r"iruk\w*|இருக்கு|இருக்குது",
-    "do": r"pann\w*|podu|podunga|பண்ணு\S*|போடு",
+    "is": r"iruk(?:ku|u|kudhu|kuthu|udhu)|இருக்கு|இருக்குது",
+    "do": rf"{PANNU}|podu|podunga|பண்ணு|பண்ணுங்க|பண்ணிடு|போடு",
+    # What somebody doesn't want, before what they do want
+    "not this": r"pidikk?ala|venda(?:a?m)?|வேண்டாம்|வேணாம்|பிடிக்கல",
     # Words that change nothing
     "": r"konjam|romba|please|pls|ippo|indha|intha|andha|en|ennoda|laptop|pc|system|ah|a|la|ku|kku|"
-        r"vidu|thirumba|vandh?a|pidikk?ala|venda(?:a?m)?|percent|poi|"
-        r"கொஞ்சம்|ரொம்ப|இந்த|அந்த|வேண்டாம்|வேணாம்|பிடிக்கல|திரும்ப|இப்போ|விடு|வந்த",
+    r"vidu|thirumba|vandh?a|percent|poi|"
+    r"கொஞ்சம்|ரொம்ப|இந்த|அந்த|திரும்ப|இப்போ|விடு|வந்த",
     "joined": r"um|ayum|உம்",
 }  # fmt: skip
 _WORD = [(kind, re.compile(words, re.I)) for kind, words in _KINDS.items()]
 _NUMBER = re.compile(r"\d{1,3}%?")
 
 
+_ACTS = frozenset({"up", "down", "next", "previous", "halt", "number", "much", "little"})
+
+
 def _kinds(said: str) -> set[str] | None:
-    """What kinds of word it is made of, or None if it has a word that isn't known here."""
+    """What kinds of word it is made of. None: it has a word that isn't known here, or what is not
+    wanted isn't followed by what is ("next song vendam")."""
     found: set[str] = set()
+    unwanted = False
     words = re.findall(r"[^\s,.!?]+", said)
     if not 2 <= len(words) <= 9:
         return None
@@ -63,12 +74,22 @@ def _kinds(said: str) -> set[str] | None:
             if "number" in found:
                 return None
             found.add("number")
+            unwanted = False
             continue
         kind = next((k for k, pattern in _WORD if pattern.fullmatch(word)), None)
         if kind is None:
             return None
+        if kind == "not this":
+            if found & _ACTS:
+                return None
+            unwanted = True
+        elif kind in _ACTS:
+            unwanted = False
         found.add(kind)
-    return found - {"", "joined"}
+    return None if unwanted else found - {"", "joined", "not this"}
+
+
+_LIGHT_NUMBER = re.compile(r"brightness|பிரைட்ன|%|percent", re.I)
 
 
 def _amount(said: str) -> int:
@@ -87,7 +108,7 @@ def _of(kinds: set[str]) -> str | None:
 
 
 def loose(said: str) -> Control | None:
-    """The control that was asked for outright."""
+    """The control that was asked for outright. Only ever a suggestion, like everything here."""
     kinds = _kinds(said)
     if kinds is None:
         return None
@@ -107,6 +128,8 @@ def loose(said: str) -> Control | None:
     way = kinds & {"up", "down"}
     rest = kinds - {"volume", "light", "screen", "up", "down"}
     if "number" in kinds:
+        if what == "brightness" and not _LIGHT_NUMBER.search(said):
+            return None  # "screen 2 la podu" is about another screen
         amount = _amount(said)
         if way or rest - {"number", "set", "do"} or not rest & {"set", "do"}:
             return None
@@ -134,22 +157,26 @@ def hinted(said: str) -> Level | None:
 
 # "pannidu", "pannen", "pannitu vaa": all of them ask for the same.
 _POLITE = re.compile(
-    r"\bpann(?:en|idu|idunga|iru|iduda|i\s+(?:vidu|vai|kudu)|i?t{1,2}u(?:\s+(?:vaa?|vai))?|"
-    r"anum|anu[mn]?|a\s+mudiyum\w*)$",
+    rf"\b(?:{PANNU}|pann(?:i\s+(?:vidu|vai|kudu)|i?t{{1,2}}u(?:\s+(?:vaa?|vai))?|anum|a\s+mudiyumaa?))$",
     re.I,
 )
 _SHUT = re.compile(r"\bmood(?:u|idu|idunga|i\s+vidu|unga)$", re.I)
 _LITTLE = re.compile(r"\s+(?:konjam|கொஞ்சம்)(?=\s)", re.I)
+# A time or a condition says when, and that would be lost: "5 manikku poganum, ...".
+_WHEN = (
+    r"(?!.*(?:\d|\bmani|\bif\b|\bwhen|\bunless\b|\bonce\b|\bafter\b|\bbefore\b|\buntil\b|\bminute|"
+    r"\bhour|\bmood|\bclose|\bniruth|\bstop|\bkitta\b)[^,]*,)"
+)
 # "wifi settings enga irukku, open pannu": what it is about, and then what to do with it.
 _REASON = re.compile(
-    r"(?P<about>.+?)\s+(?P<why>thevai(?:ye)?\s*(?:illa|illai)|enga\s+iruk\w*|on\s+pannanum|"
-    r"off\s+pannanum|\w{2,}anum|venum|vendum)\s*,\s*(?P<do>[^,]+)",
+    _WHEN + r"(?P<about>.+?)\s+(?P<why>thevai(?:ye)?\s*(?:illa|illai)|enga\s+iruk(?:ku|u)|"
+    r"on\s+pannanum|off\s+pannanum|\w{2,}anum|venum|vendum)\s*,\s*(?P<do>[^,]+)",
     re.I,
 )
-# "thalai valikuthu, volume kammi pannidu". "If it rains, ..." and "mazhai vandha, ..." are not it.
+# "thalai valikuthu, volume kammi pannidu": a feeling, from a short list, and then the request.
 _FEELING = re.compile(
-    r"(?!.*?\b(?:if|when|once|after|before|until|as soon as)\b)[^\s,]+(?:\s+[^\s,]+){0,3}"
-    r"(?<!na)(?<!al)(?<!dha)(?<!tta)(?<!podhu)\s*,(?P<do>[^,]+)",
+    _WHEN + r"[^\s,]+(?:\s+[^\s,]+){0,3}\s+(?:valikk?u(?:th|dh)h?u|kekk?ala|theriyala|"
+    r"p[iu]dikk?ala|iruk(?:ku|u)|varu(?:th|dh)u)\s*,(?P<do>[^,]+)",
     re.I,
 )
 _BARE = re.compile(
@@ -175,7 +202,12 @@ def plainer(said: str) -> str:
 
 _WISHES = (
     re.compile(r"(?:naan\s+)?(?P<a>.+?)(?:\s+(?:ah|ai))?\s+use\s+pann?a(?:num|nu)", re.I),
-    re.compile(r"(?P<a>.+?)(?:\s+(?:ah|ai))?\s+(?:aarambi\w*|start\s+pann\w*(?:\s+vaa?)?)", re.I),
+    re.compile(
+        r"(?P<a>.+?)(?:\s+(?:ah|ai))?\s+(?:aarambi(?:nga)?|start\s+(?:"
+        + PANNU
+        + r"|pannitu\s+vaa?))",
+        re.I,
+    ),
     re.compile(r"(?:konjam\s+)?(?P<a>.+?)(?:\s+(?:ah|ai))?\s+(?:eduthu\s+)?kudu", re.I),
     re.compile(r"(?P<a>.+?)\s+la\s+.+\s\w{2,}anum", re.I),
     re.compile(r"(?:enn?akku|எனக்கு)\s+(?:ippo\s+)?(?P<a>.+?)\s+(?:venum|வேணும்|வேண்டும்)", re.I),

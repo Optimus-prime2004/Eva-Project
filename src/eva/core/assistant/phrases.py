@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from eva.core.ai.intents import TOLD_LATER
+from eva.core.ai.intents import told_later
 from eva.core.assistant.timeparse import MONTHS
 
 _REMIND_WORD = re.compile(
@@ -501,7 +501,7 @@ def reminder_in_english(text: str) -> str | None:
         if any(word.fullmatch(w) for w in words):
             left = [w for w in words if not word.fullmatch(w)]
             return _form([w for w in left if w.casefold() not in _ALARM_FILLERS], name)
-    if TOLD_LATER.search(text) and (match := _THEN.fullmatch(text)):
+    if told_later(text) and (match := _THEN.fullmatch(text)):
         return _form(match.group("rest").split())
     kept = [w for w in words if not _REMIND_WORD.fullmatch(w.strip(".,!?"))]
     if len(kept) == len(words):

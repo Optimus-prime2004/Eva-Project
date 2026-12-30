@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -17,7 +18,7 @@ from eva.core.assistant.controls import (
 )
 from eva.core.assistant.desktop import desktop
 from eva.core.assistant.finding import finding
-from eva.core.assistant.loosely import hinted, plainer, wished_for
+from eva.core.assistant.loosely import hinted, loose, plainer, wished_for
 from eva.core.assistant.phrases import reminder_in_english
 from eva.core.assistant.planning import Agenda, Focus, Pending, Save, Show, planned
 
@@ -54,7 +55,8 @@ NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
     ],
 )
 def test_a_control_asked_for_in_loose_words(said, wanted):
-    assert desktop(said) == wanted
+    """The strict rules may act at once; what only the loose ones know never may."""
+    assert (loose(said) or desktop(said)) == wanted
 
 
 @pytest.mark.parametrize(
@@ -87,8 +89,35 @@ def test_a_complaint_is_only_a_hint(said, wanted):
     ],
 )  # fmt: skip
 def test_what_is_not_known_word_by_word_is_left_alone(said):
-    assert desktop(said) is None
+    assert desktop(said) is None and loose(said) is None
     assert hinted(said) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # refused
+        "volume kuraikadha", "volume koraikkadha", "volume yethudha", "volume yethadhe",
+        "mute edukadha", "next song vendam", "adutha paattu vendam", "அடுத்த பாட்டு வேண்டாம்",
+        "indha song vendam", "sound increase pannadha", "paattu niruthadha", "சத்தம் குறைக்காதே",
+        # asked
+        "volume koraikanuma", "volume korachiya", "paattu niruthanuma", "mute edukanuma",
+        "volume adhigama irukka", "brightness kammi pannalama",
+        # told
+        "volume kuraichuten", "paattu niruthiten", "volume yethitten", "volume increase pannitten",
+        "brightness kammi pannittaan",
+        # something else with a number
+        "screen 2 la podu", "display 2 set pannu", "light 2 podu", "screen 2 maathu",
+    ],
+)  # fmt: skip
+def test_a_refusal_a_question_or_news_is_no_request(said):
+    assert desktop(said) is None and loose(said) is None and hinted(said) is None
+
+
+def test_another_song_instead_of_this_one():
+    assert loose("indha song vendam vera podu") == Press("next")
+    assert loose("brightness 40 ku maathu") == Level("brightness", 40)
+    assert loose("screen 40 percent vai") == Level("brightness", 40)
 
 
 @pytest.mark.parametrize(
@@ -117,6 +146,18 @@ def test_a_reason_and_polite_endings_are_taken_off(said, plain):
         "if it rains, open it",
         "mazhai vandha, volume kammi pannu",
         "when he calls, volume kammi pannu",
+        "padam mudinjadhum, volume kammi pannu",
+        "10 minutes kazhichu, volume kammi pannu",
+        "5 manikku, volume kammi pannu",
+        "avan varumbodhu, volume kammi pannu",
+        "raathiri 10 manikku, brightness kammi pannu",
+        "மழை வந்தா, சத்தம் குறை",
+        "whenever he calls, volume kammi pannu",
+        "unless i call, volume kammi pannu",
+        "in ten minutes, volume kammi pannu",
+        "Ravi kitta sollu, volume kammi pannu",
+        "5 manikku poganum, chrome open pannu",
+        "chrome moodanum, open pannu",
     ],
 )
 def test_other_sentences_stay_as_they_are(said):
@@ -134,6 +175,10 @@ def test_other_sentences_stay_as_they_are(said):
         ("konjam notepad eduthu kudu", "notepad"),
         ("telegram la message pakkanum", "telegram"),
         ("notepad venuma", None),
+        ("notepad start pannitaan", None),
+        ("notepad aarambichutaanga", None),
+        ("notepad start pannadha", None),
+        ("notepad use pannanuma", None),
         ("what is notepad", None),
     ],
 )
@@ -149,8 +194,8 @@ def test_a_program_that_is_wished_for(said, name):
         ("rendu nimishathula fan off pannanum nu sollu",
          "remind me to fan off pannanum in 2 minutes"),
         ("25 nimishathula gate moodanum nu sollu", "remind me to gate moodanum in 25 minutes"),
-        ("naalaiku kaalaila 8 manikku akka ku phone panna sollu",
-         "remind me to akka ku phone panna tomorrow at 8:00 am"),
+        ("naalaiku kaalaila 8 manikku phone charge panna sollu",
+         "remind me to phone charge panna tomorrow at 8:00 am"),
         ("இருபது நிமிஷத்துல கேஸ் அணைக்க சொல்லு", "remind me to கேஸ் அணைக்க in 20 minutes"),
     ],
 )  # fmt: skip
@@ -165,6 +210,15 @@ def test_told_to_say_something_later(said, form):
         "8 manikku enna program iruku sollu", "oru kadhai sollu", "akka ku phone panna sollu",
         "naalaiku weather eppadi irukum nu sollu", "5 manikku train iruka sollu",
         "10 manikku enna panna sollu", "oru joke sollu",
+        # for somebody else
+        "Ravi ku 5 manikku varanum nu sollu", "Ravi ah 5 manikku vara sollu",
+        "ரவியை 5 மணிக்கு வர சொல்லு", "ரவிக்கு 5 மணிக்கு வரணும்னு சொல்லு",
+        "naalaiku 9 manikku akka ku phone panna sollu", "plumber ah 10 minutes la vara sollu",
+        "amma kitta 5 manikku vara sollu", "ravikku 5 manikku poga sollu",
+        # questions, conditions, refusals
+        "train 5 manikku varuma sollu", "5 mani ku mazhai varuma sollu",
+        "30 minutes la mudikka mudiyuma sollu", "5 manikku mazhai vandha sollu",
+        "5 manikku ennai ezhuppadha sollu", "10 manikku sapadu podadha sollu",
     ],
 )  # fmt: skip
 def test_asking_to_be_told_something_is_not_a_reminder(said):
@@ -235,3 +289,13 @@ def test_more_words_for_the_part_of_the_day(said, time):
 
 def test_half_an_hour_of_focus():
     assert planned("arai mani neram focus mode vai", NOW, "Asia/Kolkata") == Focus(30)
+
+
+def test_a_question_about_a_list_adds_nothing():
+    assert not isinstance(planned("shopping list la enna podu", NOW, "Asia/Kolkata"), Save)
+
+
+def test_a_very_long_text_is_not_searched_for_a_time():
+    start = time.perf_counter()
+    recognise("5 mani " + "a" * 20_000)
+    assert time.perf_counter() - start < 0.5

@@ -93,7 +93,7 @@ _TASKS = (
     _re(r"^(?:add\s+(?:a\s+)?(?:new\s+)?task\s+(?:to\s+|for\s+)?|create\s+(?:a\s+)?(?:new\s+)?task\s+(?:to|for|called)\s+|to-?do\s+)(?!(?:app|application|list|manager|queue|runner)\b)(?P<t>.+)"),
     _re(rf"^(?P<t>.+?){_THAT}\s+{_LIST}\s*(?:la|le|ku|kku)?\s+{_ADDED}$"),
     _re(rf"^(?P<t>.+?){_THAT}\s+(?:en\s+|ennoda\s+)?(?:shopping\s+|velai\s+)?list\s*(?:la|le|ku|kku)\s+{_ADDED}$"),
-    _re(rf"^(?:en\s+|ennoda\s+)?(?:shopping\s+|velai\s+|to-?do\s+|task\s+)?list\s*(?:la|le|ku|kku)\s+(?P<t>.+?){_THAT}\s+{_ADDED}$"),
+    _re(rf"^(?:en\s+|ennoda\s+)?(?:shopping\s+|velai\s+|to-?do\s+|task\s+)?list\s*(?:la|le|ku|kku)\s+(?!(?:enna|yenna|edhu|ethu|என்ன)\b)(?P<t>.+?){_THAT}\s+{_ADDED}$"),
     _re(rf"^(?P<t>.+?){_THAT}\s+(?:(?:பணி|வேலை)\S*\s*)?(?:பட்டியல|லிஸ்ட)\S*\s+(?:சேர்|போடு|எழுது)\S*$"),
 )  # fmt: skip
 _NOTES = (

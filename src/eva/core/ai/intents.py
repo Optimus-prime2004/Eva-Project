@@ -103,16 +103,42 @@ _DO = r"(?:pannu|pannunga|pannuda|panni|podu|podunga|kudu|kudunga|panna|பண�
 _SEND = r"(?:send|write|compose|reply|anuppu|anupu|anuppunga|அனுப்பு|அனுப்புங்க)"
 
 
-# "45 nimishathula oven off pannanum nu sollu": to be told something at a time. Not a question
-# ("8 manikku enna iruku sollu"), and not a message for somebody else.
-TOLD_LATER = re.compile(
-    r"^(?!.*\b(?:enna|yenna|evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|kitta|whats ?app|"
-    r"sms|message|msg|e-?mail|kadhai?|story|joke)\b)(?!.*(?:என்ன|எவ்வளவு|எப்போ|எங்க|எப்படி|யார்|இருக்|கிட்ட|வாட்ஸ|கதை))"
-    r"(?=.*(?:\bmani\w*|\bnimi(?:sh|d)\w*|\bminutes?\b|\b\d{1,2} ?(?:am|pm)\b|மணி|நிமிட|நிமிஷ))"
-    r".+?(?:anum(?:\s*n?nu)?|\w{2,}a|(?:ணும்|னும்)(?:\s*னு)?|(?:க்க|ண்ண|ங்க|ச்ச|ட்ட|ட|ர))"
-    r"\s+(?:sollu\w*|சொல்லு\S*)\W*$",
-    re.I | re.S,
+_AT_A_TIME = re.compile(
+    r"\bmani\w*|\bnimi(?:sh|d)\w*|\bminutes?\b|\b\d{1,2} ?(?:am|pm)\b|மணி|நிமிட|நிமிஷ", re.I
 )
+_NOT_LATER = re.compile(
+    r"\b(?:enna|yenna|evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|kitta|ah|ai|whats ?app|"
+    r"sms|message|msg|e-?mail|kadhai?|story|joke)\b|"
+    r"என்ன|எவ்வளவு|எப்போ|எங்க|எப்படி|யார்|இருக்|கிட்ட|வாட்ஸ|கதை",
+    re.I,
+)
+_TO_DO = re.compile(r"\w{2,}anum|\w{2,}a|\S*(?:ணும்|னும்)(?:னு)?|\S*(?:க்க|ண்ண|ங்க|ச்ச|ட்ட|ட|ர)", re.I)
+_NO_TO_DO = re.compile(r"\w*(?:umaa?|iyaa?|dhaa?|cha|tta)|\S*(?:மா|யா|ாத|ந்தா)", re.I)
+_TIME_TO = re.compile(  # "manikku", "naalaikku": a time, where "ravikku" is a person
+    r"(?:mani|naa?lai|innai|inniki|nera\w*|nimi\w+|minutes?)k*u|(?:மணி|நாளை|இன்னை|நேரத்து|நிமிஷத்து)\S*",
+    re.I,
+)
+_FOR_ONE = re.compile(r"\w{2,}k*ku|\S+(?:க்கு|யை|னை|வை|ளை|ரை|லை)", re.I)
+
+
+def told_later(text: str) -> bool:
+    """ "45 nimishathula oven off pannanum nu sollu": to be told something then. Not a question,
+    not on a condition, and not a message for somebody else ("Ravi ku 5 manikku vara sollu")."""
+    if len(text) > 300 or not _AT_A_TIME.search(text) or _NOT_LATER.search(text):
+        return False
+    words = [w.strip(".,!?\"'") for w in text.casefold().split()]
+    if len(words) < 4 or not re.fullmatch(r"sollu(?:nga|da|di)?|சொல்லு(?:ங்க)?", words.pop()):
+        return False
+    if words[-1] in ("nu", "nnu", "னு", "என்று"):
+        words.pop()
+    if not _TO_DO.fullmatch(words[-1]) or _NO_TO_DO.fullmatch(words[-1]):
+        return False
+    for before, word in zip(["", *words], words, strict=False):
+        if word in ("ku", "kku"):
+            word = before + "ku"
+        if _FOR_ONE.fullmatch(word) and not _TIME_TO.fullmatch(word):
+            return False
+    return True
 
 
 def _all(*patterns: str) -> tuple[re.Pattern[str], ...]:
@@ -150,7 +176,6 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"\balarm\s+(?:ah\s+)?(?:vai|vei|podu|set)\w*|அலாரம்\s*(?:வை|செட்|போடு)",
             r"\bezhup+[iu]\w*(?:\s+vidu\w*)?$|எழுப்ப?ு?\S*(?:\s+விடு\S*)?$",
             r"\bmarak+aa?ma?l?u?\s+sollu|மறக்காம(?:ல்)?\s+சொல்",
-            TOLD_LATER.pattern,
         ),
     ),
     (Intent.FORGET, _all(r"^forget (?:this|the|our) (?:conversation|chat)\b", r"^forget this$")),
@@ -170,7 +195,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"வாட்ஸ் ?(?:ஆப்|அப்)",
             r"\bwhats ?app\b.*\b(?:sollu|solli)\w*$",
             r"^whats ?app\s+(?:my\s+)?\w+(?:\s+\w+)?\s+(?:that|saying|to say)\b",
-            rf"^(?:message|text|msg)\s+(?!me\b|queues?\b|brokers?\b|passing\b|box(?:es)?\b|loops?\b|types?\b|formats?\b)\w+|\b(?:message|msg)\s+{_SEND}",
+            rf"^(?:message|text|msg)\s+(?!me\b|queues?\b|brokers?\b|passing\b|align\w*\b|colou?rs?\b|sizes?\b|box(?:es)?\b|loops?\b|types?\b|formats?\b)\w+|\b(?:message|msg)\s+{_SEND}",
         ),
     ),
     (
@@ -366,6 +391,8 @@ def recognise(text: str) -> Intent:
     asked = plain_request(text)
     if _TOPIC.search(asked):
         return Intent.CONVERSATION
+    if told_later(asked):
+        return Intent.REMINDER
     for intent, patterns in _RULES:
         if any(p.search(asked) for p in patterns):
             question = _HOW if intent in _ASKED_ABOUT else _QUESTION

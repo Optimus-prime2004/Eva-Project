@@ -983,9 +983,13 @@ class DesktopController(QObject):
         return self.muted or self._core.private
 
     def _hands_stage(self, stage: Stage) -> None:
-        if stage is Stage.STANDBY and not self.voice.speaking and self.hands.speaks:
-            self.voice.make_ready([self.hands.greeting(), "Alright.", DONE])
+        self._make_greeting_ready()
         self._refresh_presence()
+
+    def _make_greeting_ready(self) -> None:
+        waits = self.hands.stage is Stage.STANDBY
+        if waits and not self.voice.speaking and self.hands.speaks:
+            self.voice.make_ready([self.hands.greeting(), "Alright.", DONE])
 
     def _follow_controls(self) -> None:
         """Lock, Pause and Stop reach what can be heard, recorded or written before all else."""
@@ -1076,6 +1080,8 @@ class DesktopController(QObject):
             self.voice.set_open(not (self._core.locked or self._core.paused))
         if key == "*" or key.startswith(("voice.", "hands.")):
             self.hands.configure(self._hands_settings())
+        if key == "*" or key.startswith((OWNER_ONLY, "voice.", "hands.", "profile.")):
+            self._make_greeting_ready()
         if key == "ai.provider" and self.setting(key) == "off":
             self._drop_answer()
             self.ai.release()

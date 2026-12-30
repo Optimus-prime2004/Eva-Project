@@ -62,7 +62,7 @@ from eva.core.assistant.errands import NO_CALLS, Errands, unknown_person
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.followups import more_or_less, once_more, only_asked
 from eva.core.assistant.interpreter import MAX_INPUT, message_length, without_long_gaps
-from eva.core.assistant.loosely import hinted, plainer, wished_for
+from eva.core.assistant.loosely import hinted, loose, plainer, wished_for
 from eva.core.assistant.phrases import (
     answer_in_english,
     doubtful,
@@ -512,12 +512,13 @@ class Assistant:
         if self._attached is not None:
             return None
         asked = plain_request(text)
-        if (hint := hinted(asked.strip(" .!?"))) is not None:
-            return self._desktop(hint, text, origin, certain=False)
+        bare = asked.strip(" .!?")
+        if (control := loose(bare) or hinted(bare)) is not None:
+            return self._desktop(control, text, origin, certain=False)
         simple = plainer(asked)
         name = wished_for(asked)
         if simple != asked:
-            if (wanted := desktop(simple)) is not None:
+            if (wanted := desktop(simple) or loose(simple)) is not None:
                 turn = self._desktop(wanted, text, origin, certain=False)
                 if turn is not None:
                     return turn
@@ -995,7 +996,12 @@ class Assistant:
             asked = planned(
                 f"focus for {length} minutes", self._context().now, self._context().zone
             )
-            return self._talk_instead(job) if asked is None else self._planned(asked)
+            if asked is None:
+                return self._talk_instead(job)
+            return self._commands.ask_first(
+                f"Shall I start a focus timer for {length} minutes? Say yes or no.",
+                lambda: self._planned(asked),
+            )
         wanted = sorted_desktop(kind, what, job.text)
         if wanted is not None:
             named = isinstance(wanted, (Window, Page))

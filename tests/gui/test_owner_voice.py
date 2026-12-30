@@ -91,6 +91,17 @@ def test_the_owner_is_answered(eva: Talk, until: Until) -> None:
     assert [v.state for v in eva.controller.pending()] == [RequestState.PENDING_APPROVAL]
 
 
+def test_the_greeting_is_made_again_when_it_changes(eva: Talk, until: Until) -> None:
+    """While Eva already waits, so that the first greeting is never made only when needed."""
+    ready(eva, until)
+    until(lambda: "Yes, Maya?" in eva.room.voices.said)
+    teach(eva)
+    until(lambda: "Yes?" in eva.room.voices.said)
+    eva.controller.delete_voice()
+    eva.controller.set_display_name("Asha")
+    until(lambda: "Yes, Asha?" in eva.room.voices.said)
+
+
 def test_another_voice_is_told_once_and_then_left(eva: Talk, until: Until) -> None:
     teach(eva)
     talking(eva, until)
