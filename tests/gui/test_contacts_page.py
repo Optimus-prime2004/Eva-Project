@@ -197,3 +197,11 @@ def test_a_message_from_the_conversation_can_be_changed_in_the_window(tools: Too
     assert dialog.to.text() == "priya@example.com" and dialog.subject.text() == "The trip"
     tools.controller.send("what time is it")  # and no longer the text of the mail
     assert "It's" in tools.last()
+
+
+def test_the_briefing_tells_only_what_is_switched_on(tools: Tools) -> None:
+    page = tools.window.settings_page
+    page.briefing.toggles["battery"].setChecked(False)
+    assert "battery" not in tools.core.settings.get("brief.parts")
+    assert page.briefing.toggles["tasks"].isChecked()
+    assert not page.briefing.toggles["weather"].isChecked()

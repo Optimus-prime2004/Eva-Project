@@ -29,8 +29,10 @@ from tests.helpers import make_env  # noqa: E402
 from eva.core.ai.job import JobKind  # noqa: E402
 from eva.core.application import App, EvaCore, Kind, Turn  # noqa: E402
 from eva.core.assistant.assistant import _TASKS  # noqa: E402
+from eva.core.assistant.booking import booking  # noqa: E402
 from eva.core.assistant.conversation import TO_BE_SURE  # noqa: E402
 from eva.core.assistant.planning import Agenda, Focus, Pending, Reminders, Show, planned  # noqa: E402
+from eva.core.assistant.sending import sending  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.core.policy.web import SITES  # noqa: E402
 from eva.infra.ai.ollama import OllamaModel  # noqa: E402
@@ -238,6 +240,17 @@ class Bench:
             name = said.split(" isn't", 1)[0].casefold()
             names = {"whatsapp": "whatsapp", "phoning": "call", "mail": "email", "book": "booking"}
             return Got("no", next((v for k, v in names.items() if k in name), name))
+        send = sending(text)
+        if self.core.awaiting_answer and booking(text, NOW, ZONE) is not None:
+            return Got("no", "booking")  # the label from when Eva couldn't help with one
+        if "Who is the message for?" in said or (
+            send is not None and send.how in ("whatsapp", "message")
+        ):
+            return Got("no", "whatsapp")
+        if "Who is the mail for?" in said or (send is not None and send.how == "email"):
+            return Got("no", "email")
+        if send is not None and "can't make calls" in said:
+            return Got("no", "call")
         if self.core.awaiting_answer or said.startswith("When is"):
             return Got("clarify", said)
         for kind, mark in (

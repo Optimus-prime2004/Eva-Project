@@ -14,6 +14,7 @@ class Look:
     kind: str  # weather, money, news, article or page
     words: str = ""  # a place, "USD INR", a subject or an address
     amount: str = "1"
+    briefing: bool = False  # it goes into the daily briefing
 
 
 _IN = r"(?:in|at|for|of)"

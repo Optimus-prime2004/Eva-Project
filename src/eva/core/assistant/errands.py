@@ -10,13 +10,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
+from eva.core.assistant.booking import Trip, described, filled, next_question, too_late, where
 from eva.core.assistant.conversation import CommandService, Compose, Turn
 from eva.core.assistant.sending import Send
 from eva.core.domain.models import ActionProposal, JsonValue, Origin
 from eva.core.people.contacts import Contact, ContactError, ContactService, email, look_up, phone
+from eva.core.policy.decisions import PolicyContext
 from eva.core.policy.message import chat_address, mail_address
 from eva.core.services.apps import App, AppService
 from eva.core.services.controls import LockedError
+from eva.core.services.pc import PcService
 
 SETUP_FOR_CONTACTS = "Set up Windows Hello first. Then I can use your contacts."
 NO_CALLS = (
@@ -26,15 +29,61 @@ NO_CALLS = (
 NOT_AVAILABLE_LABEL = "Not available yet"
 
 
+BOOKS_NOTHING = (
+    "I haven't booked anything, and I don't know prices or free seats. You choose, sign in and pay "
+    "on the site yourself."
+)
+
+
 class Errands:
     def __init__(
         self, commands: CommandService, contacts: ContactService, apps: AppService,
-        country: Callable[[], str],
+        country: Callable[[], str], pc: PcService, context: Callable[[], PolicyContext],
     ) -> None:  # fmt: skip
         self._commands, self._contacts, self._apps = commands, contacts, apps
-        self._country = country
+        self._country, self._pc, self._context = country, pc, context
+
+    # -- a trip, a room, a film -------------------------------------------------------------------
+
+    def book(self, trip: Trip, origin: Origin, *, doubtful: bool = False) -> Turn:
+        """Ask for what is missing, then offer to open the site it can be booked on."""
+        ctx = self._context()
+        late = too_late(trip, ctx.now, ctx.zone)
+        if late:
+            trip = replace(trip, on=None)
+        if (missing := next_question(trip)) is not None:
+            field, question = missing
+
+            def take(answer: str) -> Turn | None:
+                now = self._context()
+                more = filled(trip, field, answer, now.now, now.zone)
+                return None if more is None else self.book(more, origin, doubtful=doubtful)
+
+            asked = f"That day has passed. {question}" if late else question
+            return self._commands.ask_open(asked, take)
+        site, words = where(trip)
+        browser = self._browser()
+        head = f"{described(trip)}.\n\n{BOOKS_NOTHING}"
+        if browser is None:
+            return Turn(f"{head} I can't find a web browser on this PC to open the site with.")
+        page = self._pc.page(site, words, browser)
+        turn = self._commands.propose(page, origin, doubtful=doubtful)
+        return replace(turn, reply_text=f"{head}\n\n{turn.reply_text}")
 
     # -- who --------------------------------------------------------------------------------------
+
+    def whom(self, how: str, origin: Origin, *, doubtful: bool = False) -> Turn:
+        """A message or a mail was asked for, but not in words that say who it is for."""
+
+        def take(answer: str) -> Turn | None:
+            who = answer.strip(" .!")
+            if not who or "?" in who or len(who.split()) > 4:
+                return None  # something else
+            return self.send(Send(how, who), origin, doubtful=doubtful)
+
+        return self._commands.ask_open(
+            f"Who is the {'mail' if how == 'email' else 'message'} for?", take
+        )
 
     def send(self, wanted: Send, origin: Origin, *, doubtful: bool = False) -> Turn:
         if wanted.how == "call":

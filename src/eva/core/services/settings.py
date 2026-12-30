@@ -11,6 +11,7 @@ import unicodedata
 from collections.abc import Callable
 
 from eva.core.ai.dialogue import LANGUAGES, LENGTHS, STYLES
+from eva.core.assistant.briefing import PARTS, USUAL
 from eva.core.domain.models import JsonValue
 from eva.core.ports import Store, Tx
 from eva.core.services.identity import Proof
@@ -54,6 +55,7 @@ RETENTION_CHOICES: dict[str, tuple[tuple[int, ...], int]] = {
 }
 
 DISPLAY_NAME_KEY = "profile.display_name"
+BRIEFING = "brief.parts"  # what the daily briefing tells
 PLACE_KEY = "profile.place"  # where the owner usually is, for the weather
 DISPLAY_NAME_MAX = 40
 _NAME_PUNCTUATION = frozenset(" -'.\u2019")
@@ -111,6 +113,7 @@ def _muted(value: JsonValue) -> bool:
 
 _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     LIVE: lambda v: isinstance(v, bool),
+    BRIEFING: lambda v: isinstance(v, list) and all(p in PARTS for p in v) and len(v) <= len(PARTS),
     # None follows the Windows animation setting.
     "ui.reduce_motion": lambda v: v is None or isinstance(v, bool),
     "ui.hotkey": valid_hotkey,
@@ -169,6 +172,7 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
 }
 DEFAULTS: dict[str, JsonValue] = {
     LIVE: False,
+    BRIEFING: [*USUAL],
     "ui.reduce_motion": None,
     "ui.hotkey": DEFAULT_HOTKEY,
     "ui.theme": "system",

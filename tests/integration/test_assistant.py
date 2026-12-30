@@ -160,7 +160,7 @@ def test_words_never_approve(core: EvaCore, text: str) -> None:
     assert [r.id for r in core.pending()] == [request.id]
 
 
-@pytest.mark.parametrize("intent", list(NOT_YET))
+@pytest.mark.parametrize("intent", [Intent.BOOKING])
 def test_a_missing_capability_says_nothing_was_done(core: EvaCore, intent: Intent) -> None:
     text = {
         Intent.NOTE: "take a note: buy milk",
@@ -168,15 +168,18 @@ def test_a_missing_capability_says_nothing_was_done(core: EvaCore, intent: Inten
         Intent.OPEN_APP: "open notepad",
         Intent.FILE_SEARCH: "find my pdf files",
         Intent.SCREEN: "what's on my screen?",
-        Intent.WHATSAPP: "send a whatsapp message to Amma",
-        Intent.CALL: "call Ravi",
-        Intent.EMAIL: "send an email to my boss",
-        Intent.BOOKING: "book a train ticket to Chennai",
+        Intent.BOOKING: "book a taxi to the station",
         Intent.TASK: "add a task to my to-do list",
     }[intent]
     reply = said(core.submit_text(text))
     assert reply == NOT_YET[intent].reply
     assert "nothing was done" in reply
+
+
+def test_a_call_is_never_made(core: EvaCore) -> None:
+    turn = core.submit_text("call Ravi")
+    assert "I can't make calls" in said(turn) and "Nothing was done" in said(turn)
+    assert turn.request is None
 
 
 def test_what_eva_knows_itself(core: EvaCore) -> None:
@@ -347,7 +350,9 @@ def test_a_bad_form_becomes_a_conversation(core: EvaCore, form: str) -> None:
 
 def test_a_sorted_message_is_not_sent(core: EvaCore) -> None:
     turn = sort(core, "alert Ravi that I'm late", kind="message", what="", when="")
-    assert said(turn) == NOT_YET[Intent.WHATSAPP].reply
+    assert said(turn) == "Who is the message for?"
+    assert turn.request is None
+    assert said(core.submit_text("Ravi")).startswith("I don't have Ravi in your contacts")
 
 
 # -- memory --------------------------------------------------------------------------------------

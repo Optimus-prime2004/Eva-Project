@@ -6,10 +6,12 @@ owner named is the one change made at once; it can be undone and takes nothing a
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from eva.core.ai.language import Language
+from eva.core.assistant.briefing import USUAL, Day, briefing, on_day
 from eva.core.assistant.conversation import Turn
 from eva.core.assistant.planning import (
     Agenda,
@@ -47,7 +49,10 @@ def _count(number: int, one: str, many: str) -> str:
 
 
 class PlanAnswers:
-    def __init__(self, planner: PlannerService, focus: FocusTimer, due: Due) -> None:
+    def __init__(
+        self, planner: PlannerService, focus: FocusTimer, due: Due, missed: Due = list
+    ) -> None:
+        self._missed = missed
         """``due``: the reminders still to come."""
         self._planner = planner
         self._focus = focus
@@ -65,8 +70,12 @@ class PlanAnswers:
                 return Turn("Focus timer stopped." if was else "No focus timer is running.")
         try:
             match plan:
-                case Agenda():
-                    return Turn(self.briefing(now, zone, private=private))
+                case Agenda(tomorrow=tomorrow):
+                    return Turn(
+                        self.briefing(
+                            now, zone, Language.ENGLISH, private=private, tomorrow=tomorrow
+                        )
+                    )
                 case Pending():
                     return Turn(self._pending(private=private))
                 case Reminders(cancel=cancel):
@@ -169,41 +178,27 @@ class PlanAnswers:
         self._planner.set_done(found[0].id, True)
         return f"Done: {found[0].text}"
 
-    def briefing(self, now: datetime, zone: str, *, private: bool) -> str:
-        """Today's calendar, reminders and open tasks. In Private mode only how many."""
-        tz = ZoneInfo(zone)
-        today = now.astimezone(tz).date()
-
-        def still_today(at: datetime | None) -> bool:
-            return at is not None and at >= now and at.astimezone(tz).date() == today
-
-        events = [i for i in self._planner.all(Kind.EVENT) if still_today(i.at)]
-        reminders = [(t, at) for t, at in self._due() if still_today(at)]
-        tasks = [i for i in self._planner.all(Kind.TASK) if i.done_at is None]
-        counts = (
-            _count(len(events), "calendar entry", "calendar entries"),
-            _count(len(reminders), "reminder", "reminders"),
-            _count(len(tasks), "open task", "open tasks"),
-        )
-        if private:
-            return f"Still today: {', '.join(counts)}. Private mode hides the details."
-        if not (events or reminders or tasks):
-            return "Nothing more is planned for today, and you have no open tasks."
-        lines: list[str] = []
-        for title, entries in (
-            (counts[0], [(i.text, i.at) for i in events if i.at is not None]),
-            (counts[1], list(reminders)),
-        ):
-            if entries:
-                lines.append(f"{title} still today:")
-                for text, at in entries[:MOST]:
-                    lines.append(f"- {clock_text(at.astimezone(tz))} {text}")
-        if tasks:
-            lines.append(f"{counts[2]}:")
-            lines += [f"- {i.text}" for i in tasks[:MOST]]
-            if len(tasks) > MOST:
-                lines.append(f"- and {len(tasks) - MOST} more")
-        return "\n".join(lines)
+    def briefing(
+        self, now: datetime, zone: str, language: Language, *, private: bool,
+        tomorrow: bool = False, parts: Collection[str] = USUAL, battery: str = "",
+        weather: str = "",
+    ) -> str:  # fmt: skip
+        """Only of the parts the owner wants in it."""
+        events = [(i.text, i.at) for i in self._planner.all(Kind.EVENT) if i.at is not None]
+        left = self._focus.left(now)
+        day = Day(
+            events=on_day(events, now, zone, tomorrow=tomorrow) if "calendar" in parts else [],
+            reminders=on_day(self._due(), now, zone, tomorrow=tomorrow)
+            if "reminders" in parts else [],
+            overdue=self._missed() if "overdue" in parts else [],
+            tasks=[i.text for i in self._planner.all(Kind.TASK) if i.done_at is None]
+            if "tasks" in parts else [],
+            focus=None if left is None or "focus" not in parts
+            else -int(-left.total_seconds() // 60),
+            battery=battery if "battery" in parts else "",
+            weather=weather,
+        )  # fmt: skip
+        return briefing(day, zone, language, tomorrow=tomorrow, private=private)
 
 
 def _line(item: Item, now: datetime, zone: str) -> str:

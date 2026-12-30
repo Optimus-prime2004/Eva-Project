@@ -292,7 +292,7 @@ class RuleInterpreter:
     def _remind_on(
         self, first: DayOnly, words: list[str], now: datetime, zone: str
     ) -> Interpretation:
-        day = _date(first.day, now, zone)
+        day = day_of(first.day, now, zone)
         for k in range(min(len(words) - 1, 6), 0, -1):
             when = parse_when(" ".join(w.casefold() for w in words[-k:]))
             if isinstance(when, BadTime) or (
@@ -335,10 +335,10 @@ class RuleInterpreter:
             case BadTime():
                 return Ask(Q_UNREADABLE, Draft(what, Need.TIME, day=draft_day))
             case WordTime(day=ref):
-                day = draft_day if ref is None else _date(ref, now, zone)
+                day = draft_day if ref is None else day_of(ref, now, zone)
                 return Ask(Q_NUMBERS, Draft(what, Need.TIME, day=day))
             case DayOnly(day=ref):
-                day = _date(ref, now, zone)
+                day = day_of(ref, now, zone)
                 return Ask(f"What time {_day_phrase(ref, day)}?", Draft(what, Need.TIME, day=day))
             case ClockTime():
                 return self._clock(what, when, draft_day, now, zone)
@@ -346,7 +346,7 @@ class RuleInterpreter:
     def _clock(
         self, what: str, ct: ClockTime, draft_day: date | None, now: datetime, zone: str
     ) -> Interpretation:
-        day = draft_day if ct.day is None else _date(ct.day, now, zone)
+        day = draft_day if ct.day is None else day_of(ct.day, now, zone)
         hour = _hour24(ct.hour, ct.meridiem, ct.padded)
         if hour is None or ct.minute > 59:
             return Ask(Q_INVALID, Draft(what, Need.TIME, day=day))
@@ -389,7 +389,7 @@ class RuleInterpreter:
         )
 
 
-def _date(ref: DayRef, now: datetime, zone: str) -> date:
+def day_of(ref: DayRef, now: datetime, zone: str) -> date:
     if isinstance(ref, date):
         return ref
     today = now.astimezone(ZoneInfo(zone)).date()

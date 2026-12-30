@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -62,7 +62,7 @@ class LiveService:
         if wanted.kind != "weather" or wanted.words:
             return wanted
         place = self._place()
-        return Look("weather", place) if place else None
+        return replace(wanted, words=place) if place else None
 
     def refusal(self, wanted: Look, *, in_workspace: bool) -> str:
         """Why it isn't looked up, or "". Asked again before the answer is shown."""

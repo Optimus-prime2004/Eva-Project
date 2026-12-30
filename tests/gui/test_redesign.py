@@ -50,6 +50,7 @@ def test_sidebar_has_the_briefed_destinations(ui: Ui) -> None:
         "Home",
         "Reminders",
         "Planner",
+        "Contacts",
         "Memory",
         "Workspaces",
         "Activity",

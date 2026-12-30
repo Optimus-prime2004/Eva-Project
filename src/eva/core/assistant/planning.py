@@ -58,7 +58,7 @@ class FocusEnd:
 
 @dataclass(frozen=True)
 class Agenda:
-    pass
+    tomorrow: bool = False
 
 
 @dataclass(frozen=True)
@@ -154,6 +154,15 @@ _AGENDA = (
     _re(r"^(?:innai?k+u?i?|inn?iki|today)\s+(?:enna\s+)?(?:velai|plan|schedule)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
     _re(r"^(?:இன்னைக்கு|இன்று|இன்றைக்கு)\s+(?:எனக்கு\s+)?(?:என்ன\s+)?(?:வேலை|வேலைகள்|திட்டம்)\s*(?:என்ன\s*)?(?:இருக்\S*|உள்ள\S*)?$"),
 )  # fmt: skip
+_TOMORROW = (
+    _re(r"^what(?:'s| is| do i have)\s+(?:on\s+|planned\s+)?(?:for\s+)?tomorrow$"),
+    _re(r"^(?:what(?:'s| is)|how(?:'s| is)|how does)\s+(?:my\s+)?(?:day\s+)?(?:look(?:ing)?\s+)?(?:like\s+)?tomorrow(?:\s+look(?:\s+like)?)?$"),
+    _re(r"^naala?i?k*u\s+(?:enna\s+)?(?:velai|plan|schedule)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
+    _re(r"^(?:நாளைக்கு|நாளை)\s+(?:எனக்கு\s+)?(?:என்ன\s+)?(?:வேலை|வேலைகள்|திட்டம்)\s*(?:என்ன\s*)?(?:இருக்\S*|உள்ள\S*)?$"),
+)  # fmt: skip
+WHAT_ABOUT_TOMORROW = _re(
+    r"^(?:(?:and|what about|how about|then)\s+)?(?:tomorrow|naala?i?k*u|நாளைக்கு|நாளை)$"
+)
 _WORK = r"(?:work|works|velai|vela|tasks?|to-?dos?|வேலை|வேலைகள்|டாஸ்க்)"
 _LEFT = r"(?:pending|baak?ki|bakki|left|remaining|பாக்கி|மிச்சம்|பெண்டிங்)"
 _IS = r"(?:ah|a|aa|ஆ|ஆக)?\s*(?:iru\w*|இருக்\S*|உள்ள\S*)?"
@@ -202,6 +211,8 @@ def planned(text: str, now: datetime, zone: str) -> Plan | None:
         return None
     if any(p.search(asked) for p in _AGENDA):
         return Agenda()
+    if any(p.search(asked) for p in _TOMORROW):
+        return Agenda(tomorrow=True)
     if any(p.search(asked) for p in _REMINDERS):
         return Reminders()
     if any(p.search(asked) for p in _CANCEL):

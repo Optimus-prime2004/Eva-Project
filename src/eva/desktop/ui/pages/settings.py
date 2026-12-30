@@ -14,6 +14,7 @@ from eva.core.application import DISPLAY_NAME_MAX, HOTKEY_CHOICES, valid_hotkey
 from eva.desktop.ui.controller import SETUP_PROBLEM, DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.pages.settings_ai import AssistantSettings
+from eva.desktop.ui.pages.settings_briefing import BriefingSettings, MailSettings
 from eva.desktop.ui.pages.settings_hands import ConversationSettings
 from eva.desktop.ui.pages.settings_online import OnlineSettings
 from eva.desktop.ui.pages.settings_tools import ToolSettings
@@ -92,6 +93,8 @@ class SettingsPage(QWidget):
         self.tools = ToolSettings(page, controller)
         self.tools.load()
         self.online = OnlineSettings(page, controller)
+        self.briefing = BriefingSettings(page, controller)
+        self.mail = MailSettings(page)
         self.online.load()
 
         page.section("Your name")

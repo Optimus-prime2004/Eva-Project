@@ -44,6 +44,8 @@ from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
 from eva.core.ai.model import PROBLEM_TEXT, Ask, ModelProblem
 from eva.core.ai.writing import MAX_HELP, Help, cleaned, help_ask
+from eva.core.assistant.booking import booking, compared, options
+from eva.core.assistant.briefing import USUAL
 from eva.core.assistant.conversation import NOTHING_DONE, CommandService, Turn
 from eva.core.assistant.desktop import (
     Desktop,
@@ -70,6 +72,8 @@ from eva.core.assistant.phrases import (
     without_time,
 )
 from eva.core.assistant.planning import (
+    WHAT_ABOUT_TOMORROW,
+    Agenda,
     FocusEnd,
     Plan,
     Reminders,
@@ -78,7 +82,7 @@ from eva.core.assistant.planning import (
     neat,
     planned,
 )
-from eva.core.assistant.plans import PlanAnswers
+from eva.core.assistant.plans import SETUP, PlanAnswers
 from eva.core.assistant.sending import sending
 from eva.core.assistant.small_talk import ANSWERS, small_talk, there
 from eva.core.assistant.sorting import sort_ask, worth_sorting
@@ -96,6 +100,7 @@ from eva.core.services.controls import LockedError
 from eva.core.services.memory import MemoryRefusedError, MemoryService, check_memory
 from eva.core.services.pc import PcProblem, PcService
 from eva.core.services.planner import Kind
+from eva.core.services.settings import BRIEFING
 from eva.core.services.workspaces import SCREEN_ID, Attachment
 
 MAX_TALK = 6000  # characters a message may have when a model can read it
@@ -143,12 +148,14 @@ NO_ANSWER = "The AI model gave no answer. Try asking in another way."
 type SystemReport = Callable[[], str]
 
 # What a model may sort a message as, and what Eva then does. Anything else is a conversation.
+TYPED_OFFERS = "Only from what you typed. I haven't checked any price."
 _MISSING = {
     "message": Intent.WHATSAPP,
     "email": Intent.EMAIL,
     "call": Intent.CALL,
     "booking": Intent.BOOKING,
 }
+_WRITES: dict[Intent | None, str] = {Intent.WHATSAPP: "whatsapp", Intent.EMAIL: "email"}
 _LISTS: dict[str, Plan] = {
     "list_reminders": Reminders(),
     "list_notes": Show(Kind.NOTE),
@@ -214,6 +221,8 @@ class Assistant:
         self._errands = errands
         self._live = live
         self._browser = "", datetime.min  # the one last asked for here, and when
+        self._day_asked: datetime | None = None  # when the message before this asked for the day
+        self._brief: tuple[bool, Language, list[str]] = (False, Language.ENGLISH, USUAL)
         self._plans = plans
         self._apps = apps
         self._commands = commands
@@ -266,6 +275,7 @@ class Assistant:
         self._dialogue.reset()
         self._attached, self._about = None, ""
         self._browser = "", datetime.min
+        self._day_asked = None
         self.temporary = temporary
         self._commands.new_session()
 
@@ -329,6 +339,8 @@ class Assistant:
         intent = recognise(in_one_script(text))
         if intent in (Intent.REMEMBER, Intent.MEMORIES, Intent.FORGET, Intent.SYSTEM, Intent.TIME):
             return self._known(intent, text)
+        if (how := _WRITES.get(intent)) is not None:
+            return self._whom(how, origin, unsure=_unsure(text))
         if (missing := NOT_YET.get(intent)) is not None:
             return Turn(missing.reply, NOT_AVAILABLE_LABEL)
         if (hint := HOW.get(intent)) is not None:
@@ -368,8 +380,20 @@ class Assistant:
             return self._errands.send(send, origin, doubtful=_unsure(text))
         if (look := asking(text)) is not None:
             return self._look(look)
+        if (trip := booking(text, ctx.now, ctx.zone)) is not None:
+            if ctx.paused:
+                return Turn(PAUSED_REPLY)
+            return self._errands.book(trip, origin, doubtful=_unsure(text))
+        if (offers := options(text)) is not None:
+            return Turn(compared(offers), TYPED_OFFERS)
         text = in_one_script(text)
         plan = planned(text, ctx.now, ctx.zone)
+        asked, self._day_asked = self._day_asked, None
+        if (
+            plan is None and asked is not None and ctx.now - asked < BROWSER_LASTS
+            and WHAT_ABOUT_TOMORROW.match(plain_request(text).strip(" .!?"))
+        ):  # fmt: skip
+            plan = Agenda(tomorrow=True)
         wanted = desktop(text) if plan is None else None
         if wanted is not None and (turn := self._desktop(wanted, text, origin)) is not None:
             return turn
@@ -385,7 +409,7 @@ class Assistant:
         if ctx.paused and not isinstance(plan, FocusEnd):
             return Turn(PAUSED_REPLY)
         if plan is not None:
-            return self._planned(plan)
+            return self._planned(plan, text)
         if find is not None:
             return Turn(LOOKING, find=find)
         if name is None or not (recognise(text) is Intent.OPEN_APP or self._is_program(name)):
@@ -504,7 +528,35 @@ class Assistant:
             return Turn(f"Which one do you mean: {names}? Say open and its whole name.")
         return Turn(NO_APP)
 
-    def _planned(self, plan: Plan) -> Turn:
+    def _agenda(self, plan: Agenda, text: str) -> Turn:
+        """The day, with the weather once a service has answered, if the owner wants that in it."""
+        self._day_asked = self._context().now
+        wanted = self._setting(BRIEFING)
+        parts = [str(p) for p in wanted] if isinstance(wanted, list) else USUAL
+        self._brief = plan.tomorrow, detect(text) or Language.ENGLISH, parts
+        if "weather" in parts and not plan.tomorrow and not self._context().paused:
+            turn = self._look(Look("weather", briefing=True))
+            if turn.look is not None or turn.link:  # asked now, or known from a moment ago
+                return turn
+        return self._told_day()
+
+    def _told_day(self, weather: str = "", label: str | None = None, link: str = "") -> Turn:
+        ctx = self._context()
+        tomorrow, language, parts = self._brief
+        report = self._system() if self._system and "battery" in parts else ""
+        battery = next((li[9:] for li in report.splitlines() if li.startswith("Battery: ")), "")
+        try:
+            said = self._plans.briefing(
+                ctx.now, ctx.zone, language, private=self._private(), tomorrow=tomorrow,
+                parts=parts, battery=battery, weather=weather,
+            )  # fmt: skip
+        except LockedError:
+            return Turn(SETUP)
+        return Turn(said, label, link=link)
+
+    def _planned(self, plan: Plan, text: str = "") -> Turn:
+        if isinstance(plan, Agenda):
+            return self._agenda(plan, text)
         ctx = self._context()
         return self._plans.answer(
             plan, ctx.now, ctx.zone, private=self._private(), temporary=self.temporary
@@ -620,7 +672,9 @@ class Assistant:
         wanted = full
         if why := self._not_online(wanted):
             return Turn(why)
-        if (known := self._live.kept(wanted, ctx.now)) is not None:
+        if (known := self._live.kept(replace(wanted, briefing=False), ctx.now)) is not None:
+            if wanted.briefing:
+                return self._with_weather(known)
             return self._told(known)
         self._looking = self._epoch
         return Turn(LOOKING_ONLINE, look=wanted)
@@ -638,9 +692,15 @@ class Assistant:
             return None
         self._looking = -1
         if found is None or (why := self._not_online(wanted)):
+            if wanted.briefing:
+                return self._told_day()
             return Turn(problem if found is None else why, failed=True)
-        self._live.keep(wanted, found)
-        return self._told(found)
+        self._live.keep(replace(wanted, briefing=False), found)
+        return self._with_weather(found) if wanted.briefing else self._told(found)
+
+    def _with_weather(self, found: Live) -> Turn:
+        told = self._live.told(found, self._context())
+        return self._told_day(told.text, told.label, told.link)
 
     def _told(self, found: Live) -> Turn:
         told = self._live.told(found, self._context())
@@ -770,6 +830,11 @@ class Assistant:
         """The suggestion. None: it no longer counts."""
         return cleaned(Help(job.text), text) if self.current(job) else None
 
+    def _whom(self, how: str, origin: Origin, *, unsure: bool) -> Turn:
+        if self._context().paused:
+            return Turn(PAUSED_REPLY)
+        return self._errands.whom(how, origin, doubtful=unsure)
+
     def _talk_instead(self, job: Job, intent: Intent = Intent.CONVERSATION) -> Turn:
         return Turn("", job=self._chat(job.text, job.origin, job.model, intent))
 
@@ -785,6 +850,8 @@ class Assistant:
         if not isinstance(kind, str) or not isinstance(what, str):
             return self._talk_instead(job)
         what = " ".join(what.split())[:200]
+        if (how := _WRITES.get(_MISSING.get(kind))) is not None:
+            return self._whom(how, job.origin, unsure=_unsure(job.text))
         if kind in _MISSING:
             return Turn(NOT_YET[_MISSING[kind]].reply, NOT_AVAILABLE_LABEL)
         if kind in _LISTS:

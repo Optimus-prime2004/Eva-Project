@@ -1,0 +1,147 @@
+"""Help with a booking: what is asked, and that nothing is booked, invented or sent."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from eva.core.application import App, EvaCore
+from eva.core.assistant.booking import Trip, booking, compared, options
+from eva.core.clock import ManualClock
+from tests.helpers import T0, ZONE, make_env
+from tests.integration.test_pc_and_web import FakePc
+from tests.integration.test_programs_files import FakeLauncher
+
+TOMORROW = date(2026, 12, 22)
+
+
+@pytest.fixture
+def launcher() -> FakeLauncher:
+    made = FakeLauncher()
+    made.found = [App("chrome", "Google Chrome", r"C:\made-up\chrome.exe", ("chrome",))]
+    return made
+
+
+@pytest.fixture
+def core(tmp_path: Path, launcher: FakeLauncher) -> EvaCore:
+    env = make_env(tmp_path)
+    core = EvaCore.create(
+        env.store, ManualClock(T0), env.keyring.audit_mac, ZONE, launcher=launcher,
+        controls=FakePc(),
+    )  # fmt: skip
+    core.apps.look()
+    return core
+
+
+@pytest.mark.parametrize(
+    ("text", "trip"),
+    [
+        ("book a flight from Chennai to New Delhi tomorrow for 2 people",
+         Trip("flight", origin="Chennai", to="New Delhi", on=TOMORROW, people=2)),
+        ("Book a train to Madurai", Trip("train", to="Madurai")),
+        ("Chennai la irundhu Madurai ku naalaiku train ticket book pannu",
+         Trip("train", origin="Chennai", to="Madurai", on=TOMORROW)),
+        ("சென்னையிலிருந்து மதுரைக்கு நாளைக்கு பஸ் டிக்கெட் புக் பண்ணு",
+         Trip("bus", origin="சென்னை", to="மதுரை", on=TOMORROW)),
+        ("book a hotel in Ooty for 3 nights", Trip("hotel", to="Ooty", nights=3)),
+        ("book two movie tickets in Coimbatore on 25 December",
+         Trip("movie", to="Coimbatore", on=date(2026, 12, 25), people=2)),
+    ],
+)  # fmt: skip
+def test_what_was_said_is_not_asked_again(text: str, trip: Trip) -> None:
+    assert booking(text, T0, ZONE) == trip
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["cancel my train ticket", "how do I book a flight?", "I have booked the hotel", "book a cab",
+     "remind me to book a train tomorrow at 6 pm", "read a book on trains", "is the bus late",
+     "add book train tickets to my to-do list"],
+)  # fmt: skip
+def test_other_sentences_start_no_booking(text: str) -> None:
+    assert booking(text, T0, ZONE) is None
+
+
+def test_a_booking_asks_its_way_to_a_site_and_books_nothing(
+    core: EvaCore, launcher: FakeLauncher
+) -> None:
+    said = [
+        core.submit_text(text).reply_text
+        for text in ("book a flight", "Chennai", "to Kochi", "next Friday", "two of us")
+    ]
+    assert said == [
+        "Where from?", "Where to?", "Which day?", "For how many people?",
+        'Any budget, time or class you want? Or say "any".',
+    ]  # fmt: skip
+    turn = core.submit_text("under 6000, morning")
+    assert "Flight from Chennai to Kochi" in turn.reply_text
+    assert "2 people, under 6000, morning" in turn.reply_text
+    assert "I haven't booked anything" in turn.reply_text and "₹" not in turn.reply_text
+    assert turn.request is not None
+    shown = dict(turn.request.preview.rows)
+    assert shown["Website"] == "Google Flights"
+    assert "under 6000" not in shown["Address"] and "2026-12-" in shown["Address"]
+
+
+@pytest.mark.parametrize(
+    ("text", "site"),
+    [("book a train from Chennai to Salem tomorrow for one person", "IRCTC"),
+     ("book a bus from Chennai to Salem tomorrow for one person", "redBus")],
+)  # fmt: skip
+def test_a_site_that_takes_no_words_gets_none(core: EvaCore, text: str, site: str) -> None:
+    core.submit_text(text)
+    turn = core.submit_text("any")
+    assert turn.request is not None
+    shown = dict(turn.request.preview.rows)
+    assert shown["Website"] == site and "Salem" not in shown["Address"]
+
+
+def test_a_day_that_has_passed_is_asked_again(core: EvaCore) -> None:
+    turn = core.submit_text("book a train from Chennai to Salem yesterday for one person")
+    assert turn.reply_text == "That day has passed. Which day?"
+    assert core.submit_text("2026-01-05").reply_text == "That day has passed. Which day?"
+
+
+@pytest.mark.parametrize("way_out", ["cancel", "never mind", "no"])
+def test_a_booking_can_be_dropped(core: EvaCore, way_out: str) -> None:
+    core.submit_text("book a train to Madurai")
+    core.submit_text(way_out)
+    assert "Where to" not in core.submit_text("Chennai").reply_text
+    assert core.pending() == []
+
+
+def test_another_request_in_between_is_not_taken_for_an_answer(core: EvaCore) -> None:
+    core.submit_text("book a train from Chennai to Madurai")
+    assert core.submit_text("what time is it?").reply_text.startswith("It's ")
+
+
+def test_offers_are_compared_only_from_what_was_typed(core: EvaCore) -> None:
+    turn = core.submit_text(
+        "compare these flights:\nIndiGo 4,500 2h 15m\nAir India ₹5200 1h 50m\nAkasa rs 4300 3h"
+    )
+    assert turn.reply_text == (
+        "- Akasa: ₹4,300, 3 h 00 min, cheapest\n"
+        "- IndiGo: ₹4,500, 2 h 15 min, ₹200 more\n"
+        "- Air India: ₹5,200, 1 h 50 min, ₹900 more, fastest"
+    )
+    assert turn.label is not None and "haven't checked" in turn.label
+
+
+@pytest.mark.parametrize(
+    "text", ["compare these two files", "compare Python and Java", "compare a; b"]
+)
+def test_other_comparisons_are_left_alone(text: str) -> None:
+    assert options(text) is None
+
+
+def test_equal_prices_and_no_times() -> None:
+    found = options("compare: A 500; B 500; C 700")
+    assert found is not None
+    assert compared(found) == "- A: ₹500, cheapest\n- B: ₹500\n- C: ₹700, ₹200 more"
+
+
+def test_nothing_is_offered_while_paused(core: EvaCore) -> None:
+    core.pause()
+    assert core.submit_text("book a train to Madurai").reply_text != "Where from?"

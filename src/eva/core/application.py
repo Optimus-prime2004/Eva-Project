@@ -23,6 +23,7 @@ from eva.core.ai.model import (
 from eva.core.ai.secrets import redact
 from eva.core.ai.writing import Help
 from eva.core.assistant.assistant import ATTACHMENT_CHARS, Assistant, SystemReport
+from eva.core.assistant.briefing import PARTS as BRIEFING_PARTS
 from eva.core.assistant.conversation import CommandService, Compose, Turn
 from eva.core.assistant.errands import Errands
 from eva.core.assistant.finding import Find, matching
@@ -51,6 +52,7 @@ from eva.core.ids import display_id, new_id
 from eva.core.live.asking import Look
 from eva.core.live.service import LiveService, told_text
 from eva.core.live.sources import Live, LiveError
+from eva.core.mail.accounts import mail_accounts
 from eva.core.people.contacts import (
     COUNTRY,
     Contact,
@@ -136,6 +138,7 @@ from eva.core.services.retention import (
 )
 from eva.core.services.scheduler import Delivered, ReminderScheduler
 from eva.core.services.settings import (
+    BRIEFING,
     CLAP,
     DEFAULT_HOTKEY,
     DISPLAY_NAME_MAX,
@@ -375,7 +378,9 @@ class EvaCore:
         )
         self._planner = PlannerService(store, clock, recorder, self._require_visible)
         self._focus = FocusTimer()
-        self._errands = Errands(self._commands, self._contacts, self._apps, lambda: COUNTRY)
+        self._errands = Errands(
+            self._commands, self._contacts, self._apps, lambda: COUNTRY, self._pc, self.context
+        )
         self._live = LiveService(
             lambda: self._settings.get(LIVE) is True,
             lambda: self._controls.private,
@@ -389,7 +394,7 @@ class EvaCore:
             self._settings.get,
             self.display_name,
             lambda: self._controls.private,
-            PlanAnswers(self._planner, self._focus, self._still_due),
+            PlanAnswers(self._planner, self._focus, self._still_due, self._missed),
             self._apps,
             self._pc,
             self._errands,
@@ -995,6 +1000,16 @@ class EvaCore:
             items = tx.reminders_in_states([ReminderState.SCHEDULED])
         return sorted(((r.title, r.due_at_utc) for r in items), key=lambda pair: pair[1])
 
+    def _missed(self) -> list[tuple[str, datetime]]:
+        """Those of the last day that came while Eva wasn't running."""
+        self._require_open()
+        since = self._clock.now() - timedelta(days=1)
+        with self._store.transaction() as tx:
+            items = tx.reminders_in_states([ReminderState.MISSED])
+        return sorted(
+            ((r.title, r.due_at_utc) for r in items if r.due_at_utc >= since), key=lambda p: p[1]
+        )
+
     def request_reminder(self, text: str, due: datetime) -> Turn:
         """From a button: a calendar entry's reminder, or an old one again. It still needs the
         owner's approval."""
@@ -1378,6 +1393,8 @@ def _requests(count: int) -> str:
 
 # Re-exported for the desktop UI, which may not import eva.core.services or eva.core.policy.
 __all__ = [
+    "BRIEFING",
+    "BRIEFING_PARTS",
     "CLEAR_PERSONAL",
     "CONFIRM_CLOCK",
     "DEFAULT_HOTKEY",
@@ -1470,6 +1487,7 @@ __all__ = [
     "approval_of",
     "format_when",
     "from_file",
+    "mail_accounts",
     "matching",
     "message_length",
     "open_folder",

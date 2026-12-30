@@ -55,12 +55,11 @@ class NotYet:
 
 _REMIND = "I can set a reminder for it, if you tell me when."
 NOT_YET: dict[Intent, NotYet] = {
-    Intent.WHATSAPP: NotYet(
-        "WhatsApp", "I can help you write the message, and you send it yourself."
-    ),
     Intent.CALL: NotYet("Phoning people", _REMIND),
-    Intent.EMAIL: NotYet("Sending email", "I can help you write it, and you send it yourself."),
-    Intent.BOOKING: NotYet("Booking tickets", _REMIND),
+    Intent.BOOKING: NotYet(
+        "That kind of booking",
+        "I can help you look for flights, trains, buses, hotels and movies. " + _REMIND,
+    ),
 }
 # Things Eva can do, asked for in a way that leaves out what it needs.
 HOW: dict[Intent, str] = {
@@ -313,7 +312,9 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     ),
 )
 # Asking how, what or why about these is a conversation, not a request to do them.
-_ACTIONS = frozenset(NOT_YET) | frozenset(HOW) | {Intent.REMINDER}
+_ACTIONS = frozenset(NOT_YET) | frozenset(HOW) | {
+    Intent.REMINDER, Intent.WHATSAPP, Intent.EMAIL,
+}  # fmt: skip
 # "What's on my screen?" and "where is that file?" are requests; "how do I ...?" is not.
 _ASKED_ABOUT = frozenset({Intent.SCREEN, Intent.CALENDAR, Intent.FILE_SEARCH})
 _HOW = re.compile(r"^(?:how|why|should|explain)\b", re.I)
