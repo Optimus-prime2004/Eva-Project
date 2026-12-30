@@ -89,6 +89,7 @@ from eva.core.assistant.sorting import sort_ask, worth_sorting
 from eva.core.assistant.steps import DO, Step, error, split
 from eva.core.assistant.timeparse import parse_when
 from eva.core.code.checks import Code, check, language_of, pasted
+from eva.core.code.errors import about_an_error, explained
 from eva.core.domain.models import ActionProposal, JsonValue, Origin
 from eva.core.live.asking import Look, asking
 from eva.core.live.service import LiveService
@@ -148,6 +149,13 @@ NO_ANSWER = "The AI model gave no answer. Try asking in another way."
 type SystemReport = Callable[[], str]
 
 # What a model may sort a message as, and what Eva then does. Anything else is a conversation.
+ERROR_LABEL = "The usual meaning of this message. I haven't run anything."
+_REPAIR = re.compile(r"^\W*(?:please\s+)?(?:fix|correct|rewrite|repair|debug)\b", re.I)
+_THIS_ERROR = re.compile(
+    r"^(?:what|why|explain|read)\b.{0,40}\berror\b[^\n]{0,30}$|"
+    r"^(?:indha|intha|inda|இந்த)\s+(?:error|எரர்|பிழை)[^\n]{0,30}$",
+    re.I,
+)
 TYPED_OFFERS = "Only from what you typed. I haven't checked any price."
 _MISSING = {
     "message": Intent.WHATSAPP,
@@ -287,6 +295,8 @@ class Assistant:
             return turn
         if (small := small_talk(text)) is not None and not self._commands.awaiting_answer:
             return Turn(ANSWERS.get(small) or there(self._called()))
+        if (known := self._error(text)) is not None:
+            return known
         if refusing(in_one_script(text)):
             if self._commands.awaiting_answer:  # "what time?" - "no, don't remind me"
                 self._commands.reset()
@@ -294,6 +304,20 @@ class Assistant:
             return self._refusal(text, origin)
         turn = self._by_rule(text, origin)
         return turn if turn is not None else self._answer(text, origin)
+
+    def _error(self, text: str) -> Turn | None:
+        """An error message whose meaning is certain. Everything else about code is the model's."""
+        if self._context().paused or _REPAIR.search(text.split("\n", 1)[0]):
+            return None
+        typed = found = about_an_error(text)
+        if found is None and (file := self._attached) is not None and _THIS_ERROR.search(text):
+            found = explained(file.text)
+        if found is None:
+            return None
+        # So that "explain more" has something to go on. A file's own words don't get in this way.
+        if self.model is not None and typed is not None:
+            self._dialogue.record(cut(text, 600), found.text)
+        return Turn(found.text, ERROR_LABEL)
 
     def _refusal(self, text: str, origin: Origin) -> Turn:
         """Talk at most: no rule and no sorting gets to see it, so nothing is offered."""

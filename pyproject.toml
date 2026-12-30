@@ -39,8 +39,8 @@ ignore = [
 "src/eva/core/assistant/{planning,finding,phrases,desktop,sending}.py" = ["E501"]
 "src/eva/core/live/asking.py" = ["E501"]
 "src/eva/core/voice/session.py" = ["E501"]
-"src/eva/core/code/checks.py" = ["E501"]
-"tests/unit/test_{code,planning,documents,sending}.py" = ["E501"]
+"src/eva/core/code/{checks,errors}.py" = ["E501"]
+"tests/unit/test_{code,errors,planning,documents,sending}.py" = ["E501"]
 "scripts/**" = ["S603", "S607", "S310"]
 
 [tool.mypy]
