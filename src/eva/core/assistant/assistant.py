@@ -58,6 +58,7 @@ from eva.core.assistant.desktop import (
     Window,
     desktop,
     search_here,
+    sorted_desktop,
 )
 from eva.core.assistant.errands import NO_CALLS, Errands, unknown_person
 from eva.core.assistant.finding import Find, finding
@@ -76,6 +77,7 @@ from eva.core.assistant.planning import (
     WHAT_ABOUT_TOMORROW,
     Agenda,
     FocusEnd,
+    Pending,
     Plan,
     Reminders,
     Save,
@@ -180,6 +182,8 @@ _LISTS: dict[str, Plan] = {
     "list_notes": Show(Kind.NOTE),
     "list_tasks": Show(Kind.TASK),
     "list_calendar": Show(Kind.EVENT),
+    "pending_work": Pending(),
+    "day_plan": Agenda(),
 }
 _SAVES = {"note": Intent.NOTE, "task": Intent.TASK, "calendar": Intent.CALENDAR}
 _TALKS = {"translate": Intent.TRANSLATE, "code": Intent.CODE_WRITE}
@@ -524,8 +528,11 @@ class Assistant:
             return Step(DO, part, acts=True)
         return Step(DO, part, acts=True) if search_here(part) is not None else None
 
-    def _desktop(self, wanted: Desktop, text: str, origin: Origin) -> Turn | None:
-        """A control of this PC or a web page. None: it was about something else after all."""
+    def _desktop(
+        self, wanted: Desktop, text: str, origin: Origin, *, certain: bool = True
+    ) -> Turn | None:
+        """A control of this PC or a web page. None: it was about something else after all. Not
+        ``certain``: a model took it for one, so it is never done at once."""
         named = self._apps.asked_for(text)
         if isinstance(wanted, Page) and not wanted.words and named and self._is_program(named):
             return None  # "open WhatsApp", where that is a program and not only a website
@@ -542,7 +549,7 @@ class Assistant:
             return Turn(str(problem))
         # "Stop the music" is a request, not a second thought.
         unsure = _unsure(text) and not isinstance(wanted, Press)
-        if not unsure:
+        if certain and not unsure:
             ctx = replace(self._context(), origin=origin)
             if (done := self._pc.at_once(proposal, ctx)) is not None:
                 self._commands.reset()
@@ -950,10 +957,26 @@ class Assistant:
         what = " ".join(what.split())[:200]
         if (how := _WRITES.get(_MISSING.get(kind))) is not None:
             return self._whom(how, job.origin, unsure=_unsure(job.text))
+        if kind == "call":
+            return Turn(NO_CALLS, NOT_AVAILABLE_LABEL)
         if kind in _MISSING:
             return Turn(NOT_YET[_MISSING[kind]].reply, NOT_AVAILABLE_LABEL)
         if kind in _LISTS:
             return self._planned(_LISTS[kind])
+        if kind == "focus_timer":
+            minutes = re.search(r"(?<!\d)(\d{1,3})(?!\d)", job.text)
+            length = int(minutes[1]) if minutes else 0
+            asked = planned(
+                f"focus for {length} minutes", self._context().now, self._context().zone
+            )
+            return self._talk_instead(job) if asked is None else self._planned(asked)
+        wanted = sorted_desktop(kind, what, job.text)
+        if wanted is not None:
+            named = isinstance(wanted, (Window, Page))
+            if named and not _same_words(what, job.text):
+                return self._talk_instead(job)
+            turn = self._desktop(wanted, job.text, job.origin, certain=False)
+            return turn if turn is not None else self._talk_instead(job)
         if kind in _KNOWN:
             return self._known(_KNOWN[kind], job.text)
         if kind in _TALKS:

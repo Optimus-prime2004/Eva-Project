@@ -249,7 +249,7 @@ class Bench:
             return Got("no", "whatsapp")
         if "Who is the mail for?" in said or (send is not None and send.how == "email"):
             return Got("no", "email")
-        if send is not None and "can't make calls" in said:
+        if "can't make calls" in said:
             return Got("no", "call")
         if self.core.awaiting_answer or said.startswith("When is"):
             return Got("clarify", said)

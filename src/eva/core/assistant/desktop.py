@@ -239,6 +239,53 @@ _FIRST = re.compile(
 _LAST = re.compile(rf"(?P<rest>.+?)\s+(?:in|on|using|with)\s+{_BROWSER}", re.I)
 
 
+_CONTROL = re.compile(
+    rf"\b(?:{_VOLUME}|{_LIGHT}|{_MUSIC}|{_BROWSER.replace('?P<b>', '?:')}|satham\w*|sattham\w*|"
+    r"velicham\w*|loud|quiet|display|screen|windows?|settings?|youtube|google|github|wikipedia|"
+    r"wi-?fi|bluetooth|charge|focus|pending)\b|"
+    r"சத்த|ஒலி|சவுண்ட்|வெளிச்ச|திரை|பாட்டு|பாடல்|யூடியூப|யூட்யூப|கூகு|விண்டோ|செட்டிங்ஸ்|சார்ஜ்|வேலை",
+    re.I,
+)
+
+
+def names_a_control(text: str) -> bool:
+    """Whether it speaks of something here at all, in whatever words."""
+    return _CONTROL.search(text) is not None
+
+
+_SIMPLE: dict[str, Desktop] = {
+    "volume_up": Level("volume", None, 10), "volume_down": Level("volume", None, -10),
+    "brightness_up": Level("brightness", None, 10),
+    "brightness_down": Level("brightness", None, -10),
+    "mute": Mute(True), "unmute": Mute(False), "play_pause": Press("play_pause"),
+    "next_track": Press("next"), "previous_track": Press("previous"),
+    "minimise_all": MinimiseAll(),
+}  # fmt: skip
+_AMOUNT = re.compile(r"(?<!\d)(\d{1,3})(?!\d)")
+_NAMED_SITE = re.compile(rf"(?<!\w){_SITE}", re.I)
+
+
+def sorted_desktop(kind: str, what: str, said: str) -> Desktop | None:
+    """What a model took ``said`` for. A number and a website come from the owner's words only."""
+    if (simple := _SIMPLE.get(kind)) is not None:
+        amount = _AMOUNT.search(said)
+        if isinstance(simple, Level) and amount is not None:
+            return Level(simple.what, int(amount[1])) if int(amount[1]) <= 100 else None
+        return simple
+    if kind == "windows_settings":
+        name = re.sub(r"\s*settings?(?:\s+page)?$", "", what.casefold()).strip()
+        page = _PAGE_NAMES.get(name)
+        return None if page is None else SettingsPage(page)
+    if kind in ("close_program", "minimise_program") and what:
+        return Window("close" if kind == "close_program" else "minimise", what)
+    if kind == "web_search":
+        found = _NAMED_SITE.search(said)
+        site = _SITE_NAMES[found["s"].casefold()] if found else "google"
+        words = _words(_NAMED_SITE.sub(" ", what))
+        return Page(site, words) if words and SITES[site].search else None
+    return None
+
+
 def desktop(text: str) -> Desktop | None:
     asked = plain_request(text).strip(" .!?")
     if not asked or len(asked) > 260 or "\n" in asked:

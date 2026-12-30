@@ -43,7 +43,7 @@ def commands(name: str) -> list[Command]:
     if name == "handsfree":
         return run_commands.handsfree()
     found: list[Command] = []
-    for row in (run_commands.COMMANDS / "fresh.txt").read_text(encoding="utf-8").splitlines():
+    for row in (run_commands.COMMANDS / f"{name}.txt").read_text(encoding="utf-8").splitlines():
         if row.strip() and not row.startswith("#"):
             tag, text, expected = row.split(" | ")
             kind, _, rest = expected.strip().partition(":")
@@ -173,7 +173,7 @@ def score(rows: list[Command], folder: Path, model: str | None) -> dict[str, obj
 def main() -> int:
     ask = argparse.ArgumentParser()
     ask.add_argument("do", choices=("speak", "hear", "score"))
-    ask.add_argument("commands", choices=("handsfree", "fresh"))
+    ask.add_argument("commands", choices=("handsfree", "fresh", "fresh2"))
     ask.add_argument("folder", type=Path)
     ask.add_argument("--way", choices=("auto", "chosen", *ENGINES), default="auto")
     ask.add_argument("--home", type=Path, default=Path(r"D:\eva-speech"))

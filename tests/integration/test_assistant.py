@@ -21,6 +21,7 @@ from eva.core.ai.model import (
     Role,
 )
 from eva.core.application import (
+    App,
     EvaCore,
     LockedError,
     MemoryRefusedError,
@@ -43,6 +44,8 @@ from eva.core.services.identity import NotVerifiedError
 from eva.core.services.workspaces import FileEntry, FolderError, open_folder
 from eva.infra.workspace import LocalFolders
 from tests.helpers import T0, ZONE, Env, make_env
+from tests.integration.test_pc_and_web import FakePc
+from tests.integration.test_programs_files import FakeLauncher
 from tests.owner import enrol, owned, proof_for, vault_for
 
 MODEL = "test-model:1b"
@@ -676,3 +679,50 @@ def test_a_mail_to_somebody_unknown_can_still_be_written(core: EvaCore) -> None:
     assert "my manager about leave" in prompt(turn)
     core.submit_text("write an email to my manager about leave")
     assert core.submit_text("no").job is None
+
+
+@pytest.fixture
+def pc(env: Env) -> EvaCore:
+    launcher = FakeLauncher()
+    launcher.found = [App("chrome", "Google Chrome", r"C:\made-up\chrome.exe", ("chrome",))]
+    made = EvaCore.create(
+        env.store, ManualClock(T0), env.keyring.audit_mac, ZONE, launcher=launcher,
+        controls=FakePc(),
+    )  # fmt: skip
+    made.settings.set("ai.provider", "ollama")
+    made.settings.set("ai.model", MODEL)
+    made.apps.look()
+    return made
+
+
+@pytest.mark.parametrize(
+    ("text", "form", "title"),
+    [
+        ("the display is too dark for me", ("brightness_up", ""), "Set the brightness to"),
+        ("volume 65 would be nice", ("volume_up", ""), "Set the volume to 65%?"),
+        ("next song would be better", ("next_track", ""), "Go to the next track?"),
+        ("bluetooth is what I want to set up", ("windows_settings", "bluetooth"), "Bluetooth"),
+        ("I would like jazz piano from youtube", ("web_search", "jazz piano"), "YouTube"),
+    ],
+)
+def test_what_a_model_took_it_for_is_only_proposed(
+    pc: EvaCore, text: str, form: tuple[str, str], title: str
+) -> None:
+    pc.settings.set("pc.quick", True)  # also where the owner allowed controls without asking
+    turn = sort(pc, text, kind=form[0], what=form[1])
+    assert turn is not None and turn.request is not None, turn
+    assert title in turn.request.preview.title and not turn.did
+
+
+@pytest.mark.parametrize(
+    ("text", "form"),
+    [
+        ("what a nice song", ("web_search", "cheap pills")),  # words nobody said
+        ("the volume of 500 litres", ("volume_up", "")),
+        ("the settings of my life", ("windows_settings", "registry")),
+        ("close to the window there is a bird", ("close_program", "a bird")),
+    ],
+)
+def test_a_wrong_form_becomes_a_conversation(pc: EvaCore, text: str, form: tuple[str, str]) -> None:
+    turn = sort(pc, text, kind=form[0], what=form[1])
+    assert turn is not None and turn.request is None and turn.job is not None

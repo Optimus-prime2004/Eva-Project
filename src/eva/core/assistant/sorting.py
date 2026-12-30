@@ -11,13 +11,17 @@ from __future__ import annotations
 import re
 
 from eva.core.ai.model import Ask, Message, Role
+from eva.core.assistant.desktop import names_a_control
 from eva.core.domain.models import JsonValue
 
 LONGEST = 300  # a longer message is a conversation, not a command
 KINDS = (
     "conversation", "reminder", "list_reminders", "note", "list_notes", "task", "list_tasks",
     "calendar", "list_calendar", "open_program", "find_file", "translate", "code", "pc_status",
-    "date_time", "message", "email", "call", "booking",
+    "date_time", "message", "email", "call", "booking", "volume_up", "volume_down", "mute",
+    "unmute", "brightness_up", "brightness_down", "play_pause", "next_track", "previous_track",
+    "close_program", "minimise_program", "minimise_all", "windows_settings", "web_search",
+    "pending_work", "day_plan", "focus_timer",
 )  # fmt: skip
 _SCHEMA: JsonValue = {
     "type": "object",
@@ -38,6 +42,14 @@ find_file: look for a file. translate: put words into another language
 code: write, explain or fix program code
 pc_status: battery, memory or disk of this PC. date_time: the time or date now
 message: send a chat message. email: send an email. call: phone somebody. booking: book something
+volume_up, volume_down, mute, unmute: the sound of this PC, also when they only say it is too loud \
+or too quiet. brightness_up, brightness_down: its screen, also when it is too dark or too bright
+play_pause, next_track, previous_track: the music or video that is playing
+close_program, minimise_program: a window; what is the program. minimise_all: all windows
+windows_settings: open a settings page such as wifi or bluetooth; what is its English name
+web_search: look something up or play it on a website such as YouTube or Google; what is only the \
+words to search for, without the name of the website
+pending_work: what is still to be done. day_plan: what is on today. focus_timer: a timer to focus
 conversation: everything else. A question, a statement such as "the meeting is at 5", small talk, \
 or something they do NOT want done
 what: the thing itself in the owner's own words and spelling, without the time and without words \
@@ -48,6 +60,11 @@ Examples:
 "கேமரா ஆப் வேணும்" -> open_program, "camera"
 "doctor appointment miss panna koodadhu naalaiku 5 pm" -> reminder, "doctor appointment"
 "enna reminders set panniruken" -> list_reminders, ""
+"paattu sariya kekkave illa" -> volume_up, ""
+"iruttaa theriyudhu display" -> brightness_up, ""
+"anirudh songs youtube la potu vidu" -> web_search, "anirudh songs"
+"edge ku velai mudinjidhu, close" -> close_program, "edge"
+"don't touch the volume" -> conversation, ""
 "I love rainy days" -> conversation, ""
 Answer only with JSON."""
 
@@ -74,7 +91,9 @@ _ORDER = re.compile(
 
 def worth_sorting(asked: str) -> bool:
     asked = asked.rstrip(".!? ")
-    return len(asked) <= LONGEST and bool(_CUE.search(asked) or _ORDER.search(asked))
+    return len(asked) <= LONGEST and bool(
+        _CUE.search(asked) or _ORDER.search(asked) or names_a_control(asked)
+    )
 
 
 def sort_ask(text: str) -> Ask:
