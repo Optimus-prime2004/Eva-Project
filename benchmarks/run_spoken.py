@@ -173,7 +173,7 @@ def score(rows: list[Command], folder: Path, model: str | None) -> dict[str, obj
 def main() -> int:
     ask = argparse.ArgumentParser()
     ask.add_argument("do", choices=("speak", "hear", "score"))
-    ask.add_argument("commands", choices=("handsfree", "fresh", "fresh2"))
+    ask.add_argument("commands", choices=("handsfree", "fresh", "fresh2", "fresh3"))
     ask.add_argument("folder", type=Path)
     ask.add_argument("--way", choices=("auto", "chosen", *ENGINES), default="auto")
     ask.add_argument("--home", type=Path, default=Path(r"D:\eva-speech"))

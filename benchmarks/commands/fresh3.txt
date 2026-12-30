@@ -1,0 +1,66 @@
+# Held out: written on 2026-12-30 after fresh2 was scored and before the words for controls, times and lists were widened. Scored once when that was finished.
+tg | sound romba kammiya irukku, yethi vai | pc:Set the volume to 50%
+tg | satham jaasthiya irukku konjam kuraichu vidu | pc:Set the volume to 30%
+tg | volume ah pathu percent vai | pc:Set the volume to 10%
+tg | volume 25 vachidu | pc:Set the volume to 25%
+tg | kannu valikuthu, screen brightness kammi pannidu | pc:Set the brightness to 60%
+tg | screen iruttaa irukku | pc:Set the brightness to 80%
+tg | sound ah mute la podu | pc:Mute the sound
+tg | mute eduthudu | pc:Unmute the sound
+tg | adutha paattuku po | pc:Go to the next track
+tg | paatta konjam niruthi vai | pc:Play or pause the media
+tg | pona paattu podu | pc:Go to the previous track
+tg | notepad ah close pannidu | pc:Close Notepad
+tg | ellathayum minimize pannidu | pc:Minimise all windows
+tg | display settings ku po | pc:Open Display settings
+tg | notification settings open pannen | pc:Open Notifications settings
+tg | excel ah open pannidu | app:Microsoft Excel
+tg | enakku ippo word venum | app:Microsoft Word
+tg | konjam calculator eduthu kudu | app:Calculator
+tg | spotify la paattu kekanum | app:Spotify
+tg | whatsapp open panna mudiyuma | app:WhatsApp
+tg | vs code thorandhu vai | app:VS Code
+tg | youtube la yoga video irundha kaattu | web:YouTube yoga video
+tg | google la chennai to madurai distance paathu sollu | web:Google chennai to madurai distance
+tg | youtube la ilayaraja songs podu | web:YouTube ilayaraja songs
+tg | github la face detection project thedu | web:GitHub face detection project
+tg | wikipedia la abdul kalam pathi kaattu | web:Wikipedia abdul kalam
+tg | innum arai mani nerathula tea kudikanum nyabagam paduthu | reminder:tea@2026-12-21T09:00
+tg | 10 nimishathula stove off panna remind pannu | reminder:stove@2026-12-21T08:40
+tg | rendu mani nerathuku apparam appa ku call pannanum nu nyabagapaduthu | reminder:appa@2026-12-21T10:30
+tg | naalaiku madhiyanam 2 manikku bank poganum, marakaama sollu | reminder:bank@2026-12-22T14:00
+tg | innaiku nite 9 manikku mathirai poda sollu | reminder:mathirai@2026-12-21T21:00
+tg | current bill katta reminder vai naalaiku kaalai 10 manikku | reminder:current bill@2026-12-22T10:00
+tg | meen vaangunum nu task la podu | task:meen
+tg | naalaiku shirt iron pannanum, list la serthuko | task:shirt iron
+tg | veetu owner number maathirukaaru nu oru note podu | note:veetu owner
+tg | en pending work ellam sollu | pending:
+tg | mudikaadha velai enna enna irukku | pending:
+tg | innaiku plan enna | agenda:
+tg | naalaiku enakku enna program irukku | agenda:
+tg | en tasks kaattu | show:task
+tg | en reminder ellam enna | reminders:
+tg | ippo mani enna aachu | time:
+tg | innaiku date enna | time:
+tg | laptop la charge evlo meedhi irukku | system:
+tg | memory evlo free ah irukku | system:
+tg | arai mani neram focus mode podu | focus:30
+tg | nee yaaru | talk:
+tg | bore adikuthu oru joke sollu | talk:
+tg | arasu nu oru file irukka paaru | find:arasu
+tg | adha pannadha, vidu | none:
+ta | சத்தம் கம்மியா இருக்கு, கொஞ்சம் கூட்டு | pc:Set the volume to 50%
+ta | திரை ரொம்ப வெளிச்சமா இருக்கு | pc:Set the brightness to 60%
+ta | பாட்டை நிறுத்து | pc:Play or pause the media
+ta | முந்தைய பாட்டு போடு | pc:Go to the previous track
+ta | எக்செல் ஓபன் பண்ணு | app:Microsoft Excel
+ta | வாட்ஸ்அப் திற | app:WhatsApp
+ta | யூடியூபில் சமையல் வீடியோ காட்டு | web:YouTube சமையல் வீடியோ
+ta | அரை மணி நேரத்தில் பால் வாங்க நினைவூட்டு | reminder:பால்@2026-12-21T09:00
+ta | நாளை மதியம் ஒரு மணிக்கு சாப்பாடு எடுக்க ஞாபகப்படுத்து | reminder:சாப்பாடு@2026-12-22T13:00
+ta | காய்கறி வாங்கணும்னு லிஸ்ட்ல சேர் | task:காய்கறி
+ta | இன்னைக்கு என்ன திட்டம் | agenda:
+ta | முடிக்காத வேலை என்ன இருக்கு | pending:
+ta | இப்போ மணி என்ன | time:
+ta | பேட்டரி எவ்வளவு இருக்கு | system:
+ta | ஒரு நல்ல புத்தகம் சொல்லு | talk:
