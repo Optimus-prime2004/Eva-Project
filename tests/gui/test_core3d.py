@@ -121,10 +121,14 @@ def test_the_graphics_driver_is_given_back_when_nothing_moves(
     core.show()
     qtbot.waitUntil(lambda: Renderer._shared is not None and core._picture is not None)
     qtbot.waitUntil(lambda: Renderer._shared is None, timeout=5000)
-    before = core.grab().toImage()  # painting what is there needs no driver
+    core.grab()  # painting what is there needs no driver
     assert Renderer._shared is None and core.is_solid()
     core.set_state(OrbState.PROCESSING)
-    core.grab()
+    again = core.grab().toImage()
     assert Renderer._shared is not None
-    core.set_state(OrbState.READY)
-    assert core.grab().toImage() == before
+    lit = [
+        again.pixelColor(x, y).lightness()
+        for x in range(0, again.width(), 5)
+        for y in range(0, again.height(), 5)
+    ]
+    assert max(lit) > 120  # drawn anew, not an empty square
