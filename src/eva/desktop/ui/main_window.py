@@ -22,9 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, IdentityState
+from eva.core.application import DEFAULT_HOTKEY, ApproveOutcome, Compose, IdentityState
 from eva.desktop.ui.approval_window import NOT_VERIFIED_TEXT, ApprovalWindow
 from eva.desktop.ui.brand import app_icon
+from eva.desktop.ui.compose_dialog import ComposeDialog
 from eva.desktop.ui.controller import NOT_VERIFIED, DesktopController, failure_text
 from eva.desktop.ui.core3d.core import START_SECONDS
 from eva.desktop.ui.dialogs import Confirmation, ask_confirmation, take_back_questions
@@ -34,6 +35,7 @@ from eva.desktop.ui.identity_dialogs import FRESH_START, RecoveryDialog, SetupDi
 from eva.desktop.ui.onboarding import OnboardingDialog
 from eva.desktop.ui.overlay import Overlay
 from eva.desktop.ui.pages.activity import ActivityPage
+from eva.desktop.ui.pages.contacts import ContactsPage
 from eva.desktop.ui.pages.home import ConversationPage
 from eva.desktop.ui.pages.lock import LockPage
 from eva.desktop.ui.pages.memory import MemoryPage
@@ -137,6 +139,8 @@ class MainWindow(QMainWindow):
         self.home = ConversationPage(controller)
         self.reminders_page = RemindersPage(controller)
         self.planner_page = PlannerPage(controller)
+        self.contacts_page = ContactsPage(controller)
+        self.compose: ComposeDialog | None = None
         self.memory_page = MemoryPage(controller)
         self.workspaces_page = WorkspacesPage(controller)
         self.activity_page = ActivityPage(controller)
@@ -145,8 +149,9 @@ class MainWindow(QMainWindow):
         self._lock_page = self.lock_page = LockPage(controller)
         self._stack = QStackedWidget()
         self._pages: list[QWidget] = [
-            self.home, self.reminders_page, self.planner_page, self.memory_page,
-            self.workspaces_page, self.activity_page, self.privacy_page, self.settings_page,
+            self.home, self.reminders_page, self.planner_page, self.contacts_page,
+            self.memory_page, self.workspaces_page, self.activity_page, self.privacy_page,
+            self.settings_page,
         ]  # fmt: skip
         for page in (*self._pages, self._lock_page):
             self._stack.addWidget(page)
@@ -214,6 +219,11 @@ class MainWindow(QMainWindow):
         self.overlay.talk_button.set_up.connect(self.show_voice_settings)
         self.memory_page.setup_requested.connect(self.show_setup)
         self.planner_page.setup_requested.connect(self.show_setup)
+        self.contacts_page.setup_requested.connect(self.show_setup)
+        for page in (self.contacts_page, self.home):
+            page.compose_requested.connect(self.write_message)
+        for signal in (c.controls_changed, c.conversation_reset, c.data_deleted, c.owner_left):
+            signal.connect(self._close_message)
         self.home.opened_file.connect(self._ask_about_file)
         c.tools.busy_changed.connect(self._show_senses)
         self.workspaces_page.view.setup_requested.connect(self.show_setup)
@@ -729,6 +739,23 @@ class MainWindow(QMainWindow):
         self._refresh_approval_windows()
         self._fit_lock_page()
 
+    def write_message(self, draft: Compose) -> None:
+        """Open the window a message is written in. One at a time."""
+        self._close_message()
+        self._controller.drop_question()
+        self.compose = ComposeDialog(self, self._controller, draft)
+        self.compose.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.compose.finished.connect(self._message_closed)
+        self.compose.show()
+
+    def _message_closed(self) -> None:
+        self.compose = None
+
+    def _close_message(self) -> None:
+        """Paused, locked, private, a new conversation: what was being written goes."""
+        if self.compose is not None:
+            self.compose.reject()
+
     def _owner_left(self) -> None:
         """Windows locked, slept or switched user. An owner's lock hides the rest; before there is
         an owner, what was open or typed goes, and the way to set up is what is left."""
@@ -739,6 +766,7 @@ class MainWindow(QMainWindow):
         self.settings_page.forget()
         self.memory_page.forget()
         self.planner_page.forget()
+        self.contacts_page.forget()
         if not self._controller.locked:
             self.show_page(self.home)
 

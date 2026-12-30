@@ -39,6 +39,7 @@ class AiDesk(QObject):
         self._stop = threading.Event()
         self._current: Job | None = None
         self._used: str | None = None
+        self._dropped: Callable[[], None] | None = None
         self._closed = False
         self.models: list[ModelInfo] = []
         self.running = False
@@ -52,8 +53,18 @@ class AiDesk(QObject):
     def busy(self) -> bool:
         return self._current is not None
 
-    def run(self, job: Job, finished: Finished) -> None:
+    def run(
+        self,
+        job: Job,
+        finished: Finished,
+        dropped: Callable[[], None] | None = None,
+        *,
+        quiet: bool = False,
+    ) -> None:
+        """``dropped``: it was stopped, or something else took its place. ``quiet``: nothing of it
+        belongs into the conversation."""
         self.cancel()
+        self._dropped = dropped
         model = self._model
         if model is None:
             finished(job, None, ModelProblem.NOT_INSTALLED)
@@ -68,7 +79,7 @@ class AiDesk(QObject):
             nonlocal shown
             so_far.append(text)
             now = time.monotonic()
-            if now - shown >= _EVERY:
+            if not quiet and now - shown >= _EVERY:
                 shown = now
                 whole = "".join(so_far)
                 self._worker.post(lambda: self._write(job, whole))
@@ -112,6 +123,9 @@ class AiDesk(QObject):
         """Nothing more of the current answer is shown, from this moment on."""
         busy, self._current = self._current is not None, None
         self._stop.set()
+        dropped, self._dropped = self._dropped, None
+        if busy and dropped is not None:
+            dropped()
         return busy
 
     def release(self) -> None:

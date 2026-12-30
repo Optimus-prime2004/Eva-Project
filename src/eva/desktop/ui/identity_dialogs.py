@@ -119,7 +119,7 @@ class Step(IntEnum):
     DONE = 3
 
 
-class _FittedDialog(QDialog):
+class FittedDialog(QDialog):
     """A dialog whose body scrolls above a fixed footer, sized to the screen it opens on."""
 
     _want = PREFERRED
@@ -168,7 +168,7 @@ def _step_page(icon_name: str, title: str) -> tuple[QWidget, QVBoxLayout]:
     return page, box
 
 
-class SetupDialog(_FittedDialog):
+class SetupDialog(FittedDialog):
     """Windows Hello, then the recovery code. ``start`` skips to the code when Hello is done."""
 
     def __init__(
@@ -430,7 +430,7 @@ class SetupDialog(_FittedDialog):
                 self._controller.end_enrolment()
 
 
-class RecoveryDialog(_FittedDialog):
+class RecoveryDialog(FittedDialog):
     """Takes the recovery code: on the lock screen, and at start-up when Windows can't open the
     key. ``check`` counts every try; between wrong ones the owner may have to wait."""
 

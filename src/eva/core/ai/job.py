@@ -13,6 +13,7 @@ class JobKind(Enum):
     SORT = auto()  # what kind of request is this?
     CHAT = auto()
     SUMMARY = auto()  # shorten what was said; nothing is shown
+    WRITE = auto()  # help with a message; the answer goes into its window
 
 
 @dataclass(frozen=True)

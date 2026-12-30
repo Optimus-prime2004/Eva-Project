@@ -37,6 +37,7 @@ from eva.core.application import (
     ChainResult,
     ClearReport,
     CodeCheck,
+    Compose,
     ControlKind,
     Delivered,
     EvaCore,
@@ -214,6 +215,7 @@ class ChatMessage:
     found: tuple[Found, ...] = ()
     file: tuple[str, str] | None = None  # workspace and path of the file an answer was about
     link: str = ""  # the page an answer was looked up on
+    compose: Compose | None = None  # a message that can be changed in a window of its own
 
     @property
     def plain(self) -> str:
@@ -782,6 +784,7 @@ class DesktopController(QObject):
                 project=turn.project,
                 plan=turn.plan,
                 link=turn.link,
+                compose=turn.compose,
                 file=None
                 if about is None or about.workspace_id == SCREEN_ID
                 else (about.workspace_id, about.name),
@@ -844,6 +847,14 @@ class DesktopController(QObject):
             self._writing("")
         if self.note:
             self.show_note("")
+
+    def helped(self) -> None:
+        """The model is done with a text that isn't part of the conversation."""
+        self._clear_answer()
+        self._refresh_presence()
+
+    def drop_question(self) -> None:
+        self._core.drop_question()
 
     def _drop_answer(self) -> None:
         self.ai.cancel()

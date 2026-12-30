@@ -232,6 +232,7 @@ class PendingStrip(QFrame):
 class ConversationPage(QWidget):
     review_requested = Signal(str)
     voice_setup_requested = Signal()
+    compose_requested = Signal(object)  # a message to change in its own window
     opened_file = Signal()  # messages are about it now: back to the message box
 
     def __init__(self, controller: DesktopController) -> None:
@@ -752,6 +753,7 @@ class ConversationPage(QWidget):
             row.compare_requested.connect(lambda code, r=row, m=message: self._compare(code, m, r))
             row.file_chosen.connect(lambda found, r=row: self._open_found(found, r))
             row.source_chosen.connect(self._controller.tools.open_source)
+            row.compose_chosen.connect(self.compose_requested)
             self._lines.addWidget(row)
         self._shown = len(messages)
         self._sync_hint()
@@ -872,6 +874,7 @@ class _EvaRow(QWidget):
     save_requested = Signal()
     file_chosen = Signal(object)
     source_chosen = Signal(str)
+    compose_chosen = Signal(object)
 
     def __init__(self, message: ChatMessage, *, leads: bool) -> None:
         super().__init__()
@@ -907,6 +910,11 @@ class _EvaRow(QWidget):
             self._body.addWidget(label(message.label, demo=True))
         if message.link:
             self._body.addLayout(self._source(message.link))
+        if message.compose is not None:
+            draft = message.compose
+            change = button("Change it in a window", kind="ghost")
+            change.clicked.connect(lambda: self.compose_chosen.emit(draft))
+            self._body.addWidget(change, 0, Qt.AlignmentFlag.AlignLeft)
         self._saved = label("", role="small")
         self._saved.hide()
         self._save: QPushButton | None = None

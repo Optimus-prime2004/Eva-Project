@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from eva.core.ai.job import Job
+from eva.core.ai.language import Language
 from eva.core.ai.model import (
     PROBLEM_TEXT,
     LanguageModel,
@@ -20,8 +21,9 @@ from eva.core.ai.model import (
     Reply,
 )
 from eva.core.ai.secrets import redact
+from eva.core.ai.writing import Help
 from eva.core.assistant.assistant import ATTACHMENT_CHARS, Assistant, SystemReport
-from eva.core.assistant.conversation import CommandService, Turn
+from eva.core.assistant.conversation import CommandService, Compose, Turn
 from eva.core.assistant.errands import Errands
 from eva.core.assistant.finding import Find, matching
 from eva.core.assistant.interpreter import (
@@ -49,7 +51,15 @@ from eva.core.ids import display_id, new_id
 from eva.core.live.asking import Look
 from eva.core.live.service import LiveService, told_text
 from eva.core.live.sources import Live, LiveError
-from eva.core.people.contacts import COUNTRY, ContactService
+from eva.core.people.contacts import (
+    COUNTRY,
+    Contact,
+    ContactError,
+    ContactService,
+    email,
+    from_file,
+    phone,
+)
 from eva.core.policy.decisions import Deny, PolicyContext
 from eva.core.policy.engine import PolicyEngine
 from eva.core.policy.files import LINES
@@ -868,6 +878,29 @@ class EvaCore:
         """None when it no longer counts: Eva was paused, locked or stopped, or moved on."""
         return self._assistant.finish(job, reply.text, complete=reply.complete)
 
+    def help_write(self, wanted: Help, text: str, language: Language) -> Job | str:
+        self._require_visible()
+        return self._assistant.help_write(wanted, text, language)
+
+    def written(self, job: Job, reply: Reply) -> str | None:
+        return self._assistant.written(job, reply.text)
+
+    def request_message(self, number: str, text: str) -> Turn:
+        """From the message window: open a WhatsApp chat with this, once it is approved. The name
+        shown is the one saved for exactly this number."""
+        self._require_visible()
+        number = phone(number)
+        who = [c.name for c in self._contacts.all() if number in {n for _, n in c.phones}]
+        return self._errands.chat(who[0] if len(who) == 1 else number, number, text.strip())
+
+    def request_mail(self, to: list[str], subject: str, body: str, files: tuple[str, ...]) -> Turn:
+        self._require_visible()
+        return self._errands.mail([email(a) for a in to], subject, body.strip(), files=files)
+
+    def drop_question(self) -> None:
+        """What Eva asked last is answered in a window instead."""
+        self._commands.reset()
+
     def fail_job(self, job: Job, problem: ModelProblem) -> Turn | None:
         return self._assistant.fail(job, problem)
 
@@ -1384,6 +1417,9 @@ __all__ = [
     "ClearReport",
     "ClearStep",
     "CodeCheck",
+    "Compose",
+    "Contact",
+    "ContactError",
     "ControlKind",
     "Delivered",
     "Deny",
@@ -1394,10 +1430,12 @@ __all__ = [
     "FolderError",
     "HelloReply",
     "HelloStatus",
+    "Help",
     "IdentityState",
     "Item",
     "Job",
     "Kind",
+    "Language",
     "LanguageModel",
     "Launcher",
     "Live",
@@ -1431,6 +1469,7 @@ __all__ = [
     "add_app",
     "approval_of",
     "format_when",
+    "from_file",
     "matching",
     "message_length",
     "open_folder",

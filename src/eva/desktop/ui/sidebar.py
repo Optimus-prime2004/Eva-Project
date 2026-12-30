@@ -26,6 +26,7 @@ NAV = (
     ("home", "Home"),
     ("bell", "Reminders"),
     ("calendar", "Planner"),
+    ("person", "Contacts"),
     ("bookmark", "Memory"),
     ("folder", "Workspaces"),
     ("activity", "Activity"),

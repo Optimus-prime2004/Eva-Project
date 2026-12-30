@@ -6,34 +6,44 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, Signal
 
 from eva.core.application import (
+    PROBLEM_TEXT,
     SCREEN_ID,
     App,
     AppError,
     Attachment,
+    Contact,
+    ContactError,
     EvaCore,
     FileChange,
     FileEntry,
     Find,
     FolderError,
+    Help,
     Item,
+    Job,
     Kind,
+    Language,
     Live,
     LiveError,
     LockedError,
     Look,
     Match,
+    ModelProblem,
     PlannerError,
+    Reply,
     Save,
     SetupNeededError,
     Turn,
     Workspace,
     add_app,
+    from_file,
     matching,
 )
 from eva.core.assistant.steps import Step, endings
@@ -64,6 +74,7 @@ UNSURE = (
     "the whole function or file."
 )
 MOST_FOUND = 8
+MOST_BYTES = 8_000_000
 LOOK_AGAIN = 600.0  # seconds
 NOT_ONLINE = "I can't reach the internet from here."
 NOT_UNDERSTOOD = "Something went wrong while I looked that up."
@@ -96,6 +107,7 @@ type Ask = Callable[[Look, datetime, Callable[[], bool]], Live]
 
 class ToolsDesk(QObject):
     planner_changed = Signal()
+    contacts_changed = Signal()
     programs_changed = Signal()
     focus_changed = Signal()
     focus_over = Signal()
@@ -193,6 +205,120 @@ class ToolsDesk(QObject):
 
     def remind(self, text: str, at: datetime) -> None:
         self._ask(lambda: self._core.request_reminder(text, at))
+
+    # -- contacts ---------------------------------------------------------------------------------
+
+    def contacts(self) -> list[Contact] | None:
+        """None while they are closed."""
+        try:
+            return self._core.contacts.all()
+        except LockedError:
+            return None
+
+    def same_contacts(self, contact: Contact) -> tuple[list[Contact], str]:
+        """Who may be the same person, and why it couldn't be saved at all."""
+        try:
+            return self._core.contacts.duplicates(contact), ""
+        except LockedError:
+            return [], CLOSED
+        except ContactError as refused:
+            return [], str(refused)
+
+    def save_contact(self, contact: Contact) -> tuple[bool, str]:
+        return self._people(lambda: self._core.contacts.save(contact), "Saved.")
+
+    def delete_contact(self, contact_id: str) -> str:
+        return self._people(lambda: self._core.contacts.delete(contact_id), "Deleted.")[1]
+
+    def _people(self, change: Callable[[], object], said: str) -> tuple[bool, str]:
+        try:
+            change()
+        except LockedError:
+            return False, CLOSED
+        except ContactError as refused:
+            return False, str(refused)
+        self.contacts_changed.emit()
+        self._controller.activity_changed.emit()
+        return True, said
+
+    def read_contacts(self, file: Path, done: Callable[[list[Contact], int, str], None]) -> None:
+        """The people in a file the owner picked. Nothing is saved yet."""
+
+        def read() -> tuple[list[Contact], int]:
+            if file.stat().st_size > MOST_BYTES:
+                raise ContactError("That file is too large for me to read.")
+            return from_file(file.name, file.read_text(encoding="utf-8", errors="replace"))
+
+        def finished(found: tuple[list[Contact], int] | None, problem: Exception | None) -> None:
+            if self.contacts() is None:
+                return  # Eva was locked meanwhile
+            if found is not None:
+                done(*found, "")
+            elif isinstance(problem, ContactError):
+                done([], 0, str(problem))
+            else:
+                done([], 0, "I can't read that file.")
+
+        self._worker.submit(read, finished)
+
+    def import_contacts(self, people: list[Contact]) -> str:
+        counts = (0, 0)
+
+        def add() -> None:
+            nonlocal counts
+            counts = self._core.contacts.add_all(people)
+
+        well, said = self._people(add, "")
+        if not well:
+            return said
+        added, left = counts
+        return f"Added {added}." + (f" {left} were there already or didn't fit." if left else "")
+
+    # -- a message or a mail ----------------------------------------------------------------------
+
+    def help_write(
+        self, wanted: Help, text: str, language: Language,
+        done: Callable[[str | None, str], None],
+    ) -> None:  # fmt: skip
+        """A suggestion from the model on this PC, or why there is none."""
+        try:
+            job = self._core.help_write(wanted, text, language)
+        except LockedError:
+            job = CLOSED
+        if isinstance(job, str):
+            done(None, job)
+            return
+
+        def finished(job: Job, reply: Reply | None, problem: ModelProblem | None) -> None:
+            self._controller.helped()
+            answer = None if reply is None else self._core.written(job, reply)
+            if answer:
+                done(answer, "")
+            else:
+                done(None, PROBLEM_TEXT[problem] if problem else "Nothing came of that.")
+
+        self._controller.ai.run(job, finished, lambda: done(None, "Stopped."), quiet=True)
+
+    def prepare_message(self, number: str, text: str) -> str:
+        """Ask for approval. Why it can't be done, or ""."""
+        return self._prepare(lambda: self._core.request_message(number, text))
+
+    def prepare_mail(self, to: list[str], subject: str, text: str, files: tuple[str, ...]) -> str:
+        return self._prepare(lambda: self._core.request_mail(to, subject, text, files))
+
+    def _prepare(self, request: Callable[[], Turn]) -> str:
+        try:
+            turn = request()
+        except SetupNeededError:
+            return SETUP
+        except LockedError:
+            return CLOSED
+        except ContactError as refused:
+            return str(refused)
+        if turn.request is None:
+            return turn.reply_text
+        self._controller.take(turn)
+        return ""
 
     # -- the focus timer --------------------------------------------------------------------------
 

@@ -43,6 +43,7 @@ from eva.core.ai.intents import (
 from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
 from eva.core.ai.model import PROBLEM_TEXT, Ask, ModelProblem
+from eva.core.ai.writing import MAX_HELP, Help, cleaned, help_ask
 from eva.core.assistant.conversation import NOTHING_DONE, CommandService, Turn
 from eva.core.assistant.desktop import (
     Desktop,
@@ -748,6 +749,26 @@ class Assistant:
         if model is None or ask is None or self._context().paused:
             return None
         return Job(self._epoch, JobKind.SUMMARY, model, self._kept(ask))
+
+    # -- help with writing ----------------------------------------------------------------------
+
+    def help_write(self, wanted: Help, text: str, language: Language) -> Job | str:
+        """The work for the model, or why there is none. It isn't part of the conversation."""
+        ctx = self._context()
+        if ctx.paused or ctx.locked:
+            return PAUSED_REPLY
+        if self.model is None:
+            return PROBLEM_TEXT[ModelProblem.OFF]
+        if not text.strip():
+            return "Write something first."
+        if len(text) > MAX_HELP:
+            return "That is too long for the model on this PC. Try a part of it."
+        ask = self._kept(help_ask(wanted, text, language))
+        return Job(self._epoch, JobKind.WRITE, self.model, ask, wanted.value)
+
+    def written(self, job: Job, text: str) -> str | None:
+        """The suggestion. None: it no longer counts."""
+        return cleaned(Help(job.text), text) if self.current(job) else None
 
     def _talk_instead(self, job: Job, intent: Intent = Intent.CONVERSATION) -> Turn:
         return Turn("", job=self._chat(job.text, job.origin, job.model, intent))

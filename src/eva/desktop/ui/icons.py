@@ -384,6 +384,10 @@ def _bookmark() -> _Shape:
     return _Shape().closed(6.5, 4, 17.5, 4, 17.5, 20, 12, 15.75, 6.5, 20)
 
 
+def _person() -> _Shape:
+    return _Shape().circle(12, 8, 4).arc(12, 21, 7.5, 0, 180)
+
+
 def _full_screen() -> _Shape:
     shape = _Shape().line(4, 9, 4, 4, 9, 4).line(15, 4, 20, 4, 20, 9)
     return shape.line(20, 15, 20, 20, 15, 20).line(9, 20, 4, 20, 4, 15)
@@ -416,6 +420,7 @@ _ICONS: dict[str, Callable[[], _Shape]] = {
     "info": _info,
     "clock": _clock,
     "calendar": _calendar,
+    "person": _person,
     "pick": _pick,
     "chevron_left": _chevron_left,
     "chevron_right": _chevron_right,
