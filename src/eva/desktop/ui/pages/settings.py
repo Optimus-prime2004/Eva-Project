@@ -15,6 +15,7 @@ from eva.desktop.ui.controller import SETUP_PROBLEM, DesktopController
 from eva.desktop.ui.pages.layout import PageColumn
 from eva.desktop.ui.pages.settings_ai import AssistantSettings
 from eva.desktop.ui.pages.settings_hands import ConversationSettings
+from eva.desktop.ui.pages.settings_online import OnlineSettings
 from eva.desktop.ui.pages.settings_tools import ToolSettings
 from eva.desktop.ui.pages.shortcut import ShortcutRecorder
 from eva.desktop.ui.widgets import (
@@ -90,6 +91,8 @@ class SettingsPage(QWidget):
         self.hands.load()
         self.tools = ToolSettings(page, controller)
         self.tools.load()
+        self.online = OnlineSettings(page, controller)
+        self.online.load()
 
         page.section("Your name")
         personal = Panel()

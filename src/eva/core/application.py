@@ -22,6 +22,7 @@ from eva.core.ai.model import (
 from eva.core.ai.secrets import redact
 from eva.core.assistant.assistant import ATTACHMENT_CHARS, Assistant, SystemReport
 from eva.core.assistant.conversation import CommandService, Turn
+from eva.core.assistant.errands import Errands
 from eva.core.assistant.finding import Find, matching
 from eva.core.assistant.interpreter import (
     MAX_INPUT,
@@ -45,12 +46,16 @@ from eva.core.domain.models import (
 )
 from eva.core.domain.states import RequestState
 from eva.core.ids import display_id, new_id
-from eva.core.people.contacts import ContactService
+from eva.core.live.asking import Look
+from eva.core.live.service import LiveService, told_text
+from eva.core.live.sources import Live, LiveError
+from eva.core.people.contacts import COUNTRY, ContactService
 from eva.core.policy.decisions import Deny, PolicyContext
 from eva.core.policy.engine import PolicyEngine
 from eva.core.policy.files import LINES
 from eva.core.policy.preview import format_when
 from eva.core.policy.registry import default_registry
+from eva.core.policy.web import ADDRESS
 from eva.core.ports import (
     CodeCheck,
     HelloReply,
@@ -103,7 +108,15 @@ from eva.core.services.identity import (
     setting_change,
 )
 from eva.core.services.memory import Memory, MemoryRefusedError, MemoryService
-from eva.core.services.pc import PcControls, PcExecutor, PcService, WebExecutor, done_text
+from eva.core.services.pc import (
+    MailExecutor,
+    PcControls,
+    PcExecutor,
+    PcProblem,
+    PcService,
+    WebExecutor,
+    done_text,
+)
 from eva.core.services.planner import Item, Kind, PlannerError, PlannerService
 from eva.core.services.retention import (
     RetentionPreview,
@@ -117,6 +130,7 @@ from eva.core.services.settings import (
     DEFAULT_HOTKEY,
     DISPLAY_NAME_MAX,
     HOTKEY_CHOICES,
+    LIVE,
     MICROPHONE,
     QUICK,
     RETENTION_CHOICES,
@@ -315,7 +329,8 @@ class EvaCore:
             lambda: self._settings.get(QUICK) is True,
         )  # fmt: skip
         executors["pc.control"] = PcExecutor(self._pc)
-        executors["web.open"] = WebExecutor(self._pc)
+        executors["web.open"] = executors["message.open_chat"] = WebExecutor(self._pc)
+        executors["mail.compose"] = MailExecutor(self._pc)
         executors["file.change"] = FileChangeExecutor(folders)
         self._recorder = recorder
         self._vault = vault
@@ -350,6 +365,13 @@ class EvaCore:
         )
         self._planner = PlannerService(store, clock, recorder, self._require_visible)
         self._focus = FocusTimer()
+        self._errands = Errands(self._commands, self._contacts, self._apps, lambda: COUNTRY)
+        self._live = LiveService(
+            lambda: self._settings.get(LIVE) is True,
+            lambda: self._controls.private,
+            self._contacts.all,
+            self._settings.place,
+        )
         self._assistant = Assistant(
             self._commands,
             self._memory,
@@ -360,6 +382,8 @@ class EvaCore:
             PlanAnswers(self._planner, self._focus, self._still_due),
             self._apps,
             self._pc,
+            self._errands,
+            self._live,
             system,
         )
 
@@ -768,6 +792,7 @@ class EvaCore:
         self._require_open()
         self._authorize(CLEAR_PERSONAL, proof)
         self._assistant.new_session()
+        self._live.forget()
         canceled = _attempt(self._cancel_for_clear)
         cleared = _attempt(self._clear_records)  # removes every request, canceled or not
         steps = (
@@ -846,6 +871,29 @@ class EvaCore:
     def fail_job(self, job: Job, problem: ModelProblem) -> Turn | None:
         return self._assistant.fail(job, problem)
 
+    def looked_up(self, wanted: Look, found: Live | None, problem: str = "") -> Turn | None:
+        """An online look-up is over. None: it no longer counts."""
+        return self._assistant.looked(wanted, found, problem)
+
+    def request_source(self, link: str) -> Turn:
+        """From a button: open the page an answer is from in the browser, once approved."""
+        self._require_visible()
+        browser = self._apps.browser("")
+        if browser is None:
+            return Turn("I can't find a web browser on this PC.")
+        try:
+            return self._request(self._pc.page(ADDRESS, link, browser))
+        except PcProblem as refused:
+            return Turn(str(refused))
+
+    def place(self) -> str:
+        """The owner's usual place, or ""."""
+        return self._settings.place()
+
+    def set_place(self, place: str) -> None:
+        self._settings.set_place(place)
+        self._live.forget()
+
     def job_counts(self, job: Job) -> bool:
         return self._assistant.current(job)
 
@@ -887,6 +935,10 @@ class EvaCore:
         if project and project not in {w.id for w in self._workspaces.all()}:
             raise MemoryRefusedError("That workspace is closed to Eva, so nothing was saved.")
         return self._memory.add(text, project)
+
+    @property
+    def errands(self) -> Errands:
+        return self._errands
 
     @property
     def contacts(self) -> ContactService:
@@ -1348,7 +1400,10 @@ __all__ = [
     "Kind",
     "LanguageModel",
     "Launcher",
+    "Live",
+    "LiveError",
     "LockedError",
+    "Look",
     "Match",
     "Memory",
     "MemoryRefusedError",
@@ -1380,5 +1435,6 @@ __all__ = [
     "message_length",
     "open_folder",
     "setting_change",
+    "told_text",
     "valid_hotkey",
 ]

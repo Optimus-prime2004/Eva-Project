@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from eva.core.policy.message import MAX_MAIL_ADDRESS
 from eva.core.policy.pc import PAGES
 from eva.core.policy.web import typed_address
 from eva.core.services.apps import BROWSERS, App, AppError
@@ -225,11 +226,19 @@ class WindowsApps:
             raise AppError("That isn't a web address.")
         self._launch([browser, url])
 
+    def open_mail(self, url: str) -> None:
+        if not url.startswith("mailto:") or not url.isascii() or len(url) > MAX_MAIL_ADDRESS:
+            raise AppError("That isn't a mail address.")
+        if re.search(r"[\s\"'<>\\^`{|}]", url):
+            raise AppError("That isn't a mail address.")
+        if "," in url:  # Explorer takes what follows a comma for an option
+            raise AppError("That isn't a mail address.")
+        self._launch([str(_explorer()), url])
+
     def open_settings(self, page: str) -> None:
         if page not in PAGES:
             raise AppError("Windows has no such settings page.")
-        explorer = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "explorer.exe"
-        self._launch([str(explorer), f"ms-settings:{page}"])
+        self._launch([str(_explorer()), f"ms-settings:{page}"])
 
     def _launch(self, command: list[str]) -> None:
         kept = {
@@ -246,3 +255,8 @@ class WindowsApps:
             stderr=subprocess.DEVNULL,
             creationflags=_DETACHED if os.name == "nt" else 0,
         )
+
+
+def _explorer() -> Path:
+    """Gives an address of a known kind to the program the owner chose for it."""
+    return Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "explorer.exe"

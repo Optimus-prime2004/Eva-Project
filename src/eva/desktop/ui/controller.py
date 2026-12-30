@@ -81,7 +81,7 @@ from eva.desktop.ui.hands_free import HandsFree, HandsSettings
 from eva.desktop.ui.orb import Look, Orb, OrbState
 from eva.desktop.ui.screen_desk import ScreenDesk
 from eva.desktop.ui.steps import StepRunner
-from eva.desktop.ui.tools_desk import Found, ToolsDesk
+from eva.desktop.ui.tools_desk import Ask, Found, ToolsDesk
 from eva.desktop.ui.voice_desk import VoiceDesk, VoiceKit, VoiceSettings
 
 FAST_TICK_MS = 1000  # while a request waits: countdowns and clock checks
@@ -213,6 +213,7 @@ class ChatMessage:
     plan: Save | None = None  # a note, task or calendar entry, saved the same way
     found: tuple[Found, ...] = ()
     file: tuple[str, str] | None = None  # workspace and path of the file an answer was about
+    link: str = ""  # the page an answer was looked up on
 
     @property
     def plain(self) -> str:
@@ -258,6 +259,7 @@ class DesktopController(QObject):
         model: LocalModel | None = None,
         kit: VoiceKit | None = None,
         screen: ScreenDesk | None = None,
+        online: Ask | None = None,
     ) -> None:
         """``reduce_motion`` is what Windows asks for: a value, or a way to read it again. The
         owner's own choice in Settings comes first."""
@@ -277,7 +279,7 @@ class DesktopController(QObject):
         self.ai.writing.connect(self._writing)
         self.ai.note.connect(self.show_note)
         self.files = FileDesk(self)
-        self.tools = ToolsDesk(self, core, screen or ScreenDesk(None, None))
+        self.tools = ToolsDesk(self, core, screen or ScreenDesk(None, None), online)
         self.tools.busy_changed.connect(self._refresh_presence)
         self.ticked.connect(self.tools.tick)
         self.voice = VoiceDesk(kit or VoiceKit(), self)
@@ -766,6 +768,10 @@ class DesktopController(QObject):
             self.conversation_changed.emit()
             self.tools.find(turn.find)
             return
+        if turn.look is not None:
+            self.conversation_changed.emit()
+            self.tools.look_up(turn.look)
+            return
         about = self.attached if by_model else None
         self.messages.append(
             ChatMessage(
@@ -775,6 +781,7 @@ class DesktopController(QObject):
                 memory=turn.memory,
                 project=turn.project,
                 plan=turn.plan,
+                link=turn.link,
                 file=None
                 if about is None or about.workspace_id == SCREEN_ID
                 else (about.workspace_id, about.name),
@@ -1418,6 +1425,23 @@ class DesktopController(QObject):
             return False
         self.settings_changed.emit("profile.display_name")
         return True
+
+    def place(self) -> str | None:
+        """The owner's usual place, for the weather. None while it is closed."""
+        try:
+            return self._core.place()
+        except LockedError:
+            return None
+
+    def set_place(self, place: str) -> str:
+        """What happened, in words."""
+        try:
+            self._core.set_place(place)
+        except LockedError:
+            return "Unlock and resume Eva first."
+        except SettingError as refused:
+            return str(refused)
+        return "Saved." if place.strip() else "Removed."
 
     # -- retention and deletion ------------------------------------------------------------
 

@@ -65,18 +65,25 @@ def test_core_imports_no_infra_qt_or_storage() -> None:
 
 # The one file that may open a connection, and only to this PC (tests/unit/test_ollama.py).
 LOOPBACK_ONLY = SRC / "infra" / "ai" / "ollama.py"
-# Takes a web address apart to check it, as text. It can't connect to anything.
-READS_ADDRESSES = SRC / "core" / "policy" / "web.py"
+# The one file that may reach the internet: online look-ups, off until the owner switches them on
+# (tests/integration/test_live_answers.py).
+ONLINE = SRC / "infra" / "live.py"
+# These build or take apart a web address, as text. They can't connect to anything.
+READS_ADDRESSES = (
+    SRC / "core" / "policy" / "web.py",
+    SRC / "core" / "policy" / "message.py",
+    SRC / "core" / "live" / "sources.py",
+)
 
 
 def test_no_network_modules_anywhere_else_in_eva() -> None:
     offenders = [
         f"{p.relative_to(SRC)}: {name}"
         for p in _py_files(SRC)
-        if p != LOOPBACK_ONLY
+        if p not in (LOOPBACK_ONLY, ONLINE)
         for name in _imports(p)
         if _matches(name, NETWORK_MODULES)
-        and not (p == READS_ADDRESSES and name.startswith("urllib.parse"))
+        and not (p in READS_ADDRESSES and name.startswith("urllib.parse"))
     ]
     assert offenders == []
 

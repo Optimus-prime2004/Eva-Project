@@ -56,6 +56,7 @@ from eva.core.assistant.desktop import (
     desktop,
     search_here,
 )
+from eva.core.assistant.errands import Errands
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
 from eva.core.assistant.phrases import (
@@ -77,12 +78,16 @@ from eva.core.assistant.planning import (
     planned,
 )
 from eva.core.assistant.plans import PlanAnswers
+from eva.core.assistant.sending import sending
 from eva.core.assistant.small_talk import ANSWERS, small_talk, there
 from eva.core.assistant.sorting import sort_ask, worth_sorting
 from eva.core.assistant.steps import DO, Step, error, split
 from eva.core.assistant.timeparse import parse_when
 from eva.core.code.checks import Code, check, language_of, pasted
 from eva.core.domain.models import ActionProposal, JsonValue, Origin
+from eva.core.live.asking import Look, asking
+from eva.core.live.service import LiveService
+from eva.core.live.sources import Live
 from eva.core.policy.decisions import PolicyContext
 from eva.core.policy.preview import clock_text
 from eva.core.services.apps import App, AppService
@@ -109,6 +114,12 @@ ONLY_THE_REST = (
     "OK. I haven't done anything. If you want something else instead, ask for just that."
 )
 LOOKING = "Looking in your workspace folders..."
+WHICH_PLACE = (
+    'Which place? Say, for example, "weather in Chennai". You can set your usual place under '
+    "Settings, Online."
+)
+LOOKING_ONLINE = "Looking that up online..."
+SETUP_FOR_LIVE = "Set up Windows Hello first. Then you can let me look things up online."
 SETUP_FOR_APPS = "Set up Windows Hello first. Then I can open programs you approve."
 NO_APP = "I can't find that program on this PC. You can add it under Settings, Programs."
 ONLY_OPENS = "I can open and close programs, but not remove them. Say which one to close."
@@ -194,9 +205,13 @@ class Assistant:
         plans: PlanAnswers,
         apps: AppService,
         pc: PcService,
+        errands: Errands,
+        live: LiveService,
         system: SystemReport | None = None,
     ) -> None:
         self._pc = pc
+        self._errands = errands
+        self._live = live
         self._browser = "", datetime.min  # the one last asked for here, and when
         self._plans = plans
         self._apps = apps
@@ -209,6 +224,7 @@ class Assistant:
         self._system = system
         self._dialogue = Dialogue()
         self._epoch = 0
+        self._looking = -1  # the message an online look-up is for
         self._attached: Attachment | None = None
         self._about = ""  # the workspace this conversation is about, or "" for none
         self.temporary = False
@@ -345,6 +361,12 @@ class Assistant:
     def _by_feature(self, text: str, origin: Origin) -> Turn | None:
         """The planner, programs and files, asked for in words the rules know."""
         ctx = self._context()
+        if (send := sending(text)) is not None:
+            if ctx.paused:
+                return Turn(PAUSED_REPLY)
+            return self._errands.send(send, origin, doubtful=_unsure(text))
+        if (look := asking(text)) is not None:
+            return self._look(look)
         text = in_one_script(text)
         plan = planned(text, ctx.now, ctx.zone)
         wanted = desktop(text) if plan is None else None
@@ -491,7 +513,10 @@ class Assistant:
         most = QUESTION_TOKENS if self._attached is None else QUESTION_WITH_FILE_TOKENS
         return len(text) > MAX_TALK or tokens(text) > most
 
-    def _chat(self, text: str, origin: Origin, model: str, intent: Intent) -> Job:
+    def _chat(
+        self, text: str, origin: Origin, model: str, intent: Intent,
+        page: tuple[str, str] | None = None,
+    ) -> Job:  # fmt: skip
         ctx = self._context()
         prefs = self.preferences()
         local = ctx.now.astimezone(ZoneInfo(ctx.zone))
@@ -503,7 +528,7 @@ class Assistant:
             self._language(text, prefs),
             facts=self._facts(),
             today=f"It is {local:%A}, {local.day} {local:%B %Y}, {clock_text(local)}.",
-            material=None if attached is None else (attached.name, attached.text),
+            material=page if attached is None else (attached.name, attached.text),
             task=" ".join(filter(None, (task, self._syntax(text, intent)))),
         )
         ask = fitted(self._kept(ask))
@@ -511,7 +536,8 @@ class Assistant:
             more = fitted(replace(ask, think=True, max_tokens=ask.max_tokens + THINKING_TOKENS))
             if more.max_tokens >= ask.max_tokens + LEAST_THINKING:
                 ask = more
-        return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, attached is not None)
+        material = attached is not None or page is not None
+        return Job(self._epoch, JobKind.CHAT, model, ask, text, origin, material)
 
     def _worth_thinking(self, text: str, intent: Intent) -> bool:
         """When the owner asks for it, or, if they switched it on, for code."""
@@ -577,6 +603,54 @@ class Assistant:
         if project:
             wanted = [m.text for m in self._memory.all() if m.project == project]
         return tuple(wanted[-20:])
+
+    # -- what is looked up online ----------------------------------------------------------------
+
+    def _look(self, wanted: Look) -> Turn:
+        ctx = self._context()
+        if ctx.paused:
+            return Turn(PAUSED_REPLY)
+        try:
+            full = self._live.complete(wanted)
+        except LockedError:
+            return Turn(SETUP_FOR_LIVE)
+        if full is None:
+            return Turn(WHICH_PLACE)
+        wanted = full
+        if why := self._not_online(wanted):
+            return Turn(why)
+        if (known := self._live.kept(wanted, ctx.now)) is not None:
+            return self._told(known)
+        self._looking = self._epoch
+        return Turn(LOOKING_ONLINE, look=wanted)
+
+    def _not_online(self, wanted: Look) -> str:
+        try:
+            return self._live.refusal(wanted, in_workspace=self._attached is not None)
+        except LockedError:
+            return SETUP_FOR_LIVE
+
+    def looked(self, wanted: Look, found: Live | None, problem: str) -> Turn | None:
+        """What the service said. None: nobody waits for it any more."""
+        ctx = self._context()
+        if self._looking != self._epoch or ctx.paused or ctx.locked:
+            return None
+        self._looking = -1
+        if found is None or (why := self._not_online(wanted)):
+            return Turn(problem if found is None else why, failed=True)
+        self._live.keep(wanted, found)
+        return self._told(found)
+
+    def _told(self, found: Live) -> Turn:
+        told = self._live.told(found, self._context())
+        model = self.model
+        if told.material and model is not None:
+            asked = f"Summarise this page in a few sentences: {found.source}"
+            job = self._chat(
+                asked, Origin.LOCAL_UI, model, Intent.DOCUMENT, (found.source, told.material)
+            )
+            return Turn("", job=replace(job, label=told.label, link=told.link))
+        return Turn(told.text, told.label, link=told.link)
 
     # -- what Eva answers itself --------------------------------------------------------------
 
@@ -646,7 +720,9 @@ class Assistant:
         answer = text.strip()
         if not answer:
             return Turn(NO_ANSWER)
-        said = "(asked about a workspace file) " + job.text if job.material else job.text
+        said = job.text
+        if job.material and not job.link:
+            said = "(asked about a workspace file) " + said
         self._dialogue.record(cut(said, 600), cut(answer, 700))
         notes = [AI_LABEL]
         if claims_action(answer):
@@ -655,7 +731,9 @@ class Assistant:
             notes.append(WEAK_NOTE)
         if not complete:
             notes.insert(0, CUT_NOTE)
-        return Turn(answer, " ".join(notes))
+        if job.label:
+            notes.append(job.label)
+        return Turn(answer, " ".join(notes), link=job.link)
 
     def fail(self, job: Job, problem: ModelProblem) -> Turn | None:
         if not self.current(job) or job.kind is JobKind.SUMMARY:

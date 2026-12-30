@@ -38,6 +38,9 @@ class FakeLauncher:
     def open_page(self, browser: str, url: str) -> None:
         self.pages = [*getattr(self, "pages", []), (browser, url)]
 
+    def open_mail(self, url: str) -> None:
+        self.mails = [*getattr(self, "mails", []), url]
+
     def open_settings(self, page: str) -> None:
         self.settings = page
 

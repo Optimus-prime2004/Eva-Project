@@ -24,3 +24,5 @@ class Job:
     text: str = ""  # what the owner said
     origin: Origin = Origin.LOCAL_UI
     material: bool = False  # a file was given with it
+    label: str = ""  # for the answer: where that text is from
+    link: str = ""

@@ -71,6 +71,10 @@ class Launcher(Protocol):
         """One https address, to one browser."""
         ...
 
+    def open_mail(self, url: str) -> None:
+        """One mailto address, to the owner's usual mail program."""
+        ...
+
     def open_settings(self, page: str) -> None:
         """A page of Windows' settings, by the name Eva has for it."""
         ...

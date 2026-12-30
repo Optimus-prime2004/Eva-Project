@@ -25,12 +25,13 @@ from eva.core.assistant.interpreter import (
     RuleInterpreter,
     Unrecognized,
 )
-from eva.core.assistant.phrases import agreed, declined
+from eva.core.assistant.phrases import agreed, declined, refused
 from eva.core.assistant.planning import Save
 from eva.core.assistant.samples import unknown_phrase_reply
 from eva.core.assistant.steps import Step
 from eva.core.domain.models import ActionProposal, ActionRequest, Origin
 from eva.core.ids import new_id
+from eva.core.live.asking import Look
 from eva.core.policy.decisions import Clarify, Offer, PolicyContext
 from eva.core.services.approvals import ApprovalService, Submitted
 
@@ -59,13 +60,32 @@ class Turn:
     did: bool = False  # a small control was carried out, as the owner allowed for all of them
     failed: bool = False  # it was tried, and didn't work
     forget: bool = False  # what was said is to leave the screen as well
+    look: Look | None = None  # to be asked online, on another thread; reply_text says so
+    link: str = ""  # where the owner can check what was looked up
+    compose: Compose | None = None  # a message or mail that can still be changed in its window
+
+
+@dataclass(frozen=True)
+class Compose:
+    """What a message is so far, for the window it can be changed in."""
+
+    how: str  # whatsapp or email
+    contact: str = ""
+    to: str = ""  # number or address
+    subject: str = ""
+    text: str = ""
+
+
+SAID = ("app.open", "pc.control", "web.open", "message.open_chat", "mail.compose")
 
 
 def _shall_i(request: ActionRequest) -> str:
     """ "Shall I open Chrome?" for what is done on this PC. A spoken yes still approves nothing."""
-    if request.action_type not in ("app.open", "pc.control", "web.open"):
+    if request.action_type not in SAID:
         return SUBMITTED_REPLY
     title = request.preview.title
+    if request.action_type == "message.open_chat":
+        title = f'{title} It says: "{request.params["text"]}".'
     return f"Shall I {title[0].lower()}{title[1:]} {SUBMITTED_REPLY}"
 
 
@@ -85,10 +105,11 @@ class CommandService:
         self._draft: Draft | None = None
         self._doubtful = False  # whether the message that began the draft held a "no"
         self._held: tuple[datetime, Callable[[], Turn]] | None = None
+        self._open: tuple[datetime, Callable[[str], Turn | None]] | None = None
 
     @property
     def awaiting_answer(self) -> bool:
-        return self._draft is not None or self._held is not None
+        return self._draft is not None or self._held is not None or self._open is not None
 
     @property
     def session_id(self) -> str:
@@ -96,7 +117,7 @@ class CommandService:
 
     def reset(self) -> None:
         """Forget an unanswered question (stop, pause, lock)."""
-        self._draft = self._held = None
+        self._draft = self._held = self._open = None
         self._doubtful = False
 
     def new_session(self) -> None:
@@ -108,6 +129,8 @@ class CommandService:
     def answered(self, text: str) -> Turn | None:
         """The answer to what was asked first. Other words than yes or no drop the question, and
         count as a new message: None."""
+        if self._open is not None:
+            return self._answered_open(text)
         held, self._held = self._held, None
         if held is None or not (agreed(text) or declined(text)):
             return None
@@ -122,6 +145,25 @@ class CommandService:
         self.reset()
         self._held = self._context().now, offer
         return Turn(question)
+
+    def ask_open(self, question: str, take: Callable[[str], Turn | None]) -> Turn:
+        """Ask for words: who, or what a message should say. ``take`` gets them as they are; None
+        from it: that was no answer, so it counts as a new message."""
+        self.reset()
+        self._open = self._context().now, take
+        return Turn(question)
+
+    def _answered_open(self, text: str) -> Turn | None:
+        opened, self._open = self._open, None
+        ctx = self._context()
+        if opened is None or isinstance(
+            self._interpreter.interpret(text, ctx.now, ctx.zone, None), Control
+        ):
+            return None  # Stop, Pause and Lock are never the words of a message
+        if declined(text) or refused(text):
+            return Turn(NOTHING_DONE)
+        asked, take = opened
+        return take(text) if timedelta(0) <= ctx.now - asked <= HELD_FOR else None
 
     def handle(
         self, text: str, origin: Origin = Origin.LOCAL_UI, *, doubtful: bool = False

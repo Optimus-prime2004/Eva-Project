@@ -48,7 +48,9 @@ def test_what_is_no_number_is_refused(typed):
 
 
 def test_a_contact_is_added_changed_and_deleted(core):
-    made = add(core, "Asha Kumar", phones=(("mobile", "98765 43210"),), emails=("asha@example.com",))
+    made = add(
+        core, "Asha Kumar", phones=(("mobile", "98765 43210"),), emails=("asha@example.com",)
+    )
     assert made.id
     assert made.phones == (("mobile", "+919876543210"),)
     changed = core.contacts.save(
@@ -145,7 +147,9 @@ def test_a_file_of_contacts_is_read_and_shown_before_anything_is_saved(core):
 def test_a_table_of_contacts_is_read_too():
     people, skipped = from_file("people.csv", CSV)
     assert people == [
-        Contact(name="Asha Kumar", phones=(("phone", "+919876543210"),), emails=("asha@example.com",))
+        Contact(
+            name="Asha Kumar", phones=(("phone", "+919876543210"),), emails=("asha@example.com",)
+        )
     ]
     assert skipped == 1
     with pytest.raises(ContactError):

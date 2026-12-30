@@ -23,7 +23,10 @@ from eva.core.application import (
     FolderError,
     Item,
     Kind,
+    Live,
+    LiveError,
     LockedError,
+    Look,
     Match,
     PlannerError,
     Save,
@@ -62,6 +65,8 @@ UNSURE = (
 )
 MOST_FOUND = 8
 LOOK_AGAIN = 600.0  # seconds
+NOT_ONLINE = "I can't reach the internet from here."
+NOT_UNDERSTOOD = "Something went wrong while I looked that up."
 
 
 @dataclass(frozen=True)
@@ -85,6 +90,10 @@ class Change:
     problem: str = ""  # a syntax error in the new text
 
 
+# Asks a public service, on another thread, unless it was stopped meanwhile.
+type Ask = Callable[[Look, datetime, Callable[[], bool]], Live]
+
+
 class ToolsDesk(QObject):
     planner_changed = Signal()
     programs_changed = Signal()
@@ -93,8 +102,17 @@ class ToolsDesk(QObject):
     busy_changed = Signal()
     found = Signal(bool)  # a search is over, and whether it found anything
 
-    def __init__(self, controller: DesktopController, core: EvaCore, screen: ScreenDesk) -> None:
+    def __init__(
+        self,
+        controller: DesktopController,
+        core: EvaCore,
+        screen: ScreenDesk,
+        online: Ask | None = None,
+    ) -> None:
         super().__init__(controller)
+        self._online = online
+        self._net = Worker("eva-online", self)
+        self._looks = False
         self._controller = controller
         self._core = core
         self._worker = Worker("eva-finding", self)
@@ -108,12 +126,15 @@ class ToolsDesk(QObject):
 
     @property
     def busy(self) -> bool:
-        return self._finds or self._opens or self.screen.reading
+        return self._finds or self._opens or self._looks or self.screen.reading
 
-    def _now_busy(self, *, finds: bool | None = None, opens: bool | None = None) -> None:
+    def _now_busy(
+        self, *, finds: bool | None = None, opens: bool | None = None, looks: bool | None = None
+    ) -> None:
         before = self.busy
         self._finds = self._finds if finds is None else finds
         self._opens = self._opens if opens is None else opens
+        self._looks = self._looks if looks is None else looks
         if self.busy != before:
             self.busy_changed.emit()
 
@@ -450,9 +471,42 @@ class ToolsDesk(QObject):
         self._now_busy(opens=True)
         self._worker.submit(read, opened)
 
+    # -- looking things up online -----------------------------------------------------------------
+
+    def look_up(self, wanted: Look) -> None:
+        """The core has checked that this may be asked, and checks again before it is shown."""
+        self._round += 1
+        now, at = self._round, self._core.now()
+        ask = self._online
+        if ask is None:
+            self._looked_up(wanted, None, NOT_ONLINE)
+            return
+
+        def done(found: Live | None, problem: Exception | None) -> None:
+            if self._round != now:
+                return
+            self._controller.show_note("")
+            self._now_busy(looks=False)
+            told = "" if problem is None else NOT_UNDERSTOOD
+            self._looked_up(wanted, found, str(problem) if isinstance(problem, LiveError) else told)
+            if problem is not None and not isinstance(problem, LiveError):
+                raise problem  # for the log
+
+        self._controller.show_note("Looking that up online")
+        self._now_busy(looks=True)
+        self._net.submit(lambda: ask(wanted, at, lambda: self._round != now), done)
+
+    def _looked_up(self, wanted: Look, found: Live | None, problem: str) -> None:
+        turn = self._core.looked_up(wanted, found, problem)
+        if turn is not None:
+            self._controller.take(turn)
+
+    def open_source(self, link: str) -> None:
+        self._ask(lambda: self._core.request_source(link))
+
     def stop_finding(self) -> None:
         self._round += 1
-        self._now_busy(finds=False)
+        self._now_busy(finds=False, looks=False)
 
     def cancel(self) -> None:
         """Lock, Pause, Stop, a new conversation: whatever is still under way no longer counts."""
@@ -535,6 +589,7 @@ class ToolsDesk(QObject):
     def close(self) -> None:
         self.cancel()
         self._worker.close()
+        self._net.close(0.5)  # a slow service must not hold up closing
         self.screen.close()
 
 

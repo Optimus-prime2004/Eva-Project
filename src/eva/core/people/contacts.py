@@ -342,12 +342,14 @@ def _cards(text: str) -> Iterable[Contact]:
         name = next((v for _, v in fields.get("FN", [])), "")
         if not name and (parts := fields.get("N")):
             name = " ".join(reversed([p for p in parts[0][1].split(";")[:2] if p]))
+        phones = [(_label(about), v.removeprefix("tel:")) for about, v in fields.get("TEL", [])]
+        nicknames = ",".join(v for _, v in fields.get("NICKNAME", [])).split(",")
         yield Contact(
             name=name,
-            phones=tuple((_label(about), v.removeprefix("tel:")) for about, v in fields.get("TEL", [])),
+            phones=tuple(phones),
             emails=tuple(v for _, v in fields.get("EMAIL", [])),
-            aliases=tuple(a.strip() for _, v in fields.get("NICKNAME", []) for a in v.split(",") if a.strip()),
-        )  # fmt: skip
+            aliases=tuple(a.strip() for a in nicknames if a.strip()),
+        )
 
 
 def _label(about: str) -> str:

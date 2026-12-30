@@ -37,9 +37,11 @@ from eva.desktop.ui.instance import LeftoverLockError, acquire_instance_lock
 from eva.desktop.ui.main_window import MainWindow
 from eva.desktop.ui.screen_desk import QtGrabber, ScreenDesk
 from eva.desktop.ui.theme import install_theme
+from eva.desktop.ui.tools_desk import Ask
 from eva.desktop.ui.tray import EvaTray
 from eva.desktop.ui.voice_desk import VoiceKit
 from eva.infra.ai.ollama import OllamaModel
+from eva.infra.live import ask_online
 from eva.infra.logging_setup import close_logging, configure_logging, log_event
 from eva.infra.paths import DataLayout, DemoFolderError, data_dir, ensure_layout
 from eva.infra.security.keyring import (
@@ -256,6 +258,7 @@ def compose(
     model: LocalModel | None = None,
     kit: VoiceKit | None = None,
     screen: ScreenDesk | None = None,
+    online: Ask | None = None,
 ) -> Composition:
     # A change of the data key that was cut short is finished or undone before a key is read.
     settle_key_change(layout.keys, stored_key_check(layout.database), protector)
@@ -282,7 +285,13 @@ def compose(
         text_scale=scale if isinstance(scale, int) else 100,
     )
     controller = DesktopController(
-        core, reduce_motion=reduce_motion, hello=hello, model=model, kit=kit, screen=screen
+        core,
+        reduce_motion=reduce_motion,
+        hello=hello,
+        model=model,
+        kit=kit,
+        screen=screen,
+        online=online,
     )
     window = MainWindow(controller, data_folder=str(layout.root))
     composition = Composition(store, core, controller, window)
@@ -739,6 +748,7 @@ def _run_locked(
             model=OllamaModel(),
             kit=_voice_kit(),
             screen=ScreenDesk(WindowsReader(), QtGrabber(window_areas)),
+            online=ask_online,
         )
 
     try:

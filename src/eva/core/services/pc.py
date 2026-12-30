@@ -187,6 +187,11 @@ class PcService:
             raise NotDoneError
         self._launcher.open_page(program, url)
 
+    def open_mail(self, url: str) -> None:
+        if self._launcher is None:
+            raise NotDoneError
+        self._launcher.open_mail(url)
+
     def _need(self) -> PcControls:
         if self._controls is None:
             raise PcProblem("I can't control this PC here.")
@@ -247,7 +252,28 @@ class PcExecutor:
         return False  # an interrupted one stays unknown
 
 
+class MailExecutor:
+    external = True
+
+    def __init__(self, pc: PcService) -> None:
+        self._pc = pc
+
+    def prepare(self, tx: Tx, params: Mapping[str, JsonValue]) -> str | Deny | None:
+        return None
+
+    def precondition(self, tx: Tx, request: ActionRequest, now: datetime) -> str | None:
+        return None
+
+    def apply(self, tx: Tx, request: ActionRequest, now: datetime) -> None:
+        self._pc.open_mail(str(request.params["url"]))
+
+    def effect_exists(self, tx: Tx, request: ActionRequest) -> bool:
+        return False
+
+
 class WebExecutor:
+    """Opens an approved page: of a website, or WhatsApp's page for one chat."""
+
     external = True
 
     def __init__(self, pc: PcService) -> None:

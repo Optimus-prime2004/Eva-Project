@@ -35,7 +35,8 @@ MICROPHONE = "voice.microphone"
 SCREEN = "screen.on"
 WAKE, CLAP = "hands.wake", "hands.clap"  # the microphone stays open while Eva waits
 QUICK = "pc.quick"  # small, reversible controls of this PC without asking each time
-SENSES = (MICROPHONE, SCREEN, WAKE, CLAP, QUICK)  # switching one on needs the owner
+LIVE = "live.on"  # may ask public services on the internet
+SENSES = (MICROPHONE, SCREEN, WAKE, CLAP, QUICK, LIVE)  # switching one on needs the owner
 _MODEL = re.compile(r"[A-Za-z0-9][\w.\-/]{0,80}(?::[\w.\-]{1,60})?")
 _DEVICE = re.compile(r"[^\x00-\x1f]{0,64}")
 # Appearance and behaviour that say nothing about the owner: only a lock keeps them from changing.
@@ -53,6 +54,7 @@ RETENTION_CHOICES: dict[str, tuple[tuple[int, ...], int]] = {
 }
 
 DISPLAY_NAME_KEY = "profile.display_name"
+PLACE_KEY = "profile.place"  # where the owner usually is, for the weather
 DISPLAY_NAME_MAX = 40
 _NAME_PUNCTUATION = frozenset(" -'.\u2019")
 
@@ -108,6 +110,7 @@ def _muted(value: JsonValue) -> bool:
 
 
 _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
+    LIVE: lambda v: isinstance(v, bool),
     # None follows the Windows animation setting.
     "ui.reduce_motion": lambda v: v is None or isinstance(v, bool),
     "ui.hotkey": valid_hotkey,
@@ -165,6 +168,7 @@ _VALIDATORS: dict[str, Callable[[JsonValue], bool]] = {
     **{f"retention.{k}": _choice(choices) for k, (choices, _) in RETENTION_CHOICES.items()},
 }
 DEFAULTS: dict[str, JsonValue] = {
+    LIVE: False,
     "ui.reduce_motion": None,
     "ui.hotkey": DEFAULT_HOTKEY,
     "ui.theme": "system",
@@ -249,7 +253,7 @@ def _history(key: str, value: JsonValue) -> str:
     """The history entry for this change, or "" for the many that don't matter there."""
     if key == MICROPHONE:
         return "voice.microphone_on" if value is True else "voice.microphone_off"
-    if key in (WAKE, CLAP, QUICK):
+    if key in (WAKE, CLAP, QUICK, LIVE):
         return f"{key}_{'on' if value is True else 'off'}"
     if key == SCREEN:
         return "screen.on" if value is True else "screen.off"
@@ -315,6 +319,18 @@ class SettingsService:
         with self._store.transaction() as tx:
             value = tx.get_private_setting(DISPLAY_NAME_KEY)
         return value if isinstance(value, str) else None
+
+    def place(self) -> str:
+        self._private_guard()
+        with self._store.transaction() as tx:
+            value = tx.get_private_setting(PLACE_KEY)
+        return value if isinstance(value, str) else ""
+
+    def set_place(self, place: str) -> None:
+        cleaned = clean_display_name(place)
+        self._private_guard()
+        with self._store.transaction() as tx:
+            tx.set_private_setting(PLACE_KEY, cleaned)
 
     def set_display_name(self, name: str | None) -> None:
         cleaned = clean_display_name(name)

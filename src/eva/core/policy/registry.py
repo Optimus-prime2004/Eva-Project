@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from eva.core.domain.models import JsonValue, Origin
-from eva.core.policy import apps, files, pc, reminders, web
+from eva.core.policy import apps, files, message, pc, reminders, web
 from eva.core.policy.decisions import Clarify, Deny, Offer, PolicyContext
 
 type Validator = Callable[[Mapping[str, JsonValue], PolicyContext], Offer | Deny | Clarify]
@@ -100,6 +100,20 @@ def default_registry() -> Registry:
             allowed_origins=ASKED_HERE,
             validate=web.validate_web,
         ),
+        ActionSpec(
+            "message.open_chat",
+            1,
+            Availability.OFFERABLE,
+            allowed_origins=ASKED_HERE,
+            validate=message.validate_chat,
+        ),
+        ActionSpec(
+            "mail.compose",
+            1,
+            Availability.OFFERABLE,
+            allowed_origins=ASKED_HERE,
+            validate=message.validate_mail,
+        ),
         # Only from the comparison on screen: a spoken or typed sentence can't ask for it.
         ActionSpec("file.change", 1, Availability.OFFERABLE, validate=files.validate_change),
     ]
@@ -118,6 +132,7 @@ def default_registry() -> Registry:
                 "audio.",
                 "contacts.",
                 "message.",
+                "mail.",
                 "call.",
                 "network.",
                 "booking.",

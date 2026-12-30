@@ -751,6 +751,7 @@ class ConversationPage(QWidget):
             row.save_requested.connect(lambda r=row, m=message: r.saved(self._save(m)))
             row.compare_requested.connect(lambda code, r=row, m=message: self._compare(code, m, r))
             row.file_chosen.connect(lambda found, r=row: self._open_found(found, r))
+            row.source_chosen.connect(self._controller.tools.open_source)
             self._lines.addWidget(row)
         self._shown = len(messages)
         self._sync_hint()
@@ -870,6 +871,7 @@ class _EvaRow(QWidget):
     compare_requested = Signal(str)
     save_requested = Signal()
     file_chosen = Signal(object)
+    source_chosen = Signal(str)
 
     def __init__(self, message: ChatMessage, *, leads: bool) -> None:
         super().__init__()
@@ -903,6 +905,8 @@ class _EvaRow(QWidget):
             self._body.addWidget(text)
         if message.label:
             self._body.addWidget(label(message.label, demo=True))
+        if message.link:
+            self._body.addLayout(self._source(message.link))
         self._saved = label("", role="small")
         self._saved.hide()
         self._save: QPushButton | None = None
@@ -921,6 +925,16 @@ class _EvaRow(QWidget):
             self._body.addWidget(self._saved)
         self._layout.addLayout(self._body, 1)
         self.show_header(leads)
+
+    def _source(self, link: str) -> QHBoxLayout:
+        line = QHBoxLayout()
+        address = ElidedLabel(link)
+        go = button("Open the source", name=f"Open the source: {link}", kind="ghost")
+        go.setToolTip("Opens it in your browser, after your approval")
+        go.clicked.connect(lambda: self.source_chosen.emit(link))
+        line.addWidget(address, 1)
+        line.addWidget(go)
+        return line
 
     def _file_row(self, found: Found) -> QWidget:
         holder = QWidget()
