@@ -6,9 +6,9 @@ from __future__ import annotations
 from threading import Event
 
 import pytest
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QLabel, QPushButton
 
-from eva.core.application import Live, LiveError
+from eva.core.application import App, Contact, Live, LiveError
 from tests.gui.test_tools import Tools, tools  # noqa: F401
 
 
@@ -110,3 +110,36 @@ def test_switching_it_on_needs_the_owner(tools: Tools) -> None:
     toggle = tools.window.settings_page.online.toggle
     assert not toggle.isChecked()
     assert tools.core.settings.is_sensitive("live.on", True)
+
+
+def test_the_window_never_claims_no_internet_while_it_is_allowed(tools: Tools) -> None:
+    chip = tools.window.topbar.network_chip
+    assert chip.text_label.text() == "No internet"
+    tools.controller.set_setting("live.on", True)
+    assert chip.text_label.text() == "Online by request"
+    assert "one public service" in chip.toolTip()
+    words = " ".join(
+        label.text() for label in tools.window.privacy_page.findChildren(QLabel)
+    ).casefold()
+    assert "never connects" not in words and "look things up online" in words
+    tools.controller.set_setting("live.on", False)
+    assert chip.text_label.text() == "No internet"
+
+
+def test_what_is_approved_stands_first(tools: Tools) -> None:
+    tools.launcher.found = [App("chrome", "Google Chrome", r"C:\made-up\chrome.exe", ("chrome",))]
+    tools.core.apps.look()
+    tools.core.contacts.save(Contact("Asha", (("mobile", "98765 00001"),), ("a@example.com",)))
+    for text, first in (
+        ("send a WhatsApp message to Asha saying hello", ["To", "Number", "Message"]),
+        ("search google for kolam", ["Website", "Search for", "Address"]),
+    ):
+        tools.controller.send(text)
+        window = tools.window.approval_windows()[-1]
+        assert window.primary_names() == first
+        window.deny_button.click()
+    turn = tools.core.request_mail(["a@example.com"], "The trip", "Hello", ())
+    tools.controller.take(turn)
+    window = tools.window.approval_windows()[-1]
+    assert window.primary_names() == ["To", "Subject", "Text"]
+    window.deny_button.click()

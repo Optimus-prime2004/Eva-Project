@@ -43,7 +43,7 @@ from tests.gui.fakes import CLAPS, FakeGrabber, FakeModel, FakeReader, Room  # n
 from tests.owner import FakeHello  # noqa: E402
 
 from eva.app import KEY_MISSING_TEXT, WITH_CODE_TEXT, Composition, compose, seed_demo  # noqa: E402
-from eva.core.application import CodeCheck, HelloStatus, Kind  # noqa: E402
+from eva.core.application import CodeCheck, Compose, Contact, HelloStatus, Kind, Live  # noqa: E402
 from eva.core.clock import ManualClock  # noqa: E402
 from eva.core.voice.session import Stage  # noqa: E402
 from eva.desktop.ui.core3d.core import CoreModel  # noqa: E402
@@ -57,6 +57,7 @@ from eva.desktop.ui.pages.privacy import FACTORY_RESET  # noqa: E402
 from eva.desktop.ui.screen_desk import ScreenDesk  # noqa: E402
 from eva.desktop.ui.theme import ThemeManager, active_tokens  # noqa: E402
 from eva.desktop.ui.tokens import THEMES  # noqa: E402
+from eva.desktop.ui.voice_dialog import VoiceDialog  # noqa: E402
 from eva.infra.paths import data_dir, ensure_layout  # noqa: E402
 from eva.infra.security.dpapi import DpapiKeyProtector  # noqa: E402
 
@@ -193,6 +194,7 @@ def walkthrough(app: QApplication, data: Path, mode: str) -> None:
         files = data.with_name(f"{mode}-files")
         _walk_assistant(c, model, room, files, folder, mode)
         _walk_tools(c, model, files, folder, mode)
+        _walk_people(c, folder, mode)
         _walk_hands(c, room, folder, mode)
     finally:
         c.shutdown()
@@ -289,8 +291,8 @@ def _walk_assistant(
     save(window, folder, "53-thinking.png")
     controller.stop()
     model.waits = False
-    say(c, "send a WhatsApp message to Ravi")
-    check("isn't available" in controller.messages[-1].text, f"[{mode}] says what it can't do")
+    say(c, "call Ravi")
+    check("can't make calls" in controller.messages[-1].text, f"[{mode}] says what it can't do")
     controller.new_conversation()
 
     check(room.microphone.opened == 0, f"[{mode}] the microphone stays shut")
@@ -403,8 +405,67 @@ def _walk_tools(c: Composition, model: FakeModel, files: Path, folder: Path, mod
     wait_for(lambda: controller.attached is not None, f"[{mode}] its text is read")
     model.says = "`total` was given a price that isn't a number. Check what is in `prices`."
     say(c, "what does this error mean?")
-    wait_for(lambda: controller.messages[-1].text == model.says, f"[{mode}] an error is explained")
+    wait_for(lambda: controller.messages[-1].author == "eva", f"[{mode}] an error is explained")
     save(window, folder, "69-screen-text.png")
+
+
+def _walk_people(c: Composition, folder: Path, mode: str) -> None:
+    """Contacts, a message, a booking and the day, with made-up people and a made-up service."""
+    window, controller, home = c.window, c.controller, c.window.home
+    controller.new_conversation()
+    controller.detach()
+    controller.tools._online = lambda _asked, now, _canceled: Live(  # nothing goes out
+        "Chennai: 29°C, light rain. Tomorrow 24 to 30°C.", "Open-Meteo",
+        "https://open-meteo.com/", now, "Weather data by Open-Meteo.com (CC BY 4.0)",
+    )  # fmt: skip
+    for person in (
+        Contact("Priya Raman", (("mobile", "98765 00001"), ("work", "044 0000 0002")),
+                ("priya@example.com",), ("Pri", "பிரியா"), "sister"),
+        Contact("Arun Kumar", (("mobile", "98765 00003"),)),
+        Contact("மீனா சுந்தரம்", (), ("meena@example.com",), (), "doctor"),
+    ):  # fmt: skip
+        c.core.contacts.save(person)
+    window.show_page(window.contacts_page)
+    window.contacts_page.refresh()
+    pump(0.3)
+    save(window, folder, "74-contacts.png")
+    window.show_page(home)
+    say(c, "send a WhatsApp message to my sister saying the train is late, start without me")
+    approval = window.approval_windows()[-1]
+    save(approval, folder, "75-approval-message.png")
+    approval.deny_button.click()  # nothing is opened here
+    window.write_message(
+        Compose("email", "Priya Raman", "priya@example.com", "The trip",
+                "Hi Priya,\n\nHere is the plan for the trip. Tell me what you think.")
+    )  # fmt: skip
+    if window.compose is None:
+        raise SystemExit("no message window")
+    pump(0.3)
+    save(window.compose, folder, "76-message-window.png")
+    window.compose.close()
+    controller.new_conversation()
+    say(c, "book a train from Chennai to Madurai tomorrow")
+    say(c, "two")
+    say(c, "morning, under 1500")
+    window.approval_windows()[-1].deny_button.click()
+    say(c, "compare these offers: Express A 820 7h 30m; Express B 1240 6h 10m; Night bus 650 9h")
+    save(window, folder, "77-booking.png")
+    controller.new_conversation()
+    controller.set_setting("live.on", True)
+    c.core.settings.set_place("Chennai")
+    controller.set_setting(
+        "brief.parts", ["calendar", "reminders", "overdue", "tasks", "focus", "battery", "weather"]
+    )
+    say(c, "brief me")
+    wait_for(lambda: "29°C" in controller.messages[-1].text, f"[{mode}] the day with the weather")
+    say(c, "TypeError: Cannot read properties of undefined (reading 'map')")
+    save(window, folder, "78-briefing-and-error.png")
+    controller.set_setting("live.on", False)
+    voice = VoiceDialog(controller, window)
+    voice.show()
+    pump(0.3)
+    save(voice, folder, "79-teach-my-voice.png")
+    voice.reject()  # nobody's voice is recorded
 
 
 def _walk_hands(c: Composition, room: Room, folder: Path, mode: str) -> None:

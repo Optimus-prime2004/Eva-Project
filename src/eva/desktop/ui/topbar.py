@@ -34,8 +34,14 @@ MODEL_TIP = (
     "this PC."
 )
 NETWORK_TIP = (
-    "Eva never connects to the internet. The only connection it can make is to an AI model on this "
-    "PC, if you switch that on in Settings. Web pages you approve open in your browser."
+    "Eva doesn't connect to the internet unless you let it look things up online, in Settings. An "
+    "AI model runs on this PC. Web pages you approve open in your browser."
+)
+OFFLINE = ("No internet", NETWORK_TIP)
+ONLINE = (
+    "Online by request",
+    "Eva may ask one public service at a time, and only when you ask for something like the "
+    "weather or the news. You can switch this off in Settings, Online.",
 )
 MIC_OFF = ("Mic off", "The microphone is off. You can switch on push to talk in Settings.")
 MIC_READY = ("Push to talk", "The microphone is open only while you hold Talk.")
@@ -85,7 +91,7 @@ class TopBar(QWidget):
         row.addStretch(1)
 
         self.local_chip = Chip("chip", "On this PC", LOCAL_TIP)
-        self.network_chip = Chip("no_network", "No internet", NETWORK_TIP)
+        self.network_chip = Chip("no_network", *OFFLINE)
         self.microphone_chip = Chip("microphone", *MIC_OFF)
         row.addWidget(self.local_chip)
         row.addWidget(self.network_chip)
@@ -145,6 +151,11 @@ class TopBar(QWidget):
         self.microphone_chip.set_words(
             *(MIC_OPEN if listening else MIC_WAITING if waiting else words)
         )
+        self.fit()
+
+    def set_online(self, allowed: bool) -> None:
+        self.network_chip.set_words(*(ONLINE if allowed else OFFLINE))
+        self.network_chip.icon.set_icon("network" if allowed else "no_network")
         self.fit()
 
     def set_screen(self, *, allowed: bool, active: bool) -> None:

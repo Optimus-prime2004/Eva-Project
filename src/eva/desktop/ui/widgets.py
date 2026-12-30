@@ -822,8 +822,11 @@ class EmptyState(QWidget):
 class FlowLayout(QLayout):
     """Lays items left to right and wraps them, so suggestion chips fit any width."""
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 8) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, spacing: int = 8, *, centred: bool = True
+    ) -> None:
         super().__init__(parent)
+        self._centred = centred
         self._items: list[QLayoutItem] = []
         self._gap = spacing
         self.setContentsMargins(0, 0, 0, 0)
@@ -879,7 +882,7 @@ class FlowLayout(QLayout):
             if not line:
                 continue
             total = sum(i.sizeHint().width() for i in line) + self._gap * (len(line) - 1)
-            x = rect.x() + max(0, (rect.width() - total) // 2)  # centred rows
+            x = rect.x() + (max(0, (rect.width() - total) // 2) if self._centred else 0)
             height = max(i.sizeHint().height() for i in line)
             for item in line:
                 if move:

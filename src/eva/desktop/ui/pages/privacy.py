@@ -81,7 +81,8 @@ STATE_TONE = {
 }
 INTRO = (
     "Everything Eva keeps stays on this PC. If you switch on an AI model, Eva talks to it on this "
-    "PC only. A web search leaves this PC through your browser, and only after you approve it."
+    "PC only. A web search or a WhatsApp chat leaves this PC through your browser, and only after "
+    "you approve it."
 )
 PROTECTIONS = (
     ("shield_check", "Approval before action",
@@ -91,9 +92,10 @@ PROTECTIONS = (
      "Reminders, request details, your name, what Eva remembers and your workspaces are encrypted "
      "with a key that your Windows account protects.", "On", "success"),
     ("no_network", "Internet",
-     "Eva never connects to it. The only connection Eva can make is to an AI model on this PC. "
-     "Web pages open in your browser, after you approve the exact address.",
-     "None", "success"),
+     "Eva doesn't connect to it unless you let it look things up online, under Settings. Then it "
+     "asks one public service, only when you ask for something like the weather. Web pages open "
+     "in your browser, after you approve the exact address.",
+     "Your choice", None),
     ("microphone", "Microphone",
      "Off until you switch it on. The wake phrase and two claps need it open in the background; "
      "both are off until you choose them under Settings, Hands-free. Sound is handled on this PC, "

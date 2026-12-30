@@ -62,9 +62,12 @@ CLOSED_TEXT = {
     RequestState.COMPLETED: "Approved once. Done.",
     RequestState.FAILED: "This request could not be completed. Home says why.",
 }
-EXACT_ROWS = frozenset({"Reminder", "File"})  # shown verbatim, in the mono face
+EXACT_ROWS = frozenset({"Reminder", "File", "Address"})  # shown verbatim, in the mono face
 # What approving does:
-PRIMARY_ROWS = frozenset({"Reminder", "When", "Effect", "Program", "File", LINES})
+PRIMARY_ROWS = frozenset(
+    {"Reminder", "When", "Effect", "Program", "File", LINES, "Website", "Search for", "Address"}
+    | {"To", "Number", "Message", "Subject", "Text"}
+)
 URGENT_SECONDS = 30
 ASKING_TEXT = (
     "Answer the Windows Hello prompt to approve this request. It may be behind this window. "

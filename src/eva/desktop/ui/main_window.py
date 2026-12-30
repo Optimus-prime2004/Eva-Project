@@ -414,6 +414,7 @@ class MainWindow(QMainWindow):
             listening=c.voice.listening or (c.hands.microphone_open and c.hands.active),
             waiting=c.hands.microphone_open,
         )
+        self.topbar.set_online(c.setting("live.on") is True)
         self.topbar.set_screen(allowed=c.tools.may_read_screen, active=c.tools.screen.active)
 
     def converse(self) -> None:

@@ -261,6 +261,11 @@ def _no_network() -> _Shape:
     return shape.line(4, 4, 20, 20)
 
 
+def _network() -> _Shape:
+    shape = _Shape().dot(12, 18.5, 1.3)
+    return shape.arc(12, 18.5, 5, 45, 90).arc(12, 18.5, 9.5, 40, 100)
+
+
 def _key() -> _Shape:
     shape = _Shape().circle(8, 15.5, 4).line(10.9, 12.6, 19.5, 4)
     return shape.line(16.5, 7, 19, 9.5).line(14, 9.5, 15.8, 11.3)
@@ -429,6 +434,7 @@ _ICONS: dict[str, Callable[[], _Shape]] = {
     "trash": _trash,
     "chip": _chip,
     "no_network": _no_network,
+    "network": _network,
     "key": _key,
     "user": _user,
     "sparkle": _sparkle,

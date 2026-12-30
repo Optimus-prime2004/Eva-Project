@@ -2,7 +2,7 @@
 
     .venv\\Scripts\\python.exe benchmarks\\run_spoken.py speak handsfree FOLDER
     .venv\\Scripts\\python.exe benchmarks\\run_spoken.py hear  handsfree FOLDER --way auto
-    .venv\\Scripts\\python.exe benchmarks\run_spoken.py score handsfree FOLDER [--model NAME]
+    .venv\\Scripts\\python.exe benchmarks\\run_spoken.py score handsfree FOLDER [--model NAME]
 
 ``speak`` makes the clips once, ``hear`` writes down what one way of listening makes of them, and
 ``score`` gives those words to Eva's core. handsfree: the commands used for tuning. fresh: written

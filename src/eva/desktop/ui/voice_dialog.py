@@ -7,13 +7,13 @@ sound is turned into numbers and forgotten; the numbers are kept only after the 
 from __future__ import annotations
 
 from PySide6.QtGui import QHideEvent
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from eva.core.voice.owner import SAMPLES, SENTENCES, SHORTEST_SAMPLE, Print, fits
 from eva.desktop.ui.controller import DesktopController
 from eva.desktop.ui.identity_dialogs import FittedDialog, _step_page
 from eva.desktop.ui.onboarding import point_row
-from eva.desktop.ui.widgets import button, scrolled, wrapped
+from eva.desktop.ui.widgets import Panel, SettingRow, Toggle, button, scrolled, wrapped
 
 POINTS = (
     (
@@ -84,9 +84,11 @@ class VoiceDialog(FittedDialog):
         page, box = _step_page("microphone", "Answer only my voice")
         for point in POINTS:
             box.addWidget(point_row(*point))
-        self.agree = QCheckBox(AGREE)
+        self.agree = Toggle(AGREE)
         self.agree.toggled.connect(lambda on: self.main.setEnabled(on))
-        box.addWidget(self.agree)
+        panel = Panel()
+        panel.add_row(SettingRow(AGREE, "", self.agree))
+        box.addWidget(panel)
         box.addStretch(1)
         return page
 
