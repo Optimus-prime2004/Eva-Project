@@ -145,6 +145,7 @@ class Engines:
                 keywords_file=self._path("wake", "keywords.txt"),
                 keywords_score=how[0],
                 keywords_threshold=how[1],
+                num_trailing_blanks=3,  # so "hello, ever since" isn't taken for "Hello Eva"
                 num_threads=1,
             )
         if message.get("new") or self._listened is None:

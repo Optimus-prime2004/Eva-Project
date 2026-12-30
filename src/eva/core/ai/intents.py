@@ -290,6 +290,10 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     (
         Intent.SYSTEM,
         _all(
+            r"^(?:is|are) (?:it|the (?:laptop|pc|computer|battery)|my (?:laptop|pc|computer)|you) "
+            r"(?:still )?(?:charging|plugged in)\W*$",
+            r"^how much charge\b|\bcharge\b.*\b(?:evlo|evvalo|evvalavu|irukk?u)\b",
+            r"சார்ஜ்\s.*(?:எவ்வளவு|இருக்கு)",
             r"\b(?:battery|disk space|free space|free memory|memory usage|ram usage|cpu usage)\b",
             r"^(?:show )?(?:system|pc|laptop|computer) (?:info|information|status)\b",
             r"^(?:show )?(?:my )?(?:cpu|gpu|ram|processor|graphics card) "

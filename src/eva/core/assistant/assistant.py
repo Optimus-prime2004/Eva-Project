@@ -57,6 +57,7 @@ from eva.core.assistant.desktop import (
     search_here,
 )
 from eva.core.assistant.finding import Find, finding
+from eva.core.assistant.followups import more_or_less, once_more, only_asked
 from eva.core.assistant.interpreter import MAX_INPUT, message_length
 from eva.core.assistant.phrases import (
     answer_in_english,
@@ -198,6 +199,8 @@ class Assistant:
     ) -> None:
         self._pc = pc
         self._browser = "", datetime.min  # the one last asked for here, and when
+        self._level = ""  # volume or brightness, whichever was changed last here
+        self._said = ""  # Eva's last answer, for "what did you say?"
         self._plans = plans
         self._apps = apps
         self._commands = commands
@@ -238,6 +241,7 @@ class Assistant:
         if about != self._about:
             self.interrupt()
             self._dialogue.reset()
+            self._said = ""
         self._attached, self._about = attachment, about
 
     def interrupt(self) -> None:
@@ -249,13 +253,25 @@ class Assistant:
         self._dialogue.reset()
         self._attached, self._about = None, ""
         self._browser = "", datetime.min
+        self._level = self._said = ""
         self.temporary = temporary
         self._commands.new_session()
 
     # -- a message ----------------------------------------------------------------------------
 
     def submit(self, text: str, origin: Origin = Origin.LOCAL_UI) -> Turn:
+        if self._said and once_more(text) and not (
+            self._commands.awaiting_answer or self._context().paused
+        ):  # fmt: skip
+            return Turn(self._said)
+        turn = self._submit(text, origin)
+        self._said = turn.reply_text or self._said
+        return turn
+
+    def _submit(self, text: str, origin: Origin) -> Turn:
         self.interrupt()
+        if (whole := more_or_less(text, self._level)) and not self._commands.awaiting_answer:
+            text = whole
         if (turn := self._commands.answered(text)) is not None:
             return turn
         if (small := small_talk(text)) is not None and not self._commands.awaiting_answer:
@@ -424,6 +440,7 @@ class Assistant:
     def _exactly(self, wanted: Desktop, app: App | None) -> ActionProposal:
         match wanted:
             case Level(what, to, by):
+                self._level = what
                 return self._pc.level(what, to, by)
             case Mute(on):
                 return self._pc.mute(on)
@@ -586,7 +603,9 @@ class Assistant:
             local = ctx.now.astimezone(ZoneInfo(ctx.zone))
             return Turn(f"It's {clock_text(local)} on {_date(local)}.")
         if intent is Intent.SYSTEM:
-            return Turn(self._system() if self._system else "I can't read that on this PC.")
+            if self._system is None:
+                return Turn("I can't read that on this PC.")
+            return Turn(only_asked(text, self._system()))
         if intent is Intent.FORGET:
             self.new_session(temporary=self.temporary)
             return Turn(FORGOTTEN, forget=True)
@@ -655,6 +674,7 @@ class Assistant:
             notes.append(WEAK_NOTE)
         if not complete:
             notes.insert(0, CUT_NOTE)
+        self._said = answer
         return Turn(answer, " ".join(notes))
 
     def fail(self, job: Job, problem: ModelProblem) -> Turn | None:

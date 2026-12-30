@@ -81,7 +81,7 @@ def core(env: Env, folder: Folder) -> EvaCore:
         env.keyring.audit_mac,
         ZONE,
         folders=folder,
-        system=lambda: "Battery 80%.",
+        system=lambda: "Processor: 7% busy.\nBattery: 80%, on battery.",
     )
     core.settings.set("ai.model", MODEL)
     core.settings.set("ai.provider", "ollama")
@@ -183,7 +183,9 @@ def test_what_eva_knows_itself(core: EvaCore) -> None:
     assert (
         said(core.submit_text("what time is it?")) == "It's 11:30 AM on Monday, 21 December 2026."
     )
-    assert said(core.submit_text("how much battery is left?")) == "Battery 80%."
+    assert (
+        said(core.submit_text("how much battery is left?")) == "Your battery is at 80%, on battery."
+    )
 
 
 # -- a conversation ------------------------------------------------------------------------------

@@ -136,10 +136,14 @@ _CONTROLS = (
         rf"{_ALL}(?:lock {_PLEASE}|லாக் {_PLEASE}|பூட்டு(?:ங்க|ங்கள்)?)")),
     ("pause", re.compile(rf"{_ALL}(?:pause {_PLEASE}|பாஸ் {_PLEASE}|இடைநிறுத்து(?:ங்க|ங்கள்)?)")),
     ("stop", re.compile(
+        rf"(?:(?:v[ae]e?ndaa?m?|venaa?m|no|வேண்டாம்|வேணாம்)\W+)?"
+        rf"(?:(?:ath?a|adha|athai|adhai|idha|ithai|it|அதை|அத|இதை)\s+)?"
+        rf"(?:stop|cancel|ஸ்டாப்|கேன்சல்) {_PLEASE}|"
+        rf"(?:v[ae]e?ndaa?m?|no)\W+(?:stop|cancel)(?: (?:it|that|this))?|"
         rf"{_ALL}(?:stop {_PLEASE}|cancel {_PLEASE}|niruthu(?:nga)?|nippaa?tt?u(?:nga)?|"
         rf"po(?:dh|th)um|"
         rf"v[ae]e?ndaa?m|venaa?m|நிறுத்து(?:ங்க|ங்கள்)?|நிப்பாட்டு(?:ங்க)?|போதும்|வேண்டாம்|வேணாம்|"
-        rf"ரத்து {_PLEASE}|ஸ்டாப் {_PLEASE})")),
+        rf"ரத்து {_PLEASE})")),
 )  # fmt: skip
 _POINTERS = frozenset(
     {"it", "this", "that", "adhu", "idhu", "adha", "idha", "அது", "இது", "அதை", "இதை"}

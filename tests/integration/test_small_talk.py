@@ -11,6 +11,12 @@ from eva.core.clock import ManualClock
 from eva.core.services.planner import Kind
 from tests.helpers import T0, ZONE, make_env
 
+# As infra/windows/system.py writes it.
+REPORT = (
+    "Processor: 7% busy.\nMemory: 3.1 GB free of 11.7 GB.\nGraphics: Card A, Card B.\n"
+    "Battery: 64%, plugged in.\nDisk: 9 GB free of 200 GB."
+)
+
 
 @pytest.fixture
 def core(tmp_path: Path) -> EvaCore:
@@ -20,7 +26,7 @@ def core(tmp_path: Path) -> EvaCore:
         ManualClock(T0),
         env.keyring.audit_mac,
         ZONE,
-        system=lambda: "Processor: 7% busy.",
+        system=lambda: REPORT,
     )
 
 
@@ -83,18 +89,23 @@ def test_pending_work_is_counted_first(core: EvaCore, said: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "said",
-    ["cpu usage", "how much ram is free", "gpu info", "how much memory is free?",
-     "which gpu do i have",
-     "graphics card info", "battery evlo iruku", "how busy is the cpu"],
+    ("said", "told"),
+    [("cpu usage", "Processor: 7% busy."), ("how busy is the cpu", "Processor: 7% busy."),
+     ("how much ram is free", "Memory: 3.1 GB free of 11.7 GB."),
+     ("how much memory is free?", "Memory: 3.1 GB free of 11.7 GB."),
+     ("gpu info", "Graphics: Card A, Card B."),
+     ("which gpu do i have", "Graphics: Card A, Card B."),
+     ("graphics card info", "Graphics: Card A, Card B."),
+     ("battery evlo iruku", "Your battery is at 64%, plugged in.")],
 )  # fmt: skip
-def test_the_pc_is_described(core: EvaCore, said: str) -> None:
-    assert core.submit_text(said).reply_text == "Processor: 7% busy."
+def test_the_pc_is_described(core: EvaCore, said: str, told: str) -> None:
+    assert core.submit_text(said).reply_text == told
 
 
 @pytest.mark.parametrize("said", ["what is a gpu", "how does a cpu work", "explain ram"])
 def test_a_question_about_the_thing_itself_is_talk(core: EvaCore, said: str) -> None:
-    assert core.submit_text(said).reply_text != "Processor: 7% busy."
+    reply = core.submit_text(said).reply_text
+    assert not any(line in reply for line in REPORT.splitlines())
 
 
 @pytest.mark.parametrize(
