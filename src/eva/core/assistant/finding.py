@@ -105,6 +105,12 @@ _RULES = (
         r"(?:thedu|kandupidi|kaattu|kaatu|enga)\w*(?:\s+iruk\w*)?$",
         re.I,
     ),
+    # resume pdf enga vachen nu thedu
+    re.compile(
+        rf"^(?:en\s+|ennoda\s+)?(?P<w>.+?)\s+(?:{_KIND}|file)\s*(?:ah|ai|a)?\s+enga\s+(?:v[ae]i?ch\w+|iruk\w*)"
+        r"(?:\s+n?nu)?\s+(?:thedu|kandupidi|paaru|sollu)\w*$",
+        re.I,
+    ),
     re.compile(r"^(?P<w>.+?)\s+(?:என்ற\s+)?கோப்பை?\s*(?:த்\s*)?(?:தேடு|கண்டுபிடி|காட்டு)\S*$"),
 )
 _NEW_WORD = re.compile(r"^(?:kadaisi|pudhu|latest|last|கடைசி|புதிய)$", re.I)

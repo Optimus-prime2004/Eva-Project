@@ -1,0 +1,164 @@
+"""Requests worded the way people talk: word by word, and only when every word is known."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from eva.core.ai.intents import Intent, recognise
+from eva.core.assistant.desktop import Level, MinimiseAll, Press, desktop
+from eva.core.assistant.finding import finding
+from eva.core.assistant.loosely import hinted, plainer, wished_for
+from eva.core.assistant.phrases import reminder_in_english
+from eva.core.assistant.planning import Agenda, Focus, Pending, Save, Show, planned
+
+UP, DOWN = Level("volume", None, 10), Level("volume", None, -10)
+BRIGHTER, DARKER = Level("brightness", None, 10), Level("brightness", None, -10)
+NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted"),
+    [
+        ("konjam volume yethu", UP),
+        ("satham adhigama irukku, konjam korachidu", DOWN),
+        ("audio kekkala, konjam increase pannu", UP),
+        ("brightness konjam yethi vidu", BRIGHTER),
+        ("volume ah 40 ku maathu", Level("volume", 40)),
+        ("indha song pidikala, vera podu", Press("next")),
+        ("padal nikkattum", Press("play_pause")),
+        ("munnadi vandha song podu", Press("previous")),
+        ("இந்த பாடல் வேண்டாம், அடுத்தது போடு", Press("next")),
+        ("romba sathama irukku, konjam korai", DOWN),
+        ("ella windows um keezha anuppu", MinimiseAll()),
+    ],
+)
+def test_a_control_asked_for_in_loose_words(said, wanted):
+    assert desktop(said) == wanted
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted"),
+    [
+        ("satham romba adhigama irukku", DOWN),
+        ("display romba bright ah irukku", DARKER),
+        ("brightness pathala", BRIGHTER),
+        ("volume romba kammiya irukku", UP),
+        ("சவுண்ட் ரொம்ப அதிகமா இருக்கு", DOWN),
+        ("வெளிச்சம் பத்தல", BRIGHTER),
+    ],
+)
+def test_a_complaint_is_only_a_hint(said, wanted):
+    """It says what is wrong and not what to do, so it is never done without asking."""
+    assert desktop(said) is None
+    assert hinted(said) == wanted
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "sound nalla irukku", "screen romba perusa irukku", "volume yethadha", "volume maathadha",
+        "light bill romba adhigam", "sound and brightness increase pannu", "anirudh song podu",
+        "song nalla irukku", "volume 400 ku maathu", "volume", "indha song", "screen maathu",
+        "phone volume yethu nu sollu", "volume yethi korachidu", "padal nikkattum adutha podu",
+        "how does the volume increase", "பாடல் நல்லா இருக்கு", "why is the screen so bright",
+    ],
+)  # fmt: skip
+def test_what_is_not_known_word_by_word_is_left_alone(said):
+    assert desktop(said) is None
+    assert hinted(said) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "plain"),
+    [
+        ("firefox thevai illa, moodidu", "firefox moodu"),
+        ("display settings enga irukku, open pannu", "display settings open pannu"),
+        ("letter type pannanum, notepad open pannu", "notepad open pannu"),
+        ("bluetooth on pannanum, settings kaattu", "bluetooth settings kaattu"),
+        ("telegram ah konjam open pannen", "telegram ah open pannu"),
+        ("telegram ah open pannitu vaa", "telegram ah open pannu"),
+    ],
+)
+def test_a_reason_and_polite_endings_are_taken_off(said, plain):
+    assert plainer(said) == plain
+
+
+@pytest.mark.parametrize(
+    "said", ["open chrome", "naalaiku office leave", "chrome open pannadha", "if it rains, open it"]
+)
+def test_other_sentences_stay_as_they_are(said):
+    assert plainer(said) == said
+
+
+@pytest.mark.parametrize(
+    ("said", "name"),
+    [
+        ("naan firefox use pannanum", "firefox"),
+        ("telegram aarambi", "telegram"),
+        ("enakku notepad venum", "notepad"),
+        ("notepad ah start pannitu vaa", "notepad"),
+        ("எனக்கு பிரவுசர் வேணும்", "பிரவுசர்"),
+        ("notepad venuma", None),
+        ("what is notepad", None),
+    ],
+)
+def test_a_program_that_is_wished_for(said, name):
+    assert wished_for(said) == name
+
+
+@pytest.mark.parametrize(
+    ("said", "form"),
+    [
+        ("oru mani nerathula plants ku thanni oothanum remind pannu",
+         "remind me to plants ku thanni oothanum in 1 hours"),
+        ("rendu nimishathula fan off pannanum nu sollu",
+         "remind me to fan off pannanum in 2 minutes"),
+        ("25 nimishathula gate moodanum nu sollu", "remind me to gate moodanum in 25 minutes"),
+        ("naalaiku kaalaila 8 manikku akka ku phone panna sollu",
+         "remind me to akka ku phone panna tomorrow at 8:00 am"),
+        ("இருபது நிமிஷத்துல கேஸ் அணைக்க சொல்லு", "remind me to கேஸ் அணைக்க in 20 minutes"),
+    ],
+)  # fmt: skip
+def test_told_to_say_something_later(said, form):
+    assert reminder_in_english(said) == form
+    assert recognise(said) is Intent.REMINDER
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "8 manikku enna program iruku sollu", "oru kadhai sollu", "akka ku phone panna sollu",
+        "naalaiku weather eppadi irukum nu sollu", "5 manikku train iruka sollu",
+        "10 manikku enna panna sollu", "oru joke sollu",
+    ],
+)  # fmt: skip
+def test_asking_to_be_told_something_is_not_a_reminder(said):
+    assert recognise(said) is not Intent.REMINDER
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted"),
+    [
+        ("shopping list la arisi paruppu podu", Save),
+        ("bike number 9876 nu ezhudhi vai", Save),
+        ("en tasks ellam kaami", Show),
+        ("innum enna velai mudikkala", Pending),
+        ("இன்னும் என்ன வேலை பாக்கி இருக்கு", Pending),
+        ("innaiku enakku enna ellam irukku", Agenda),
+        ("30 nimisham focus pannanum timer vai", Focus),
+    ],
+)
+def test_lists_and_the_day_in_loose_words(said, wanted):
+    assert isinstance(planned(said, NOW, "Asia/Kolkata"), wanted)
+
+
+@pytest.mark.parametrize("said", ["innaiku enna kizhamai", "இன்னைக்கு என்ன கிழமை"])
+def test_which_weekday_it_is(said):
+    assert recognise(said) is Intent.TIME
+
+
+def test_where_a_file_was_put():
+    found = finding("invoice pdf enga vachen nu thedu")
+    assert found is not None and found.words == "invoice"

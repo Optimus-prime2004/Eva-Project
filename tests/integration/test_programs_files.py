@@ -474,3 +474,24 @@ def test_nothing_that_was_refused_is_offered(made: Made, said: str, model: str) 
     turn = core.submit_text(said)
     assert turn.request is None and turn.plan is None and core.pending() == []
     assert turn.job is None or turn.job.kind is JobKind.CHAT  # talk can't offer anything
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["enakku calculator venum", "naan calculator use pannanum", "calculator ah konjam open pannen",
+     "kanakku podanum, calculator open pannu", "bill calculate pannanum, calculator open pannu"],
+)  # fmt: skip
+def test_a_program_in_loose_words_still_waits_for_approval(made: Made, said: str) -> None:
+    core, launcher, _ = made
+    turn = core.submit_text(said)
+    assert turn.request is not None and turn.request.params["app_id"] == "calculator"
+    assert launcher.started == []
+
+
+@pytest.mark.parametrize(
+    "said", ["enakku tea venum", "naan bus use pannanum", "calculator open pannadha", "veedu venum"]
+)
+def test_other_wishes_open_nothing(made: Made, said: str) -> None:
+    core, launcher, _ = made
+    assert core.submit_text(said).request is None
+    assert launcher.started == []

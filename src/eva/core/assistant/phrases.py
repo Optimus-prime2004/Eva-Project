@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from eva.core.ai.intents import TOLD_LATER
 from eva.core.assistant.timeparse import MONTHS
 
 _REMIND_WORD = re.compile(
@@ -37,7 +38,18 @@ _LATER = re.compile(
 _NIGHT = re.compile(r"raa?th?iri(?:y?i?la)?|night|இரவு|ராத்திரி\S*|நைட்", re.I)
 _OCLOCK = re.compile(r"mani(?:k+[ui]?|ki)?|மணி(?:க்கு)?|o'?clock", re.I)
 _MINUTES = re.compile(r"nimi(?:sh|d)a\w*|minutes?|mins?|நிமிட\S*|நிமிஷ\S*", re.I)
-_HOURS = re.compile(r"mani ?neram|hours?|hrs?|மணிநேர\S*", re.I)
+_HOURS = re.compile(r"mani ?nera\w*|hours?|hrs?|மணி ?நேர\S*", re.I)
+_NUMBERS = {
+    word: number
+    for number, words in {
+        1: "oru onnu ஒரு", 2: "rendu irandu இரண்டு ரெண்டு", 3: "moonu moondru மூணு மூன்று",
+        4: "naalu naangu நாலு நான்கு", 5: "anju ainthu aindhu அஞ்சு ஐந்து", 6: "aaru ஆறு",
+        7: "ezhu elu ஏழு", 8: "ettu எட்டு", 9: "onbadhu ombadhu ஒன்பது ஒம்பது", 10: "pathu பத்து",
+        15: "padhinanju pathinanju பதினைந்து பதினஞ்சு", 20: "irubadhu iruvadhu இருபது",
+        30: "muppadhu முப்பது", 40: "naapadhu நாற்பது", 45: "naapathanju நாற்பத்தைந்து",
+    }.items()
+    for word in words.split()
+}  # fmt: skip
 _AFTER = re.compile(r"kazhi(?:ch|th)\S*|kali(?:ch|th)\S*|apparam|aprom|la|later|கழித்து|பிறகு", re.I)
 _HALF = re.compile(r"araa?i?|half|அரை|அர", re.I)
 _NEXT = re.compile(r"next|adutha|அடுத்த", re.I)
@@ -325,6 +337,8 @@ _ALARM_FILLERS = frozenset("ah vidu vidunga vei vechidu on விடு வி�
 _TELL = re.compile(
     r"(?P<rest>.+?)\s+(?:marak+aa?ma?l?u?|மறக்காம(?:ல்)?)\s+(?:sollu\w*|சொல்லு\S*|சொல்)", re.I | re.S
 )
+# "oven off pannanum nu sollu", with a time: to be told then
+_THEN = re.compile(r"(?P<rest>.+?)\s+(?:sollu\w*|சொல்லு\S*)", re.I | re.S)
 _FORGET = re.compile(
     r"(?:remember to|(?:don'?t|do not) (?:let me )?forget (?:to|about)) (?P<rest>.+)", re.I | re.S
 )
@@ -351,6 +365,11 @@ class _Times:
         after = [w.strip(".,!?\"'“”") for w in words[i + 1 : i + 4]] + ["", "", ""]
         if (used := self._date(words, i, word, after)) or (used := self._half(word, after)):
             return used
+        number = _NUMBERS.get(word.casefold())
+        if number is not None and (  # "oru mani nerathula"; "aaru" alone may be a river
+            any(p.fullmatch(after[0]) for p in (_MINUTES, _HOURS, _OCLOCK))
+        ):
+            word = str(number)
         if match := _CLOCK.fullmatch(word):
             hour, minute, mer = match.groups()
             pair = f"{after[0]} {after[1]}"
@@ -482,6 +501,8 @@ def reminder_in_english(text: str) -> str | None:
         if any(word.fullmatch(w) for w in words):
             left = [w for w in words if not word.fullmatch(w)]
             return _form([w for w in left if w.casefold() not in _ALARM_FILLERS], name)
+    if TOLD_LATER.search(text) and (match := _THEN.fullmatch(text)):
+        return _form(match.group("rest").split())
     kept = [w for w in words if not _REMIND_WORD.fullmatch(w.strip(".,!?"))]
     if len(kept) == len(words):
         return None

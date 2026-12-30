@@ -84,13 +84,16 @@ _ADDED = (
 )
 _THAT = r"(?:\s+(?:nu|nnu|endru|enru|என்று|னு))?"
 _MY = r"(?:en|enn?oda|ennudaiya|என்|என்னோட|என்னுடைய|எனது|ella|ellaa|எல்லா)"
-_SHOWN = r"(?:kaa?ttu|kaatu|sollu|paaru|list pannu|enna|காட்டு|சொல்லு|சொல்|என்ன)\w*\S*"
+_SHOWN = (
+    r"(?:ellam\s+)?(?:kaa?ttu|kaatu|kaami|sollu|paaru|list pannu|enna|காட்டு|சொல்லு|சொல்|என்ன)\w*\S*"
+)
 _TASKS = (
     _re(r"^(?:add|put)\s+(?P<t>.+?)\s+(?:to|in|into|on)\s+(?:my\s+|the\s+)?(?:to-?dos?(?:\s*list)?|tasks?\s*list|tasks)$"),
     _re(r"^(?:(?:add|create|make)\s+)?(?:a\s+)?(?:new\s+)?(?:task|to-?do)\s*[:,-]\s*(?:to\s+)?(?P<t>.+)"),
     _re(r"^(?:add\s+(?:a\s+)?(?:new\s+)?task\s+(?:to\s+|for\s+)?|create\s+(?:a\s+)?(?:new\s+)?task\s+(?:to|for|called)\s+|to-?do\s+)(?!(?:app|application|list|manager|queue|runner)\b)(?P<t>.+)"),
     _re(rf"^(?P<t>.+?){_THAT}\s+{_LIST}\s*(?:la|le|ku|kku)?\s+{_ADDED}$"),
     _re(rf"^(?P<t>.+?){_THAT}\s+(?:en\s+|ennoda\s+)?(?:shopping\s+|velai\s+)?list\s*(?:la|le|ku|kku)\s+{_ADDED}$"),
+    _re(rf"^(?:en\s+|ennoda\s+)?(?:shopping\s+|velai\s+|to-?do\s+|task\s+)?list\s*(?:la|le|ku|kku)\s+(?P<t>.+?){_THAT}\s+{_ADDED}$"),
     _re(rf"^(?P<t>.+?){_THAT}\s+(?:(?:பணி|வேலை)\S*\s*)?(?:பட்டியல|லிஸ்ட)\S*\s+(?:சேர்|போடு|எழுது)\S*$"),
 )  # fmt: skip
 _NOTES = (
@@ -101,7 +104,7 @@ _NOTES = (
     _re(r"^note\s+(?:pannu|pannunga|pannik?ko|pannidu|eduthuko|edu)\s*[:,-]?\s*(?P<t>.+)"),
     _re(r"^குறிப்பு(?:\s+(?:எடு|எழுது)\S*)?\s*[:,-]\s*(?P<t>.+)"),
     _re(r"^(?P<t>.+?)\s+(?:என்று|னு)\s+(?:குறித்து|குறிச்சு)\s*(?:வை|கொள்|வெச்|வச்)\S*$"),
-    _re(r"^(?P<t>.+?)\s+(?:nu|nnu|endru|enru)\s+(?:kurichu|kuriththu|kurithu)\s*v\w+$"),
+    _re(r"^(?P<t>.+?)\s+(?:nu|nnu|endru|enru)\s+(?:kurichu|kuriththu|kurithu|e(?:zh|l)u(?:dh|th)i)\s*v\w+$"),
 )  # fmt: skip
 _EVENTS = (
     _re(r"^(?:add|put|create)\s+(?:an?\s+)?(?P<t>.+?)\s+(?:to|in|into|on)\s+(?:my\s+|the\s+)?calendar$"),
@@ -142,6 +145,7 @@ _FINISH = (
 _FOCUS = (
     _re(r"^(?:start|begin|set)\s+(?:an?\s+)?(?:(?P<n>\d{1,3})[\s-]*(?P<u>min(?:ute)?s?|hours?|hrs?)\s+)?(?:focus|pomodoro)(?:\s+(?:timer|session|mode))?(?:\s+(?:for|of)\s+(?P<n2>\d{1,3})\s*(?P<u2>min(?:ute)?s?|hours?|hrs?))?$"),
     _re(r"^(?P<n>\d{1,3})\s*(?P<u>min(?:ute)?s?|hours?|hrs?|nimi\w+|நிமிட\S*|மணி\s?நேர\S*)\s+(?:ku\s+)?(?:focus|ஃபோகஸ்|கவன\S*)(?:\s+(?:timer|session|mode|டைமர்|நேரம்))?(?:\s+(?:start|set|on|vai|podu|ஸ்டார்ட்|தொடங்கு|ஆரம்பி|வை|போடு)\S*)?(?:\s+(?:pannu|பண்ணு|செய்)\S*)?$"),
+    _re(r"^(?P<n>\d{1,3})\s*(?P<u>min\w*|hours?|nimi\w+|mani\s?nera\w*)\s+focus\s+pann\w+(?:\s+timer\s+(?:vai|podu|start pannu)\w*)?$"),
     _re(r"^(?:help me\s+)?focus\s+(?:for\s+)?(?P<n>\d{1,3})\s*(?P<u>min(?:ute)?s?|hours?|hrs?)$"),
 )  # fmt: skip
 _FOCUS_END = _re(
@@ -152,6 +156,7 @@ _AGENDA = (
     _re(r"^(?:what(?:'s| is)|how(?:'s| is)|how does|what does)\s+my\s+day(?:\s+look)?(?:\s+like)?(?:\s+today)?$"),
     _re(r"^what(?:'s| is| do i have)\s+(?:on\s+|planned\s+)?(?:for\s+)?today$|^plan my day$|^brief me$"),
     _re(r"^(?:innai?k+u?i?|inn?iki|today)\s+(?:enna\s+)?(?:velai|plan|schedule)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
+    _re(r"^innai?k+u?i?\s+(?:enn?akku\s+)?enna\s+(?:ellam\s+)?iruk\w*$|^(?:இன்னைக்கு|இன்று)\s+(?:எனக்கு\s+)?என்ன\s+(?:எல்லாம்\s+)?இருக்\S*$"),
     _re(r"^(?:இன்னைக்கு|இன்று|இன்றைக்கு)\s+(?:எனக்கு\s+)?(?:என்ன\s+)?(?:வேலை|வேலைகள்|திட்டம்)\s*(?:என்ன\s*)?(?:இருக்\S*|உள்ள\S*)?$"),
 )  # fmt: skip
 _TOMORROW = (
@@ -171,7 +176,8 @@ _PENDING = (
     _re(rf"^(?:what|how many)\s+(?:{_LEFT}\s+)?{_WORK}\s+(?:do i (?:still )?have|are)(?:\s+{_LEFT})?(?:\s+today)?$"),
     _re(rf"^do i (?:still )?have\s+(?:any\s+)?{_LEFT}\s+{_WORK}(?:\s+today)?$"),
     _re(r"^what do i (?:still )?(?:have|need) to do(?:\s+today)?$"),
-    _re(rf"^(?:enn?akku\s+|innai?k+u?i?\s+|எனக்கு\s+|இன்னைக்கு\s+)*(?:enna|evlo|evvalavu|என்ன|எவ்வளவு)\s+{_WORK}\s+{_LEFT}\s*{_IS}$"),
+    _re(rf"^(?:enn?akku\s+|innai?k+u?i?\s+|innum\s+|எனக்கு\s+|இன்னைக்கு\s+|இன்னும்\s+)*(?:enna|evlo|evvalavu|என்ன|எவ்வளவு)\s+{_WORK}\s+{_LEFT}\s*{_IS}$"),
+    _re(rf"^(?:enn?akku\s+|innum\s+)*(?:enna|evlo)\s+(?:ellam\s+)?(?:{_WORK}\s+)?mudi(?:kk?)?ala$|^(?:இன்னும்\s+)?(?:என்ன|எவ்வளவு)\s+(?:{_WORK}\s+)?முடிக்கல\S*$"),
     _re(rf"^(?:{_LEFT}\s+{_WORK}|{_WORK}\s+{_LEFT})\s*{_IS}\s*(?:enna|evlo|sollu|என்ன|சொல்லு)?$"),
 )  # fmt: skip
 _AS_ASKED = _re(r"^what")  # "what's on my list" is a request; other questions aren't

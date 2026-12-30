@@ -7,53 +7,20 @@ left to the rest of the conversation.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from eva.core.ai.intents import plain_request
+from eva.core.assistant.controls import (
+    Desktop,
+    Level,
+    MinimiseAll,
+    Mute,
+    Page,
+    Press,
+    SettingsPage,
+    Window,
+)
+from eva.core.assistant.loosely import loose
 from eva.core.policy.web import ADDRESS, SITES, typed_address
-
-
-@dataclass(frozen=True)
-class Level:
-    what: str  # volume or brightness
-    to: int | None = None
-    by: int = 0
-
-
-@dataclass(frozen=True)
-class Mute:
-    on: bool
-
-
-@dataclass(frozen=True)
-class Press:
-    key: str
-
-
-@dataclass(frozen=True)
-class Window:
-    what: str  # minimise, restore, switch or close
-    name: str
-
-
-@dataclass(frozen=True)
-class MinimiseAll:
-    pass
-
-
-@dataclass(frozen=True)
-class SettingsPage:
-    page: str
-
-
-@dataclass(frozen=True)
-class Page:
-    site: str
-    words: str = ""
-    browser: str = ""  # as it was named, or "" for the usual one
-
-
-type Desktop = Level | Mute | Press | Window | MinimiseAll | SettingsPage | Page
 
 _DO = r"(?:pann[ui]\w*|pannunga|seiy?\w*|vai\w*|vei|podu|பண்ணு\w*|பண்ணுங்க|செய்\w*|வை|போடு)"
 _VOLUME = r"(?:volume|sound|audio|வால்யூம்|வால்யும்|வாலியம்|சவுண்ட்|சத்தத்தை|சத்தம்|ஒலியை|ஒலி)"
@@ -189,7 +156,7 @@ _SITE = "(?P<s>" + "|".join(sorted(map(re.escape, _SITE_NAMES), key=len, reverse
 _IN = r"(?:\s*-?\s*(?:la|le|il|ல|லே|இல்))?"
 _WORDS = r"(?P<w>(?!th[io]ra)\S.*?)"  # "chrome thorandhu kaattu" opens it
 _LOOK = (
-    r"(?:search|find|thedu|theadu|தேடு|தேடுங்க|சர்ச்|play|ப்ளே|podu|போடு|paaru|kaattu|காட்டு|"
+    r"(?:search|find|thedu|theadu|thedi paaru|kaami|பாரு|தேடு|தேடுங்க|சர்ச்|play|ப்ளே|podu|போடு|paaru|kaattu|காட்டு|"
     r"google)"
 )
 _FOR = r"(?:\s+(?:for|about|ah|patti|பற்றி))?"
@@ -313,7 +280,7 @@ def desktop(text: str) -> Desktop | None:
         if match := pattern.fullmatch(asked):
             name = next(v for v in match.groupdict().values() if v)
             return Window(what, name.strip())
-    return None
+    return loose(asked)
 
 
 def _how_much(kind: str, number: str | None) -> Level | None:
@@ -382,5 +349,5 @@ def _any_search(asked: str) -> Page | None:
 
 
 def _words(said: str) -> str:
-    said = re.sub(r"\s+(?:ah|nu|னு|பற்றி|patti)$", "", said.strip(" ,\"'“”"), flags=re.I)
+    said = re.sub(r"\s+(?:ah|nu|னு|பற்றி|patti|iruk\w* nu)$", "", said.strip(" ,\"'“”"), flags=re.I)
     return " ".join(said.split())

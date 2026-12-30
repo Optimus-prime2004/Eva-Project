@@ -103,6 +103,18 @@ _DO = r"(?:pannu|pannunga|pannuda|panni|podu|podunga|kudu|kudunga|panna|பண�
 _SEND = r"(?:send|write|compose|reply|anuppu|anupu|anuppunga|அனுப்பு|அனுப்புங்க)"
 
 
+# "45 nimishathula oven off pannanum nu sollu": to be told something at a time. Not a question
+# ("8 manikku enna iruku sollu"), and not a message for somebody else.
+TOLD_LATER = re.compile(
+    r"^(?!.*\b(?:enna|yenna|evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|kitta|whats ?app|"
+    r"sms|message|msg|e-?mail|kadhai?|story|joke)\b)(?!.*(?:என்ன|எவ்வளவு|எப்போ|எங்க|எப்படி|யார்|இருக்|கிட்ட|வாட்ஸ|கதை))"
+    r"(?=.*(?:\bmani\w*|\bnimi(?:sh|d)\w*|\bminutes?\b|\b\d{1,2} ?(?:am|pm)\b|மணி|நிமிட|நிமிஷ))"
+    r".+?(?:anum(?:\s*n?nu)?|\w{2,}a|(?:ணும்|னும்)(?:\s*னு)?|(?:க்க|ண்ண|ங்க|ச்ச|ட்ட|ட|ர))"
+    r"\s+(?:sollu\w*|சொல்லு\S*)\W*$",
+    re.I | re.S,
+)
+
+
 def _all(*patterns: str) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(p, re.I | re.S) for p in patterns)
 
@@ -138,6 +150,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"\balarm\s+(?:ah\s+)?(?:vai|vei|podu|set)\w*|அலாரம்\s*(?:வை|செட்|போடு)",
             r"\bezhup+[iu]\w*(?:\s+vidu\w*)?$|எழுப்ப?ு?\S*(?:\s+விடு\S*)?$",
             r"\bmarak+aa?ma?l?u?\s+sollu|மறக்காம(?:ல்)?\s+சொல்",
+            TOLD_LATER.pattern,
         ),
     ),
     (Intent.FORGET, _all(r"^forget (?:this|the|our) (?:conversation|chat)\b", r"^forget this$")),
@@ -313,6 +326,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"^what(?:'s| is)? (?:the )?(?:time|date|day)(?: is it)?(?: now| today)?\W*$",
             r"^(?:time|date)(?: enna| now)?\W*$",
             r"\b(?:mani|time|date|thethi)\s+enna\b",
+            r"^(?:innai?k+u?i?\s+)?enna\s+ki(?:zh|l|z)amai\W*$|^(?:இன்னைக்கு|இன்று)\s+என்ன\s+கிழமை\W*$",
             r"மணி என்ன|தேதி என்ன",
         ),
     ),

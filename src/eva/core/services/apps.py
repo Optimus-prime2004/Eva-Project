@@ -102,7 +102,9 @@ SPOKEN_NAMES = {
     "குரோம்": "chrome", "க்ரோம்": "chrome", "கூகுள் குரோம்": "chrome", "எட்ஜ்": "edge",
     "வேர்ட்": "word", "வேர்டு": "word", "எக்ஸெல்": "excel", "எக்சல்": "excel",
     "பவர்பாயிண்ட்": "powerpoint", "வாட்ஸ்அப்": "whatsapp", "வாட்ஸப்": "whatsapp",
-    "வாட்சப்": "whatsapp", "ஸ்பாட்டிஃபை": "spotify", "ஸ்பாட்டிபை": "spotify",
+    "வாட்சப்": "whatsapp",
+    "கால்குலேட்டர்": "calculator", "நோட்பேட்": "notepad", "பிரவுசர்": "browser",
+    "ஸ்பாட்டிஃபை": "spotify", "ஸ்பாட்டிபை": "spotify",
     "டெலிகிராம்": "telegram", "ஆன்டிகிராவிட்டி": "antigravity", "செட்டிங்ஸ்": "settings",
 }  # fmt: skip
 _MAKER = re.compile(r"^(?:microsoft|google|mozilla|adobe|apache|jetbrains)\s+(?=\S)", re.I)
@@ -248,6 +250,8 @@ class AppService:
         wanted = {_same(name)}
         if name.endswith("ை"):  # "பிரவுசரை": the browser, as the thing to open
             wanted.add(_same(name[:-1] + "்"))
+        elif name[-1:] >= "க" and name[-1:] <= "ஹ":  # "ஸ்பாட்டிஃபை", with its end taken for one
+            wanted.add(_same(name + "ை"))
         wanted |= {_same(latin) for said, latin in SPOKEN_NAMES.items() if _same(said) in wanted}
         for app in [*self.all(), *self.installed()]:
             if wanted & _names(app):

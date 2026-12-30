@@ -46,8 +46,7 @@ from eva.core.ai.model import PROBLEM_TEXT, Ask, ModelProblem
 from eva.core.ai.writing import MAX_HELP, Help, cleaned, help_ask
 from eva.core.assistant.booking import booking, compared, options
 from eva.core.assistant.briefing import USUAL
-from eva.core.assistant.conversation import NOTHING_DONE, CommandService, Turn
-from eva.core.assistant.desktop import (
+from eva.core.assistant.controls import (
     Desktop,
     Level,
     MinimiseAll,
@@ -56,14 +55,14 @@ from eva.core.assistant.desktop import (
     Press,
     SettingsPage,
     Window,
-    desktop,
-    search_here,
-    sorted_desktop,
 )
+from eva.core.assistant.conversation import NOTHING_DONE, CommandService, Turn
+from eva.core.assistant.desktop import desktop, search_here, sorted_desktop
 from eva.core.assistant.errands import NO_CALLS, Errands, unknown_person
 from eva.core.assistant.finding import Find, finding
 from eva.core.assistant.followups import more_or_less, once_more, only_asked
 from eva.core.assistant.interpreter import MAX_INPUT, message_length, without_long_gaps
+from eva.core.assistant.loosely import hinted, plainer, wished_for
 from eva.core.assistant.phrases import (
     answer_in_english,
     doubtful,
@@ -487,7 +486,12 @@ class Assistant:
             return turn
         name = None if plan is not None else self._apps.asked_for(text)
         find = None if plan is not None else finding(text)
+        said_more = name is not None and find is None and not self._is_program(name)
+        if said_more and (loose := self._loosely(text, origin)) is not None:
+            return loose  # "I have to do sums, open the calculator"
         if plan is None and name is None and find is None:
+            if (loose := self._loosely(text, origin)) is not None:
+                return loose
             here = search_here(text)
             if here is None or self._attached or recognise(text) is not Intent.CONVERSATION:
                 return None
@@ -500,6 +504,28 @@ class Assistant:
             return Turn(LOOKING, find=find)
         if name is None or not (recognise(text) is Intent.OPEN_APP or self._is_program(name)):
             return None
+        return self._open(name, origin, unsure=_unsure(text))
+
+    def _loosely(self, text: str, origin: Origin) -> Turn | None:
+        """A control, a page or a program in looser words. Always shown for approval first, since
+        what was said is not quite what will be done."""
+        if self._attached is not None:
+            return None
+        asked = plain_request(text)
+        if (hint := hinted(asked.strip(" .!?"))) is not None:
+            return self._desktop(hint, text, origin, certain=False)
+        simple = plainer(asked)
+        name = wished_for(asked)
+        if simple != asked:
+            if (wanted := desktop(simple)) is not None:
+                turn = self._desktop(wanted, text, origin, certain=False)
+                if turn is not None:
+                    return turn
+            name = self._apps.asked_for(simple) or name
+        if name is None or not self._is_program(name):
+            return None
+        if self._context().paused:
+            return Turn(PAUSED_REPLY)
         return self._open(name, origin, unsure=_unsure(text))
 
     def _parts(self, text: str) -> tuple[Step, ...]:
