@@ -1,0 +1,62 @@
+{
+ "typed": {
+  "tg": "32/60",
+  "ta": "15/20"
+ },
+ "auto": {
+  "seconds_median": 1.15,
+  "seconds_most": 5.35,
+  "tg eva": {
+   "clips": 60,
+   "right_at_once": 27,
+   "by_ear": 29,
+   "with_a_question": 33,
+   "wrong_action": 9,
+   "error_by_sound_percent": 58.2
+  },
+  "tg india": {
+   "clips": 60,
+   "right_at_once": 11,
+   "by_ear": 14,
+   "with_a_question": 18,
+   "wrong_action": 6,
+   "error_by_sound_percent": 40.6
+  },
+  "ta eva": {
+   "clips": 20,
+   "right_at_once": 12,
+   "by_ear": 13,
+   "with_a_question": 14,
+   "wrong_action": 0,
+   "error_by_sound_percent": 54.9
+  }
+ },
+ "chosen": {
+  "seconds_median": 0.2,
+  "seconds_most": 3.34,
+  "tg eva": {
+   "clips": 60,
+   "right_at_once": 28,
+   "by_ear": 30,
+   "with_a_question": 34,
+   "wrong_action": 9,
+   "error_by_sound_percent": 58.3
+  },
+  "tg india": {
+   "clips": 60,
+   "right_at_once": 20,
+   "by_ear": 22,
+   "with_a_question": 23,
+   "wrong_action": 6,
+   "error_by_sound_percent": 55.6
+  },
+  "ta eva": {
+   "clips": 20,
+   "right_at_once": 13,
+   "by_ear": 14,
+   "with_a_question": 15,
+   "wrong_action": 0,
+   "error_by_sound_percent": 55.2
+  }
+ }
+}

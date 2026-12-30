@@ -10,13 +10,14 @@ from __future__ import annotations
 import re
 
 from eva.core.assistant.controls import Level, MinimiseAll, Press
+from eva.core.assistant.phrases import NUMBERS
 
 type Control = Level | Press | MinimiseAll
 
 _VOLUME = "volume|sound|audio|sat+h?(?:th)?ama?|வால்யூம்|வால்யும்|சவுண்ட்|சத்தம்|சத்தத்தை|ஒலி|ஒலியை"
 _LIGHT = "brightness|light|velicham|பிரைட்னஸ்|பிரைட்னெஸ்|வெளிச்சம்|வெளிச்சத்தை"
 _SCREEN = "screen|display|thirai|ஸ்கிரீன்|திரை"
-_MUSIC = "song|music|track|paatt?u|paadal|padal|பாட்டு|பாட்டை|பாடல்|பாடலை"
+_MUSIC = "song|music|track|paatt?[ua]|paatt?ukku|paatt?uku|paadal|padal|பாட்டு|பாட்டை|பாடல்|பாடலை"
 _WINDOW = "windows?|விண்டோ|விண்டோஸ்"
 _KINDS = {
     "volume": _VOLUME,
@@ -27,16 +28,17 @@ _KINDS = {
     # What to do
     "up": r"increase|raise|yet?th?[ui]\w*|koott?(?:u|idu|unga)|ஏத்து\S*|ஏற்று\S*|கூட்டு\S*",
     "down": r"decrease|reduce|k[ou]rai\w*|k[ou]ra(?:ch|i?chi)\w*|குறை\S*",
-    "all": r"ella|ellaa|ellam|all|எல்லா",
+    "all": r"ella|ellaa|ellam|ellaa?th\w+|all|எல்லா\S*",
     "below": r"minimi[sz]e|keezha|keela|கீழ|மினிமைஸ்",
     "send": r"anupp?u\w*|irakku|அனுப்பு",
     "next": r"next|adut?th?a|adut?th?adh?u|vera|அடுத்த|அடுத்தது|வேற",
-    "previous": r"previous|munnadi|mundh?ina|munthina|முந்தின|முந்தைய|முன்னாடி",
+    "previous": r"previous|pona|munnadi|mundh?ina|munthina|முந்தின|முந்தைய|முன்னாடி",
     "halt": r"pause|niruth\w*|nikk?att?um|நிறுத்து\S*|நிக்கட்டும்",
-    "set": r"maath?t?h?u|set|vai|vei|மாத்து|மாற்று|வை",
+    "set": r"maath?t?h?u|set|vai|vei|v[ae]chidu|po|மாத்து|மாற்று|வை",
     # How it is
-    "much": r"adhigam\w*|athigam\w*|jaa?s?th?i\w*|bright|loud|அதிகம்\S*|அதிகமா\S*|ஜாஸ்தி\S*",
-    "little": r"kammi\w*|low|dim|dull|கம்மி\S*",
+    "much": r"velichama|வெளிச்சமா|adhigam\w*|"
+    r"athigam\w*|jaa?s?th?i\w*|bright|loud|அதிகம்\S*|அதிகமா\S*|ஜாஸ்தி\S*",
+    "little": r"iruttaa?|இருட்டா|kammi\w*|low|dim|dull|கம்மி\S*",
     "lacking": r"kekk?ala|kekk?alai|pathala|paththala|கேக்கல|கேட்கல|பத்தல|பத்தலை",
     "is": r"iruk\w*|இருக்கு|இருக்குது",
     "do": r"pann\w*|podu|podunga|பண்ணு\S*|போடு",
@@ -57,7 +59,7 @@ def _kinds(said: str) -> set[str] | None:
     if not 2 <= len(words) <= 9:
         return None
     for word in words:
-        if _NUMBER.fullmatch(word):
+        if _NUMBER.fullmatch(word) or word.casefold() in NUMBERS:
             if "number" in found:
                 return None
             found.add("number")
@@ -67,6 +69,13 @@ def _kinds(said: str) -> set[str] | None:
             return None
         found.add(kind)
     return found - {"", "joined"}
+
+
+def _amount(said: str) -> int:
+    for word in re.findall(r"\w+", said):
+        if word.isdecimal() or word.casefold() in NUMBERS:
+            return int(word) if word.isdecimal() else NUMBERS[word.casefold()]
+    return 0
 
 
 def _of(kinds: set[str]) -> str | None:
@@ -85,6 +94,8 @@ def loose(said: str) -> Control | None:
     if "window" in kinds:
         left = kinds - {"window", "all", "below", "send", "do"}
         return MinimiseAll() if not left and {"all", "below"} <= kinds else None
+    if kinds == {"all", "below"} or kinds == {"all", "below", "do"}:
+        return MinimiseAll()
     if "music" in kinds:
         asked = kinds & {"next", "previous", "halt"}
         if len(asked) != 1 or kinds - {"music", "next", "previous", "halt", "do", "set"}:
@@ -96,12 +107,14 @@ def loose(said: str) -> Control | None:
     way = kinds & {"up", "down"}
     rest = kinds - {"volume", "light", "screen", "up", "down"}
     if "number" in kinds:
-        number = re.search(r"\d+", said)
-        if way or number is None or rest - {"number", "set", "do"} or not rest & {"set", "do"}:
+        amount = _amount(said)
+        if way or rest - {"number", "set", "do"} or not rest & {"set", "do"}:
             return None
-        return Level(what, int(number[0])) if int(number[0]) <= 100 else None
-    if len(way) == 1 and not rest - {"much", "little", "lacking", "is", "do"}:
+        return Level(what, amount) if amount <= 100 else None
+    if len(way) == 1 and not rest - {"much", "little", "lacking", "is", "do", "set"}:
         return Level(what, None, 10 if way == {"up"} else -10)
+    if rest in ({"much", "do"}, {"little", "do"}):  # "kammi pannidu": make it so
+        return Level(what, None, 10 if "much" in rest else -10)
     return None
 
 
@@ -122,7 +135,7 @@ def hinted(said: str) -> Level | None:
 # "pannidu", "pannen", "pannitu vaa": all of them ask for the same.
 _POLITE = re.compile(
     r"\bpann(?:en|idu|idunga|iru|iduda|i\s+(?:vidu|vai|kudu)|i?t{1,2}u(?:\s+(?:vaa?|vai))?|"
-    r"anum|anu[mn]?)$",
+    r"anum|anu[mn]?|a\s+mudiyum\w*)$",
     re.I,
 )
 _SHUT = re.compile(r"\bmood(?:u|idu|idunga|i\s+vidu|unga)$", re.I)
@@ -131,6 +144,12 @@ _LITTLE = re.compile(r"\s+(?:konjam|கொஞ்சம்)(?=\s)", re.I)
 _REASON = re.compile(
     r"(?P<about>.+?)\s+(?P<why>thevai(?:ye)?\s*(?:illa|illai)|enga\s+iruk\w*|on\s+pannanum|"
     r"off\s+pannanum|\w{2,}anum|venum|vendum)\s*,\s*(?P<do>[^,]+)",
+    re.I,
+)
+# "thalai valikuthu, volume kammi pannidu". "If it rains, ..." and "mazhai vandha, ..." are not it.
+_FEELING = re.compile(
+    r"(?!.*?\b(?:if|when|once|after|before|until|as soon as)\b)[^\s,]+(?:\s+[^\s,]+){0,3}"
+    r"(?<!na)(?<!al)(?<!dha)(?<!tta)(?<!podhu)\s*,(?P<do>[^,]+)",
     re.I,
 )
 _BARE = re.compile(
@@ -143,7 +162,9 @@ _BARE = re.compile(
 def plainer(said: str) -> str:
     """The same request in the plain form the rules know, or as it was."""
     text = " ".join(said.split()).rstrip(".!? ")
-    if (match := _REASON.fullmatch(text)) is not None:
+    if (match := _FEELING.fullmatch(text)) is not None and loose(match["do"].strip()):
+        text = match["do"].strip()
+    elif (match := _REASON.fullmatch(text)) is not None:
         act = match["do"].strip()
         text = f"{match['about']} {act}" if _BARE.fullmatch(act) else act
     simple = _SHUT.sub("moodu", _POLITE.sub("pannu", text))
@@ -155,6 +176,8 @@ def plainer(said: str) -> str:
 _WISHES = (
     re.compile(r"(?:naan\s+)?(?P<a>.+?)(?:\s+(?:ah|ai))?\s+use\s+pann?a(?:num|nu)", re.I),
     re.compile(r"(?P<a>.+?)(?:\s+(?:ah|ai))?\s+(?:aarambi\w*|start\s+pann\w*(?:\s+vaa?)?)", re.I),
+    re.compile(r"(?:konjam\s+)?(?P<a>.+?)(?:\s+(?:ah|ai))?\s+(?:eduthu\s+)?kudu", re.I),
+    re.compile(r"(?P<a>.+?)\s+la\s+.+\s\w{2,}anum", re.I),
     re.compile(r"(?:enn?akku|எனக்கு)\s+(?:ippo\s+)?(?P<a>.+?)\s+(?:venum|வேணும்|வேண்டும்)", re.I),
 )
 

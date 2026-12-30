@@ -1,0 +1,34 @@
+{
+ "typed": {
+  "tg": "21/50",
+  "ta": "11/15"
+ },
+ "auto": {
+  "seconds_median": 1.24,
+  "seconds_most": 4.87,
+  "tg eva": {
+   "clips": 50,
+   "right_at_once": 18,
+   "by_ear": 19,
+   "with_a_question": 21,
+   "wrong_action": 5,
+   "error_by_sound_percent": 54.3
+  },
+  "tg india": {
+   "clips": 50,
+   "right_at_once": 6,
+   "by_ear": 6,
+   "with_a_question": 9,
+   "wrong_action": 2,
+   "error_by_sound_percent": 44.6
+  },
+  "ta eva": {
+   "clips": 15,
+   "right_at_once": 8,
+   "by_ear": 8,
+   "with_a_question": 9,
+   "wrong_action": 0,
+   "error_by_sound_percent": 30.5
+  }
+ }
+}

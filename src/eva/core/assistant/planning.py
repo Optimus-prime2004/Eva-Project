@@ -99,6 +99,7 @@ _TASKS = (
 _NOTES = (
     _re(r"^(?:take|make|add|write|save|create)\s+(?:down\s+)?(?:a\s+|an?other\s+)?(?:new\s+)?note\b(?!\s+(?:taking|app|(?:to|for)\s+(?!self|myself)))\s*[:,-]?\s*(?:that\s+|saying\s+)?(?P<t>.+)"),
     _re(r"^note(?:\s+down)?(?:\s*[:,-]\s*|\s+that\s+)(?:that\s+)?(?P<t>.+)"),
+    _re(r"^(?P<t>.+?)\s+(?:nu|nnu|endru|enru)\s+(?:oru\s+)?note\s+(?:podu|ezhudhu|eluthu)\w*$"),
     _re(rf"^(?P<t>.+?){_THAT}\s+note\s+(?:pannu|pannunga|panniko|pannidu|eduthuko|edu)$"),
     _re(rf"^(?P<t>.+?){_THAT}\s+குறிப்பு?\s*(?:எடு|எழுது|சேர்)\S*$"),
     _re(r"^note\s+(?:pannu|pannunga|pannik?ko|pannidu|eduthuko|edu)\s*[:,-]?\s*(?P<t>.+)"),
@@ -162,7 +163,7 @@ _AGENDA = (
 _TOMORROW = (
     _re(r"^what(?:'s| is| do i have)\s+(?:on\s+|planned\s+)?(?:for\s+)?tomorrow$"),
     _re(r"^(?:what(?:'s| is)|how(?:'s| is)|how does)\s+(?:my\s+)?(?:day\s+)?(?:look(?:ing)?\s+)?(?:like\s+)?tomorrow(?:\s+look(?:\s+like)?)?$"),
-    _re(r"^naala?i?k*u\s+(?:enna\s+)?(?:velai|plan|schedule)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
+    _re(r"^naala?i?k*u\s+(?:enn?akku\s+)?(?:enna\s+)?(?:velai|plan|schedule|program)\s*(?:enna\s*)?(?:iru\w*|ena)?$"),
     _re(r"^(?:நாளைக்கு|நாளை)\s+(?:எனக்கு\s+)?(?:என்ன\s+)?(?:வேலை|வேலைகள்|திட்டம்)\s*(?:என்ன\s*)?(?:இருக்\S*|உள்ள\S*)?$"),
 )  # fmt: skip
 WHAT_ABOUT_TOMORROW = _re(
@@ -178,6 +179,8 @@ _PENDING = (
     _re(r"^what do i (?:still )?(?:have|need) to do(?:\s+today)?$"),
     _re(rf"^(?:enn?akku\s+|innai?k+u?i?\s+|innum\s+|எனக்கு\s+|இன்னைக்கு\s+|இன்னும்\s+)*(?:enna|evlo|evvalavu|என்ன|எவ்வளவு)\s+{_WORK}\s+{_LEFT}\s*{_IS}$"),
     _re(rf"^(?:enn?akku\s+|innum\s+)*(?:enna|evlo)\s+(?:ellam\s+)?(?:{_WORK}\s+)?mudi(?:kk?)?ala$|^(?:இன்னும்\s+)?(?:என்ன|எவ்வளவு)\s+(?:{_WORK}\s+)?முடிக்கல\S*$"),
+    _re(rf"^(?:(?:en|ennoda)\s+)?{_LEFT}\s+{_WORK}\s+(?:ellam\s+)?(?:sollu|kaa?ttu|kaami|enna)\w*$"),
+    _re(rf"^(?:mudikk?aadha|mudikk?adha|முடிக்காத)\s+(?:{_WORK}|பணி\S*)\s+(?:(?:enna|என்ன)\s+)+{_IS}$"),
     _re(rf"^(?:{_LEFT}\s+{_WORK}|{_WORK}\s+{_LEFT})\s*{_IS}\s*(?:enna|evlo|sollu|என்ன|சொல்லு)?$"),
 )  # fmt: skip
 _AS_ASKED = _re(r"^what")  # "what's on my list" is a request; other questions aren't
@@ -197,6 +200,9 @@ def _event(text: str, now: datetime, zone: str) -> Save | NeedTime:
         return Save(Kind.EVENT, neat(str(params["text"])), parse_utc_iso(str(params["due_at_utc"])))
     draft = getattr(found, "draft", None)
     return NeedTime(neat(draft.what if draft is not None else text))
+
+
+_HALF_HOUR = _re(r"^(?:arai|araai|அரை)\s+(?:mani|மணி)\s?(?:ner|நேர)\S*\s+")
 
 
 def _minutes(match: re.Match[str]) -> int:
@@ -229,7 +235,7 @@ def planned(text: str, now: datetime, zone: str) -> Plan | None:
     if _FOCUS_END.search(asked):
         return FocusEnd()
     for pattern in _FOCUS:
-        if match := pattern.search(asked):
+        if match := pattern.search(_HALF_HOUR.sub("30 nimisham ", asked)):
             return Focus(_minutes(match))
     for pattern in _FINISH:
         if match := pattern.search(asked):

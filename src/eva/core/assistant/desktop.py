@@ -61,12 +61,12 @@ _LEVELS = [*_level("volume", _VOLUME), *_level("brightness", _LIGHT)]
 
 _THE_SOUND = rf"(?:the\s+|my\s+)?(?:{_VOLUME}|pc|computer|laptop|speakers?)"
 _MUTE = re.compile(
-    rf"mute(?:\s+{_THE_SOUND})?(?:\s+{_DO})?|{_VOLUME}\s*(?:ah|a)?\s+(?:mute|off|ஆஃப்|ஆப்|மியூட்)"
+    rf"mute(?:\s+{_THE_SOUND})?(?:\s+(?:la\s+)?{_DO})?|{_VOLUME}\s*(?:ah|a)?\s+(?:mute(?:\s+la)?|off|ஆஃப்|ஆப்|மியூட்)"
     rf"(?:\s+{_DO})?|turn\s+off\s+(?:the\s+)?{_VOLUME}|மியூட்(?:\s+{_DO})?",
     re.I,
 )
 _UNMUTE = re.compile(
-    rf"un-?mute(?:\s+{_THE_SOUND})?(?:\s+{_DO})?|{_VOLUME}\s*(?:ah|a)?\s+(?:unmute|on|ஆன்)"
+    rf"mute\s+edu\w*(?:\s+(?:vidu|podu))?|un-?mute(?:\s+{_THE_SOUND})?(?:\s+{_DO})?|{_VOLUME}\s*(?:ah|a)?\s+(?:unmute|on|ஆன்)"
     rf"(?:\s+{_DO})?|turn\s+on\s+(?:the\s+)?{_VOLUME}|அன்மியூட்(?:\s+{_DO})?",
     re.I,
 )
@@ -139,7 +139,9 @@ _SETTINGS = (
     re.compile(
         rf"{_OPEN_VERB}\s+(?:the\s+|my\s+)?(?P<p>.*?)\s*(?:settings?(?:\s+page)?|செட்டிங்ஸ்)", re.I
     ),
-    re.compile(rf"(?P<p>.*?)\s*(?:settings?|செட்டிங்ஸ்)\s*-?(?:ah|a|ai)?\s+{_OPEN_AFTER}", re.I),
+    re.compile(
+        rf"(?P<p>.*?)\s*(?:settings?|செட்டிங்ஸ்)\s*-?(?:ah|a|ai|ku|kku)?\s+(?:{_OPEN_AFTER}|po)", re.I
+    ),
 )
 
 _SITE_NAMES = {
@@ -156,7 +158,7 @@ _SITE = "(?P<s>" + "|".join(sorted(map(re.escape, _SITE_NAMES), key=len, reverse
 _IN = r"(?:\s*-?\s*(?:la|le|il|ல|லே|இல்))?"
 _WORDS = r"(?P<w>(?!th[io]ra)\S.*?)"  # "chrome thorandhu kaattu" opens it
 _LOOK = (
-    r"(?:search|find|thedu|theadu|thedi paaru|kaami|பாரு|தேடு|தேடுங்க|சர்ச்|play|ப்ளே|podu|போடு|paaru|kaattu|காட்டு|"
+    r"(?:search|find|thedu|theadu|thedi paaru|paa(?:th|rth)u sollu|kaami|பாரு|தேடு|தேடுங்க|சர்ச்|play|ப்ளே|podu|போடு|paaru|kaattu|காட்டு|"
     r"google)"
 )
 _FOR = r"(?:\s+(?:for|about|ah|patti|பற்றி))?"
@@ -276,11 +278,13 @@ def desktop(text: str) -> Desktop | None:
                 return SettingsPage(page)
     if (page_asked := _page(asked)) is not None:
         return page_asked
+    if (control := loose(asked)) is not None:
+        return control
     for pattern, what in _WINDOWS:
         if match := pattern.fullmatch(asked):
             name = next(v for v in match.groupdict().values() if v)
             return Window(what, name.strip())
-    return loose(asked)
+    return None
 
 
 def _how_much(kind: str, number: str | None) -> Level | None:
@@ -349,5 +353,10 @@ def _any_search(asked: str) -> Page | None:
 
 
 def _words(said: str) -> str:
-    said = re.sub(r"\s+(?:ah|nu|னு|பற்றி|patti|iruk\w* nu)$", "", said.strip(" ,\"'“”"), flags=re.I)
+    said = re.sub(
+        r"\s+(?:ah|nu|னு|பற்றி|patti|path+i|iruk\w* nu|irundha)$",
+        "",
+        said.strip(" ,\"'“”"),
+        flags=re.I,
+    )
     return " ".join(said.split())

@@ -1,0 +1,95 @@
+{
+ "typed": {
+  "tg": "39/40",
+  "ta": "15/15",
+  "en": "14/15"
+ },
+ "auto": {
+  "seconds_median": 0.86,
+  "seconds_most": 3.22,
+  "tg eva": {
+   "clips": 40,
+   "right_at_once": 23,
+   "by_ear": 25,
+   "with_a_question": 27,
+   "wrong_action": 7,
+   "error_by_sound_percent": 54.6
+  },
+  "tg india": {
+   "clips": 40,
+   "right_at_once": 12,
+   "by_ear": 12,
+   "with_a_question": 22,
+   "wrong_action": 3,
+   "error_by_sound_percent": 47.6
+  },
+  "ta eva": {
+   "clips": 15,
+   "right_at_once": 10,
+   "by_ear": 11,
+   "with_a_question": 13,
+   "wrong_action": 0,
+   "error_by_sound_percent": 50.0
+  },
+  "en eva": {
+   "clips": 15,
+   "right_at_once": 13,
+   "by_ear": 13,
+   "with_a_question": 13,
+   "wrong_action": 1,
+   "error_by_sound_percent": 11.6
+  },
+  "en india": {
+   "clips": 15,
+   "right_at_once": 13,
+   "by_ear": 13,
+   "with_a_question": 13,
+   "wrong_action": 0,
+   "error_by_sound_percent": 7.0
+  }
+ },
+ "chosen": {
+  "seconds_median": 0.2,
+  "seconds_most": 3.07,
+  "tg eva": {
+   "clips": 40,
+   "right_at_once": 23,
+   "by_ear": 25,
+   "with_a_question": 26,
+   "wrong_action": 7,
+   "error_by_sound_percent": 57.4
+  },
+  "tg india": {
+   "clips": 40,
+   "right_at_once": 18,
+   "by_ear": 18,
+   "with_a_question": 19,
+   "wrong_action": 1,
+   "error_by_sound_percent": 58.6
+  },
+  "ta eva": {
+   "clips": 15,
+   "right_at_once": 11,
+   "by_ear": 12,
+   "with_a_question": 13,
+   "wrong_action": 0,
+   "error_by_sound_percent": 51.2
+  },
+  "en eva": {
+   "clips": 15,
+   "right_at_once": 13,
+   "by_ear": 13,
+   "with_a_question": 13,
+   "wrong_action": 0,
+   "error_by_sound_percent": 5.9
+  },
+  "en india": {
+   "clips": 15,
+   "right_at_once": 14,
+   "by_ear": 14,
+   "with_a_question": 14,
+   "wrong_action": 0,
+   "error_by_sound_percent": 4.9
+  }
+ }
+}

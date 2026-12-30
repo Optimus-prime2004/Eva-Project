@@ -31,15 +31,15 @@ _TODAY = re.compile(r"inn?[aiy]+k+u?i?|today|இன்று|இன்னைக�
 _TOMORROW = re.compile(r"naa?lai?k+[ui]?|naa?la[iy]|naalaki|tomorrow|tmrw?|நாளைக்கு|நாளை", re.I)
 _MORNING = re.compile(r"kaa?lai(?:y?i?la|yil)?|morning|காலை(?:யில்|ல)?", re.I)
 _LATER = re.compile(
-    r"maa?lai(?:y?i?la|yil)?|saa?ya[nr]\w*|madhi?yam\w*|mathi?yam\w*|evening|afternoon|"
+    r"maa?lai(?:y?i?la|yil)?|saa?ya[nr]\w*|madhi?ya[mn]\w*|mathi?ya[mn]\w*|evening|afternoon|"
     r"மாலை(?:யில்|ல)?|சாயங்கால\S*|மதிய\S*|மத்தியான\S*",
     re.I,
 )
-_NIGHT = re.compile(r"raa?th?iri(?:y?i?la)?|night|இரவு|ராத்திரி\S*|நைட்", re.I)
+_NIGHT = re.compile(r"raa?th?iri(?:y?i?la)?|night|nite|இரவு|ராத்திரி\S*|நைட்", re.I)
 _OCLOCK = re.compile(r"mani(?:k+[ui]?|ki)?|மணி(?:க்கு)?|o'?clock", re.I)
 _MINUTES = re.compile(r"nimi(?:sh|d)a\w*|minutes?|mins?|நிமிட\S*|நிமிஷ\S*", re.I)
 _HOURS = re.compile(r"mani ?nera\w*|hours?|hrs?|மணி ?நேர\S*", re.I)
-_NUMBERS = {
+NUMBERS = {
     word: number
     for number, words in {
         1: "oru onnu ஒரு", 2: "rendu irandu இரண்டு ரெண்டு", 3: "moonu moondru மூணு மூன்று",
@@ -365,7 +365,7 @@ class _Times:
         after = [w.strip(".,!?\"'“”") for w in words[i + 1 : i + 4]] + ["", "", ""]
         if (used := self._date(words, i, word, after)) or (used := self._half(word, after)):
             return used
-        number = _NUMBERS.get(word.casefold())
+        number = NUMBERS.get(word.casefold())
         if number is not None and (  # "oru mani nerathula"; "aaru" alone may be a river
             any(p.fullmatch(after[0]) for p in (_MINUTES, _HOURS, _OCLOCK))
         ):

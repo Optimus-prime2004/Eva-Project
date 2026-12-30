@@ -105,6 +105,10 @@ _RULES = (
         r"(?:thedu|kandupidi|kaattu|kaatu|enga)\w*(?:\s+iruk\w*)?$",
         re.I,
     ),
+    re.compile(
+        r"^(?P<w>\S+(?:\s\S+)?)\s+n?nu\s+(?:oru\s+)?file\s+iruk\w*(?:\s+n?nu)?\s+(?:paaru|thedu|sollu)\w*$",
+        re.I,
+    ),
     # resume pdf enga vachen nu thedu
     re.compile(
         rf"^(?:en\s+|ennoda\s+)?(?P<w>.+?)\s+(?:{_KIND}|file)\s*(?:ah|ai|a)?\s+enga\s+(?:v[ae]i?ch\w+|iruk\w*)"

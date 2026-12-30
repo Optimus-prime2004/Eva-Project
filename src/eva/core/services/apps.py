@@ -87,7 +87,7 @@ def add_app(program: str) -> Protected:
 _VERB = re.compile(
     r"^(?:open|launch|start|run)\s+(?:up\s+)?(?:the\s+|my\s+)?(?P<a>.+?)(?:\s+(?:app|program|"
     r"application))?$|^(?P<b>.+?)(?:[\s-]*(?:ah|ai|a|ஐ|ை))?\s+(?:open|start|ஓபன்)\s+(?:pannu|"
-    r"pannunga|pannuda|pannidu|panu|பண்ணு|பண்ணுங்க|செய்)$|^(?P<c>.+?)(?:[\s-]*(?:ah|ai|a))?\s+th[io]ra(?:ndhu)?(?:\s+kaa?ttu)?$|"
+    r"pannunga|pannuda|pannidu|panu|பண்ணு|பண்ணுங்க|செய்)$|^(?P<c>.+?)(?:[\s-]*(?:ah|ai|a))?\s+th[io]ra(?:ndhu)?(?:\s+(?:kaa?ttu|vai|vidu))?$|"
     r"^(?P<d>.+?)\s+திற(?:க்கவும்|ந்து விடு|ங்க)?$",
     re.I,
 )
@@ -100,7 +100,7 @@ def _same(name: str) -> str:
 # How speech recognition writes names in Tamil letters.
 SPOKEN_NAMES = {
     "குரோம்": "chrome", "க்ரோம்": "chrome", "கூகுள் குரோம்": "chrome", "எட்ஜ்": "edge",
-    "வேர்ட்": "word", "வேர்டு": "word", "எக்ஸெல்": "excel", "எக்சல்": "excel",
+    "வேர்ட்": "word", "வேர்டு": "word", "எக்ஸெல்": "excel", "எக்செல்": "excel", "எக்சல்": "excel",
     "பவர்பாயிண்ட்": "powerpoint", "வாட்ஸ்அப்": "whatsapp", "வாட்ஸப்": "whatsapp",
     "வாட்சப்": "whatsapp",
     "கால்குலேட்டர்": "calculator", "நோட்பேட்": "notepad", "பிரவுசர்": "browser",

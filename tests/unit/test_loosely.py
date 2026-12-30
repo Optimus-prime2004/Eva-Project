@@ -7,7 +7,15 @@ from datetime import UTC, datetime
 import pytest
 
 from eva.core.ai.intents import Intent, recognise
-from eva.core.assistant.desktop import Level, MinimiseAll, Press, desktop
+from eva.core.assistant.controls import (
+    Level,
+    MinimiseAll,
+    Mute,
+    Page,
+    Press,
+    SettingsPage,
+)
+from eva.core.assistant.desktop import desktop
 from eva.core.assistant.finding import finding
 from eva.core.assistant.loosely import hinted, plainer, wished_for
 from eva.core.assistant.phrases import reminder_in_english
@@ -32,6 +40,17 @@ NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
         ("இந்த பாடல் வேண்டாம், அடுத்தது போடு", Press("next")),
         ("romba sathama irukku, konjam korai", DOWN),
         ("ella windows um keezha anuppu", MinimiseAll()),
+        ("audio kammiya irukku, yethi vai", UP),
+        ("volume ah irubadhu percent vai", Level("volume", 20)),
+        ("sound 15 vachidu", Level("volume", 15)),
+        ("brightness kammi pannidu", DARKER),
+        ("audio ah mute la podu", Mute(True)),
+        ("mute eduthu vidu", Mute(False)),
+        ("adutha song ku po", Press("next")),
+        ("indha padal konjam niruthi vai", Press("play_pause")),
+        ("pona song podu", Press("previous")),
+        ("ellathaiyum minimise pannu", MinimiseAll()),
+        ("sound settings ku po", SettingsPage("sound")),
     ],
 )
 def test_a_control_asked_for_in_loose_words(said, wanted):
@@ -47,6 +66,8 @@ def test_a_control_asked_for_in_loose_words(said, wanted):
         ("volume romba kammiya irukku", UP),
         ("சவுண்ட் ரொம்ப அதிகமா இருக்கு", DOWN),
         ("வெளிச்சம் பத்தல", BRIGHTER),
+        ("display iruttaa irukku", BRIGHTER),
+        ("ஸ்கிரீன் ரொம்ப வெளிச்சமா இருக்கு", DARKER),
     ],
 )
 def test_a_complaint_is_only_a_hint(said, wanted):
@@ -79,6 +100,8 @@ def test_what_is_not_known_word_by_word_is_left_alone(said):
         ("bluetooth on pannanum, settings kaattu", "bluetooth settings kaattu"),
         ("telegram ah konjam open pannen", "telegram ah open pannu"),
         ("telegram ah open pannitu vaa", "telegram ah open pannu"),
+        ("telegram open panna mudiyuma", "telegram open pannu"),
+        ("thalai valikuthu, volume kammi pannidu", "volume kammi pannu"),
     ],
 )
 def test_a_reason_and_polite_endings_are_taken_off(said, plain):
@@ -86,7 +109,15 @@ def test_a_reason_and_polite_endings_are_taken_off(said, plain):
 
 
 @pytest.mark.parametrize(
-    "said", ["open chrome", "naalaiku office leave", "chrome open pannadha", "if it rains, open it"]
+    "said",
+    [
+        "open chrome",
+        "naalaiku office leave",
+        "chrome open pannadha",
+        "if it rains, open it",
+        "mazhai vandha, volume kammi pannu",
+        "when he calls, volume kammi pannu",
+    ],
 )
 def test_other_sentences_stay_as_they_are(said):
     assert plainer(said) == said
@@ -100,6 +131,8 @@ def test_other_sentences_stay_as_they_are(said):
         ("enakku notepad venum", "notepad"),
         ("notepad ah start pannitu vaa", "notepad"),
         ("எனக்கு பிரவுசர் வேணும்", "பிரவுசர்"),
+        ("konjam notepad eduthu kudu", "notepad"),
+        ("telegram la message pakkanum", "telegram"),
         ("notepad venuma", None),
         ("what is notepad", None),
     ],
@@ -148,6 +181,12 @@ def test_asking_to_be_told_something_is_not_a_reminder(said):
         ("இன்னும் என்ன வேலை பாக்கி இருக்கு", Pending),
         ("innaiku enakku enna ellam irukku", Agenda),
         ("30 nimisham focus pannanum timer vai", Focus),
+        ("doctor number maariduchu nu oru note podu", Save),
+        ("en pending tasks ellam kaattu", Pending),
+        ("mudikkadha work enna irukku", Pending),
+        ("முடிக்காத பணி என்ன இருக்கு", Pending),
+        ("naalaiku enakku enna plan irukku", Agenda),
+        ("arai mani neram focus timer podu", Focus),
     ],
 )
 def test_lists_and_the_day_in_loose_words(said, wanted):
@@ -162,3 +201,37 @@ def test_which_weekday_it_is(said):
 def test_where_a_file_was_put():
     found = finding("invoice pdf enga vachen nu thedu")
     assert found is not None and found.words == "invoice"
+
+
+def test_a_file_that_may_be_there():
+    found = finding("budget nu oru file irukka paaru")
+    assert found is not None and found.words == "budget"
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted"),
+    [
+        ("youtube la guitar lesson irundha kaattu", Page("youtube", "guitar lesson")),
+        (
+            "google la salem to erode distance paathu sollu",
+            Page("google", "salem to erode distance"),
+        ),
+        ("wikipedia la bharathiyar pathi kaattu", Page("wikipedia", "bharathiyar")),
+    ],
+)
+def test_a_search_without_the_words_around_it(said, wanted):
+    assert desktop(said) == wanted
+
+
+@pytest.mark.parametrize(
+    ("said", "time"),
+    [("naalaiku madhiyanam 3 manikku shop poganum, marakkama sollu", "tomorrow at 3:00 pm"),
+     ("innaiku nite 8 manikku tablet poda sollu", "today at 8:00 pm")],
+)  # fmt: skip
+def test_more_words_for_the_part_of_the_day(said, time):
+    form = reminder_in_english(said)
+    assert form is not None and form.endswith(time)
+
+
+def test_half_an_hour_of_focus():
+    assert planned("arai mani neram focus mode vai", NOW, "Asia/Kolkata") == Focus(30)
