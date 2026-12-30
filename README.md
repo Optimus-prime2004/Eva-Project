@@ -2,7 +2,7 @@
 
 Eva is a private personal assistant for one person. This repository holds the Windows desktop app; an Android companion comes later. The full vision is in `Eva-Standalone-Plan.md`.
 
-**Current build on `Vallidev`: E1b, E2 and the first parts of E3 and E4** (`main` holds E1a). Eva is a tray app you can type or, if you allow it, talk to. It sets reminders, opens programs and changes a file only after you approve that in a separate window with Windows Hello. It keeps notes, tasks and a small calendar. With Ollama installed it can also answer questions, in a local AI model on this PC: nothing you write goes to the internet. It remembers only what you save, reads only the folders you add, locks when Windows locks, and has an emergency pause, a Private mode and a Lockdown. English speech works well, Tamil speech with mistakes, and spoken Tanglish is experimental. `docs/STATUS.md` says exactly what works, what is limited and what is waiting.
+**Current build on `Vallidev`: E1b, E2 and the first parts of E3, E4 and E5** (`main` holds E1a). Eva is a tray app you can type or, if you allow it, talk to. It sets reminders, opens programs and changes a file only after you approve that in a separate window with Windows Hello. It keeps notes, tasks and a small calendar. With Ollama installed it can also answer questions, in a local AI model on this PC. It can wait for "Hey Eva" or two claps, answer only your voice, prepare messages and mails for you to send, and look up weather, rates and articles; each of these is off or does nothing until you allow it. What you write stays on this PC, except the few words of a look-up you asked for. It remembers only what you save, reads only the folders you add, locks when Windows locks, and has an emergency pause, a Private mode and a Lockdown. English speech works well, Tamil speech with mistakes, and spoken Tanglish is experimental. `docs/STATUS.md` says exactly what works, what is limited and what is waiting.
 
 ![Eva's home screen in the Arc Blue theme, with its three-dimensional core](docs/screenshots/e1b/dark/50-home.png)
 
@@ -102,6 +102,12 @@ In each run it starts three Evas side by side in the scratch folder: a demo with
 .venv\Scripts\python.exe benchmarks\run_commands.py                       # typed commands, without a model
 .venv\Scripts\python.exe benchmarks\run_speech.py people --language ta     # recognisers, on public recordings
 .venv\Scripts\python.exe benchmarks\show_answers.py                       # what a model really answers
+```
+
+```powershell
+.venv\Scripts\python.exe benchmarks\run_hands_free.py flow --wait phrase --owner   # whole conversations, with a made-up microphone
+.venv\Scripts\python.exe benchmarks\run_wake.py --help     # wake phrase: missed, false alarms
+.venv\Scripts\python.exe benchmarks\run_owner.py --help    # the owner's voice against 39 others
 ```
 
 Results are in `benchmarks/results/`; `speech.md` explains them. No benchmark opens the microphone.

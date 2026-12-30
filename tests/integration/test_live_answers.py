@@ -301,3 +301,33 @@ def test_a_library_is_no_page(said):
     assert asking(said) is None
     assert asking("explain example.org/story") == Look("page", "example.org/story")
     assert asking("explain the page example.org") == Look("page", "example.org")
+
+
+# -- found by the third review ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("translated", "good"),
+    [("64:ff9b::808:808", True), ("64:ff9b::c0a8:114", False), ("64:ff9b:1::808:808", False)],
+)
+def test_a_translated_address_counts_as_what_it_stands_for(monkeypatch, translated, good):
+    from eva.infra import live
+
+    monkeypatch.setattr(live.socket, "getaddrinfo", lambda *_a, **_k: [
+        (2, 1, 6, "", ("8.8.8.8", 443)), (23, 1, 6, "", (translated, 443)),
+    ])  # fmt: skip
+    if good:
+        assert live.public_address("example.org") == "8.8.8.8"
+    else:
+        with pytest.raises(LiveError, match="public internet"):
+            live.public_address("example.org")
+
+
+@local_socket
+def test_stop_also_closes_a_connection_the_library_has_let_go_of(monkeypatch):
+    head = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n"
+    slow = Slow(monkeypatch, head + b"Transfer-Encoding: chunked\r\n\r\n")
+    began = time.monotonic()
+    with pytest.raises(LiveError, match="Stopped"):
+        fetcher((), lambda: time.monotonic() - began > 0.3)("https://example.org/")
+    assert slow.gone.wait(1)

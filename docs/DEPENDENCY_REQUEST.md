@@ -18,27 +18,24 @@ Approved by the owner on 2026-12-28 (speech: 1 GB in all; Qwen3 4B: up to 3 GB) 
 - **Checks:** every speech file is compared with a pinned size and SHA-256 before it is used, and the engine is installed with `--require-hashes`. No downloaded code is run apart from the published packages.
 - **To undo:** delete `D:\eva-speech`; `ollama rm qwen3:4b-q4_K_M`.
 
-## Waiting for your approval (2026-12-29)
+### Wake phrase and voice (approved and fetched 2026-12-30)
 
-Nothing here has been downloaded. Hands-free listening works without any of it when you clap twice, press the shortcut or click Eva; only what the table names is missing.
+| What | File kept in `D:\eva-speech\models` | Licence | Size | For |
+|---|---|---|---|---|
+| `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`, INT8 ([release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models)) | `wake/`; archive SHA-256 `f170013b…561a` | Its own README says Apache-2.0, so trying it out is allowed. It was trained on GigaSpeech, whose terms were not checked | 19 MB fetched, 5 MB used | "Hey Eva", "Hello Eva", "Eva, turn on", "Eva, wake up" |
+| WeSpeaker VoxCeleb ResNet34 ([files](https://huggingface.co/csukuangfj/speaker-embedding-models)) | `speaker/model.onnx`; SHA-256 `ce2c5db3…e39b` | [CC BY 4.0](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md): credit to WeSpeaker and VoxCeleb needed | 27 MB | "Only my voice" |
 
-| Order | What | Licence | Size | Runs on | For |
-|---|---|---|---|---|---|
-| 1 | Wake phrase: `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`, INT8 ([release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models), [documentation](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html)) | **Not stated on its page.** A [copy](https://huggingface.co/johannwest/chappie-kws) says Apache-2.0, "unchanged from upstream". Trained on GigaSpeech, whose own terms limit the recordings | about 19 MB to fetch, 5 MB used | Processor, one thread, no graphics memory | "Hey Eva", "Hello Eva", "Eva, turn on" |
-| 2 | Your voice: WeSpeaker VoxCeleb ResNet34 ([files](https://huggingface.co/csukuangfj/speaker-embedding-models)) | CC BY 4.0, according to [WeSpeaker](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md): credit needed | 27 MB | Processor, only after Eva was woken | "Only my voice" |
-| 3 | Everyday sounds: ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) | ESC-10: CC BY. The rest: CC BY-NC, so for tests only and never shipped | about 600 MB, deleted after the test | Tests only | Real recordings of clapping, typing, doors and rain. Clap detection is tested only with computer-made sounds so far |
-
-- **Memory:** not measured, because the models aren't here. No extra package is needed: the installed `sherpa-onnx` 2.0.4 runs both models.
-- **Private use now, selling later:** 1 is fine to try on your own PC. Before Eva is sold its licence has to be confirmed in writing by its makers, or replaced by a model of our own.
-- **A wake model of our own:** "Hey Eva" spoken by many computer voices, and public speech as counter-examples. It needs PyTorch (about 2.5 GB) and several hours on your graphics card. Worth it only if 1 mishears too often or its licence can't be settled.
-- **Ready-made alternative:** openWakeWord's models are CC BY-NC-SA, so not for sale, and none of them knows "Eva".
-
-**How "only my voice" will work.** You switch it on yourself, after reading what is kept. You say five sentences; Eva keeps only a list of numbers made from them, encrypted like your reminders, never the sound. After Eva is woken, the first sentence is compared with it, and an unknown voice gets no answer. You can delete the profile at any time. It is a filter against other people in the room, not a lock: a recording of you could pass, so it never replaces Windows Hello or an approval.
+- **Runtime:** the installed `sherpa-onnx` 2.0.4 runs both on the processor. No new package.
+- **Test recordings**, for tests only and not in Git: LibriSpeech and part of MUSAN (both CC BY 4.0, from OpenSLR), about 1.2 GB in `D:\eva-test-sound`. It can be deleted after the owner's check.
+- **To undo:** delete the two folders. Both settings then say that their model isn't there.
 
 ## Before Eva is sold
 
 | Item | To settle |
 |---|---|
+| Wake phrase model | **Not for sale** until its makers confirm the licence in writing, GigaSpeech included, or a model of our own replaces it |
+| WeSpeaker | Credit line (CC BY 4.0) |
+| Weather | Open-Meteo's free service is for non-commercial use only; a sold Eva needs its paid plan |
 | Kokoro's folder | Holds data files of espeak-ng (GPL-3.0) |
 | Piper Tamil Rasa | Credit line for the Rasa recordings (CC BY 4.0) |
 | `qwen2.5:3b-instruct-q4_K_M`, already on this PC | Qwen Research licence: **not for sale** |

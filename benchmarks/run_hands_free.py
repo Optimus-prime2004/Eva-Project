@@ -1,12 +1,13 @@
 """What waiting for two claps costs, how often it is fooled, and how often it misses a clap.
 
-    .venv\\Scripts\\python.exe benchmarks\\run_hands_free.py cpu --seconds 60 [--off]
+    .venv\\Scripts\\python.exe benchmarks\\run_hands_free.py cpu --seconds 60 [--wait WHAT]
     .venv\\Scripts\\python.exe benchmarks\\run_hands_free.py claps [--home D:\\eva-speech]
-    .venv\\Scripts\\python.exe benchmarks\\run_hands_free.py flow
+    .venv\\Scripts\\python.exe benchmarks\\run_hands_free.py flow [--wait phrase] [--owner]
 
 No microphone is opened. ``cpu`` gives Eva's own hands-free code a made-up quiet room, piece by
 piece at the speed of a real microphone. ``claps`` plays recordings of people reading aloud (FLEURS)
-to the detector, and made-up claps of many kinds.
+to the detector, and made-up claps of many kinds. ``flow`` holds whole conversations with the real
+speech engines; ``--owner`` teaches Eva one computer voice first and lets another one try too.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import tempfile
 import time
 from array import array
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,12 +35,13 @@ PIECE = 1600  # bytes in 50 ms
 HOUR = 32_000 * 3600
 
 
-def cpu(seconds: float, *, off: bool) -> dict[str, object]:
+def cpu(seconds: float, home: Path, wait: str) -> dict[str, object]:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
     from tests.gui.fakes import FakeMicrophone, FakeModel, Room
     from tests.helpers import T0, ZONE, make_env
+    from usage import usage
 
     from eva.core.application import EvaCore
     from eva.core.clock import ManualClock
@@ -46,6 +49,7 @@ def cpu(seconds: float, *, off: bool) -> dict[str, object]:
     from eva.desktop.ui.fonts import load_fonts
     from eva.desktop.ui.main_window import MainWindow
     from eva.desktop.ui.theme import install_theme
+    from eva.infra.speech.wake import wake_phrases
 
     shake = random.Random(1)  # noqa: S311 - made-up sound
     room = [
@@ -71,17 +75,21 @@ def cpu(seconds: float, *, off: bool) -> dict[str, object]:
         stand_in = Room()
         stand_in.microphone = RealTime()
         controller = DesktopController(
-            core, reduce_motion=False, model=FakeModel(), kit=stand_in.kit
+            core,
+            reduce_motion=False,
+            model=FakeModel(),
+            kit=replace(stand_in.kit, wake=wake_phrases(home)),
         )
         window = MainWindow(controller)
         controller.startup()  # the window stays hidden: Eva is in the tray
-        if not off:
-            for key in ("voice.microphone", "hands.clap"):
-                controller.set_setting(key, True)
-        marks: list[tuple[float, float]] = []
+        if wait != "off":
+            controller.set_setting("voice.microphone", True)
+            controller.set_setting("hands.clap", wait in ("claps", "both"))
+            controller.set_setting("hands.wake", wait in ("phrase", "both"))
+        marks: list[tuple[float, dict[int, tuple[float, float]]]] = []
 
         def mark() -> None:
-            marks.append((time.perf_counter(), time.process_time()))
+            marks.append((time.perf_counter(), usage()))
 
         QTimer.singleShot(5000, mark)  # after everything settled
         QTimer.singleShot(int(5000 + seconds * 1000), lambda: (mark(), app.quit()))
@@ -90,14 +98,18 @@ def cpu(seconds: float, *, off: bool) -> dict[str, object]:
         found = {
             "listening": controller.hands.microphone_open,
             "seconds": round(t1 - t0, 1),
-            "percent_of_one_core": round(100 * (c1 - c0) / (t1 - t0), 2),
+            "processes": len(c1),
+            "percent_of_one_core": round(
+                100 * sum(c1[p][0] - c0.get(p, (0.0, 0))[0] for p in c1) / (t1 - t0), 2
+            ),
+            "private_memory_mb": [round(m) for _, m in c1.values()],
         }
         controller.shutdown()
         window.close()
     return found
 
 
-def flow(home: Path) -> dict[str, object]:
+def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object]:
     """The owner's whole example with Eva's real recogniser and voices. A computer voice speaks the
     commands into a made-up microphone at real speed, nothing is played, the programs are
     stand-ins, and this script gives the approvals in the owner's place."""
@@ -110,10 +122,12 @@ def flow(home: Path) -> dict[str, object]:
     from tests.helpers import T0, ZONE, make_env
     from tests.integration.test_pc_and_web import CHROME, FakePc
     from tests.integration.test_programs_files import FakeLauncher
+    from usage import usage
 
     from eva.core.application import EvaCore
     from eva.core.clock import ManualClock
     from eva.core.services.apps import App
+    from eva.core.voice.owner import SENTENCES
     from eva.core.voice.session import Stage
     from eva.desktop.ui.controller import DesktopController
     from eva.desktop.ui.fonts import load_fonts
@@ -122,6 +136,8 @@ def flow(home: Path) -> dict[str, object]:
     from eva.desktop.ui.voice_desk import VoiceKit
     from eva.infra.audio.sapi import WindowsVoices
     from eva.infra.speech.client import AllVoices, EvaRecogniser, EvaVoices
+    from eva.infra.speech.speakers import speaker_prints
+    from eva.infra.speech.wake import wake_phrases
 
     begun = time.perf_counter()
     log: list[tuple[float, str, str]] = []
@@ -175,6 +191,9 @@ def flow(home: Path) -> dict[str, object]:
             ("Chrome open pannu", tamil), ("That's all.", english),
         )
     }  # fmt: skip
+    phrases = [spoken(t) for t in ("Hello Eva.", "Eva, wake up.", "Hey Eva.")]
+    stranger = spoken("What is my day like?", "eva:bf_emma")
+    samples = [spoken(text) for text in SENTENCES] if owner else []
     maker.host.close()
     app = QApplication([])
     install_theme(app, load_fonts(), mode="dark")
@@ -188,7 +207,9 @@ def flow(home: Path) -> dict[str, object]:
             env.store, ManualClock(T0), env.keyring.audit_mac, ZONE, launcher=launcher,
             controls=FakePc(),
         )  # fmt: skip
-        kit = VoiceKit(Loud(), microphone, voices, ears)
+        kit = VoiceKit(
+            Loud(), microphone, voices, ears, wake_phrases(home), speaker_prints(home, ears.host)
+        )
         controller = DesktopController(core, reduce_motion=False, model=FakeModel(), kit=kit)
         window = MainWindow(controller)
         controller.startup()
@@ -196,7 +217,8 @@ def flow(home: Path) -> dict[str, object]:
         for key, value in (
             ("sound.on", False),
             ("voice.microphone", True),
-            ("hands.clap", True),
+            ("hands.clap", wake == "claps"),
+            ("hands.wake", wake == "phrase"),
             ("hands.follow", True),
         ):
             controller.set_setting(key, value)
@@ -231,24 +253,56 @@ def flow(home: Path) -> dict[str, object]:
             note("approved", view.title)
             controller.approve(view.id, view.digest)
 
-        rest(8)  # standby: the greeting is made ready meanwhile
-        microphone.said.put(CLAPS)
-        wait("Reactor on the desktop", window.hands.isVisible)
-        wait("listening", listening)
-        for text in ("Open Chrome.", "Search for Python tutorials.", "Chrome open pannu"):
-            microphone.said.put(lines[text])
-            if not wait("approval window", lambda: bool(controller.pending())):
-                break
-            asked = len(sounds)
-            wait("question heard", lambda was=asked: len(sounds) > was)
-            wait("question over", lambda: not controller.voice.hears_itself())
-            approve()
+        if owner and kit.speaker is not None:
+            prints = tuple(kit.speaker.print_of(pcm, lambda: False) for pcm in samples)
+            controller.save_voice(prints, lambda ok, why: note("voice profile saved", why))
+
+        def wake_up() -> None:
+            for sound in [CLAPS] if wake == "claps" else phrases:
+                microphone.said.put(sound)
+                if wait("Reactor on the desktop", window.hands.isVisible, 4):
+                    break
             wait("listening", listening)
-        microphone.said.put(lines["That's all."])
-        wait("back to standby", lambda: hands.stage is Stage.STANDBY)
+
+        rest(8)  # standby: the greeting is made ready meanwhile
+        used: list[dict[str, object]] = []
+        for _ in range(rounds):
+            before, begin = usage(), time.perf_counter()
+            wake_up()
+            for text in ("Open Chrome.", "Search for Python tutorials.", "Chrome open pannu"):
+                microphone.said.put(lines[text])
+                if not wait("approval window", lambda: bool(controller.pending())):
+                    break
+                asked = len(sounds)
+                wait("question heard", lambda was=asked: len(sounds) > was)
+                wait("question over", lambda: not controller.voice.hears_itself())
+                approve()
+                wait("listening", listening)
+            microphone.said.put(lines["That's all."])
+            wait("back to standby", lambda: hands.stage is Stage.STANDBY)
+            now = usage()
+            spent = sum(now[p][0] - before.get(p, (0.0, 0))[0] for p in now)
+            used.append(
+                {
+                    "percent_of_one_core": round(100 * spent / (time.perf_counter() - begin)),
+                    "private_memory_mb": sorted(round(m) for _, m in now.values()),
+                }
+            )
+            rest(1)
+        if owner:
+            was = len(log)
+            wake_up()
+            note("another voice", "What is my day like?")
+            microphone.said.put(stranger)
+            wait("told that it isn't the owner", lambda: any(
+                kind == "eva:" and "voice" in text for _, kind, text in log[was:]
+            ))  # fmt: skip
+            note("words taken from it", str(sum(k == "you:" for _, k, _t in log[was:])))
         result = {
             "started": launcher.started, "pages": getattr(launcher, "pages", []),
             "main_window_shown": window.isVisible(),
+            "not_reached": sum(kind.startswith("NOT REACHED") for _, kind, _t in log),
+            "rounds": used,
             "log": [f"{at:6.2f}  {kind} {text}" for at, kind, text in log],
         }  # fmt: skip
         controller.shutdown()
@@ -308,13 +362,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("what", choices=("cpu", "claps", "flow"))
     parser.add_argument("--seconds", type=float, default=60)
-    parser.add_argument("--off", action="store_true", help="with the microphone off")
+    parser.add_argument("--wait", choices=("off", "claps", "phrase", "both"), default="claps")
+    parser.add_argument("--owner", action="store_true")
+    parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--home", type=Path, default=Path("D:/eva-speech"))
     args = parser.parse_args()
     run: Callable[[], dict[str, object]] = (
-        (lambda: cpu(args.seconds, off=args.off))
+        (lambda: cpu(args.seconds, args.home, args.wait))
         if args.what == "cpu"
-        else (lambda: flow(args.home))
+        else (lambda: flow(args.home, args.wait, owner=args.owner, rounds=args.rounds))
         if args.what == "flow"
         else (lambda: {**fooled(args.home), **missed()})
     )

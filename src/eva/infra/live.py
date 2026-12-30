@@ -28,13 +28,20 @@ _HOPS = 4
 _TEXT = ("application/json", "text/html", "text/plain", "application/xhtml+xml",
          "application/problem+json")  # fmt: skip
 TOO_SLOW = "That took too long, so I stopped."
-# A network may translate these to addresses inside it (RFC 6052), so they don't count as public.
-_TRANSLATED = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+# A network may translate these to IPv4 (RFC 6052). The first kind holds the address it stands for
+# at its end; the second is for use inside a network only.
+_TRANSLATED = ipaddress.IPv6Network("64:ff9b::/96")
+_TRANSLATED_INSIDE = ipaddress.IPv6Network("64:ff9b:1::/48")
 NOT_REACHED = "I couldn't reach that service. Check the internet connection and try again."
 
 
 def _public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    return address.is_global and not any(address in network for network in _TRANSLATED)
+    if isinstance(address, ipaddress.IPv6Address):
+        if address in _TRANSLATED:
+            return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF).is_global
+        if address in _TRANSLATED_INSIDE:
+            return False
+    return address.is_global
 
 
 def public_address(host: str) -> str:
@@ -54,6 +61,7 @@ class _Pinned(http.client.HTTPSConnection):
     def __init__(self, host: str, address: str, context: ssl.SSLContext) -> None:
         super().__init__(host, 443, timeout=SECONDS, context=context)
         self._address, self._tls = address, context
+        self.open: socket.socket | None = None  # also after the library has let go of ``sock``
 
     def connect(self) -> None:
         plain = socket.create_connection((self._address, 443), SECONDS)
@@ -103,7 +111,7 @@ class _Fetch:
     def _leave(self) -> None:
         self._left = True
         connection = self._connection
-        if connection is not None and isinstance(sock := connection.sock, socket.socket):
+        if connection is not None and (sock := connection.open or connection.sock) is not None:
             # Not the secure socket's own way out, which would wait for the other side.
             with contextlib.suppress(OSError):
                 socket.socket.shutdown(sock, socket.SHUT_RDWR)
@@ -112,8 +120,10 @@ class _Fetch:
 def _ask(
     connection: _Pinned, target: str, left: Callable[[], bool]
 ) -> tuple[int, dict[str, str], bytes]:
+    answer: http.client.HTTPResponse | None = None
     try:
         connection.connect()
+        connection.open = connection.sock
         if left():  # while connecting: nothing is asked any more
             raise LiveError("Stopped.")
         headers = {"User-Agent": "personal-assistant/1.0", "Accept": ", ".join(_TEXT)}
@@ -130,6 +140,8 @@ def _ask(
             raise LiveError("That site's certificate isn't in order, so I read nothing.") from None
         raise LiveError(NOT_REACHED) from None
     finally:
+        if answer is not None:
+            answer.close()
         connection.close()
 
 

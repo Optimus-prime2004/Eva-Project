@@ -6,6 +6,14 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Added
 
+- 2026-12-30 (your voice, people and the internet, on `Vallidev`):
+  - Wake phrase: "Hey Eva", "Hello Eva", "Eva, turn on" and "Eva, wake up". Off until you switch it on.
+  - Only my voice: Eva learns your voice from five sentences, after you agree, and answers nobody else. It approves nothing.
+  - Contacts, encrypted, with import. WhatsApp messages and mails to write, translate and approve; you press Send.
+  - Looking things up online, off until you allow it: weather, exchange rates, headlines, Wikipedia and pages you name, each with source and time.
+  - Help with a booking, up to the booking site. A daily briefing in English, Tamil and Tanglish.
+  - Common Python, JavaScript and Java error messages explained without a model.
+  - Tanglish and Tamil commands are compared with what they would sound like. The local model may also suggest volume, brightness, windows, settings pages and searches; those always wait for your approval.
 - 2026-12-29 (hands-free Eva and PC control, on `Vallidev`):
   - Talk without touching the PC: two claps or Win+Alt+V, the Reactor over the desktop with subtitles, spoken answers, follow-up requests, back to waiting. Everything that listens is off until you switch it on.
   - Start with Windows, in the notification area.
@@ -90,6 +98,8 @@ All notable changes to Eva are recorded here. Format follows [Keep a Changelog](
 
 ### Changed
 
+- 2026-12-30: With the window open and nothing moving, Eva gives the graphics driver back after 10 seconds. That driver kept two threads busy and was the cause of the idle processor use above 1 %.
+- 2026-12-30: The welcome tour no longer says that nothing goes to the internet or that the microphone opens only for Talk; both can be changed in Settings now.
 - 2026-12-22 (E0.2): New conversation starts a new session in the core, forgets an unfinished request and empties the composer; requests waiting for approval stay open.
 - 2026-12-22 (E0.2): Eva's mark is an exact five-dot sikku kolam, in the orb, the logo and the app icon.
 - 2026-12-22 (E0.2): Clearing personal data keeps your settings; only Factory reset returns Eva to a new install.

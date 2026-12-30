@@ -148,10 +148,12 @@ def look_up(asked: str, among: Iterable[Contact]) -> Found:
     if not asked:
         return Found()
     people = list(among)
-    if sure := [c for c in people if asked in {_plain(n) for n in (c.name, *c.aliases)}]:
-        return Found(tuple(sure))
     wanted = _relation(asked)
     kin = [c for c in people if c.relation and _relation(c.relation) == wanted]
+    if kin:  # "my brother" may be the younger one too
+        kin += [c for c in people if c.relation and _related(_relation(c.relation), wanted)]
+    if sure := [c for c in people if asked in {_plain(n) for n in (c.name, *c.aliases)}]:
+        return Found(tuple({c.id or c.name: c for c in (*sure, *kin)}.values()))
     # "Anna" is a name as well as "elder brother".
     part = [
         c for c in people
@@ -313,8 +315,9 @@ def from_file(name: str, text: str, country: str = COUNTRY) -> tuple[list[Contac
     if kind not in ("vcf", "csv"):
         raise ContactError("I can read contacts from .vcf and .csv files.")
     found, skipped = [], 0
-    for raw in _cards(text) if kind == "vcf" else _rows(text):
-        good = _usable(raw, country)
+    entries: Iterable[Contact | None] = _cards(text) if kind == "vcf" else _rows(text)
+    for raw in entries:
+        good = None if raw is None else _usable(raw, country)
         if good is None:
             skipped += 1
         else:
@@ -344,12 +347,33 @@ def _usable(raw: Contact, country: str) -> Contact | None:
         return None
 
 
-def _split_cards(text: str) -> Iterable[list[str]]:
-    """Line by line: one expression over a damaged file took minutes, with the window frozen."""
+def _whole_lines(text: str) -> Iterable[str]:
+    """Long lines are cut in the file: quoted ones end in "=", others go on after a blank. A photo
+    ends in "=" as well, and what follows it is not a part of it."""
+    parts: list[str] = []
+    more = False
+    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if more and raw.strip().upper() != "END:VCARD":
+            more = raw.endswith("=")
+            parts.append(raw[:-1] if more else raw)
+        elif raw.startswith((" ", "\t")):
+            parts.append(raw[1:])
+        else:
+            yield "".join(parts)
+            more = raw.endswith("=") and "QUOTED-PRINTABLE" in raw.partition(":")[0].upper()
+            parts = [raw[:-1] if more else raw]
+    yield "".join(parts)
+
+
+def _split_cards(text: str) -> Iterable[list[str] | None]:
+    """Line by line: one expression over a damaged file took minutes, with the window frozen.
+    None: a card that never ends."""
     card: list[str] | None = None
-    for line in text.splitlines():
+    for line in _whole_lines(text):
         match line.strip().upper():
             case "BEGIN:VCARD":
+                if card is not None:
+                    yield None
                 card = []
             case "END:VCARD":
                 if card is not None:
@@ -357,12 +381,15 @@ def _split_cards(text: str) -> Iterable[list[str]]:
                 card = None
             case _ if card is not None:
                 card.append(line)
+    if card is not None:
+        yield None
 
 
-def _cards(text: str) -> Iterable[Contact]:
-    text = re.sub(r"=\r?\n", "", text)  # a long quoted-printable line
-    text = re.sub(r"\r?\n[ \t]", "", text)  # a long line of the newer kind
+def _cards(text: str) -> Iterable[Contact | None]:
     for card in _split_cards(text):
+        if card is None:
+            yield None
+            continue
         fields: dict[str, list[tuple[str, str]]] = {}
         for line in card:
             head, colon, value = line.partition(":")

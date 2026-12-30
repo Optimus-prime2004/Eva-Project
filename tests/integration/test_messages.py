@@ -6,7 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from eva.core.application import Origin
+from eva.core.application import EvaCore, Origin
+from eva.core.clock import ManualClock
 from eva.core.domain.models import ActionProposal
 from eva.core.people.contacts import Contact
 from eva.core.policy.message import (
@@ -15,6 +16,7 @@ from eva.core.policy.message import (
     is_chat_address,
     mail_address,
 )
+from tests.helpers import T0, ZONE, make_env
 from tests.integration.test_pc_and_web import CHROME, World, world  # noqa: F401
 
 RAVI, ASHA = "+919876500001", "+919876500002"
@@ -259,3 +261,25 @@ def test_several_addresses_all_get_the_mail(people):
     assert (turn.compose.to, turn.compose.subject) == ("boss@example.com, x@example.com", "Fees")
     shown = rows(people.core.submit_text("The fees are due"))
     assert "boss@example.com" in shown["To"] and "x@example.com" in shown["To"]
+
+
+# -- found by the third review ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("said", ["message box: explain in tkinter", "call the function twice"])
+def test_code_words_start_no_message_and_no_call(people, said):
+    turn = people.core.submit_text(said)
+    assert "Who is" not in turn.reply_text and "can't make calls" not in turn.reply_text
+
+
+@pytest.mark.parametrize("said", ["message queue: explain kafka", "text alignment: center or left"])
+def test_before_set_up_a_code_question_is_no_message(tmp_path, said):
+    env = make_env(tmp_path, demo=False)
+    core = EvaCore.create(env.store, ManualClock(T0), env.keyring.audit_mac, ZONE)
+    assert "Windows Hello" not in core.submit_text(said).reply_text
+    assert "Windows Hello" in core.submit_text("send a message to Ravi saying hello").reply_text
+
+
+def test_the_short_form_takes_several_addresses_too(people):
+    asked = people.core.submit_text("mail p@example.com, x@example.com: see you at five")
+    assert "mail to p@example.com, x@example.com about see you at five say" in asked.reply_text

@@ -44,10 +44,12 @@ _SAYING = (
 _WHO = r"(?P<who>[^:,]{1,60}?)"
 _WORDS = r"(?P<words>.+)"
 
-_ADDRESS = r"[^\s,@]{1,64}@[^\s,@]{1,190}"
+_ADDRESS = r"[^\s,:@]{1,64}@[^\s,:@]{1,190}"
+_MANY = rf"{_ADDRESS}(?:\s*(?:,|\band\b|&)\s*{_ADDRESS})+"
 _SHORT = "short"
 _ENGLISH = (
-    (rf"(?:send|write|compose|draft)\s+(?:an?\s+|the\s+)?(?:\w+\s+)?{_MAIL}\s+to\s+(?P<who>{_ADDRESS}(?:\s*(?:,|and|&)\s*{_ADDRESS})+)(?:(?:\s+(?:about|regarding|on)\s+|{_SAYING}){_WORDS})?", "email"),
+    (rf"(?:send|write|compose|draft)\s+(?:an?\s+|the\s+)?(?:\w+\s+)?{_MAIL}\s+to\s+(?P<who>{_MANY})(?:(?:\s+(?:about|regarding|on)\s+|{_SAYING}){_WORDS})?", "email"),
+    (rf"{_MAIL}\s+(?P<who>{_MANY})(?:\s*[:,]\s*|\s+(?:about|regarding|on|saying|that)\s+){_WORDS}", "email"),
     (rf"(?P<how>{_WA}|{_MSG})\s+{_WHO}\s*[:,]\s*{_WORDS}", _SHORT),
     (rf"{_MAIL}\s+{_WHO}\s*[:,]\s*{_WORDS}", "email " + _SHORT),
     (rf"(?:send|write|drop|shoot)\s+(?:an?\s+|the\s+)?(?P<how>{_WA}(?:\s+{_MSG})?|{_MSG})\s+to\s+{_WHO}(?:\s+(?:on|in|via)\s+(?P<via>{_WA}))?(?:{_SAYING}{_WORDS})?", ""),

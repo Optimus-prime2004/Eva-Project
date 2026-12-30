@@ -691,7 +691,7 @@ All components sit behind ports, load on demand and run in workers. Candidates a
 | Chat/coding model | llama.cpp with a 3–4 B instruct model, 4-bit quantised, GPU offload | Fits 4 GB VRAM; quality for Tamil and coding is limited and will be reported honestly |
 | Translation | IndicTrans2 (en↔ta); MADLAD-400 or equivalent for Malay | NLLB-200 is CC-BY-NC, so it is avoided unless use stays personal and non-commercial |
 
-**Built in E1b and E2 so far** (the table above lists the first ideas; open choices are in `DEPENDENCY_REQUEST.md`):
+**Built so far (E1b to E5)** (the table above lists the first ideas; open choices are in `DEPENDENCY_REQUEST.md`):
 
 | Part | Where | State |
 |---|---|---|
@@ -704,11 +704,20 @@ All components sit behind ports, load on demand and run in workers. Candidates a
 | Programs | `core/services/apps.py`, `infra/windows/apps.py` | A list of `.exe` files; nothing is passed to them |
 | File changes | `core/code/`, `core/services/file_changes.py` | Compare, approve, write, undo |
 | Planner | `core/services/planner.py`, `core/assistant/planning.py` | Notes, tasks, calendar entries, focus timer, "what do I have today", system information |
-| Wake phrase, clap | `ActivationDetector` in `core/voice/ports.py` | An interface only. Nothing implements it, so nothing listens by itself |
+| Hands-free conversation | `core/voice/session.py`, `claps.py`; `desktop/ui/hands_free.py`, `hands_overlay.py` | Waiting, listening, working it out, approval, speaking, follow-up. The rules are in the core and know no microphone |
+| Wake phrase | `infra/speech/wake.py`, `graph.py` | sherpa-onnx keyword spotter in a process of its own, which gets sound and gives back "woken". Off by default |
+| Owner's voice | `core/voice/owner.py`, `core/services/voice_profile.py`, `infra/speech/speakers.py` | WeSpeaker prints, compared in the core; the profile is stored encrypted. A filter, never a proof |
+| Misheard commands | `core/voice/grammar.py`, `letters.py` | Compares what was heard with what a command would sound like. It can only ask "Did you mean ...?" or lead to an approval |
+| Contacts | `core/people/contacts.py`, `desktop/ui/pages/contacts.py` | Encrypted; who a name means, or a question |
+| Messages and mail | `core/policy/message.py`, `core/assistant/errands.py`, `sending.py`; `desktop/ui/compose_dialog.py` | Opens WhatsApp's chat page or the mail program with the text; the owner sends. `core/mail/accounts.py`: groundwork for Gmail and Outlook, not connected |
+| Looking things up | `core/live/`, `infra/live.py` | Named public services, off by default. `infra/live.py` is the only file that connects beyond this PC |
+| Booking help | `core/assistant/booking.py` | Asks for the trip, compares typed offers, hands over to a booking site |
+| Daily briefing | `core/assistant/briefing.py` | Three languages, from Eva's own data; weather if wanted |
+| Error messages | `core/code/errors.py` | Known Python, JavaScript and Java errors explained by rules, without a model |
 
 **Which recogniser hears you.** With English chosen: Whisper. With Tamil or Tanglish chosen: IndicConformer. With Automatic: IndicConformer first, because it answers at once and its text usually shows whether it was Tamil; if not, Whisper, whose text is used only when it names the language English. The confidence scores of the two are not compared. IndicConformer writes English words in Tamil letters, so `heard.py` puts the common ones and spoken times back as somebody would type them.
 
-**Which message goes where.** A refusal goes to plain talk and nowhere else. If a message holds any other word that may take a request back, what would have been offered is held, and Eva asks for a yes first (`CommandService.propose(doubtful=True)`). Then Eva's fixed rules (reminders, planner, files, programs). What they don't know, a model may sort into a small form that goes through the same rules, policy and approval. Everything else is a conversation.
+**Which message goes where.** A refusal goes to plain talk and nowhere else. If a message holds any other word that may take a request back, what would have been offered is held, and Eva asks for a yes first (`CommandService.propose(doubtful=True)`). Then Eva's fixed rules (reminders, planner, files, programs, PC controls, people, look-ups). What they don't know, a model may sort into a small form that goes through the same rules, policy and approval; what only a model recognised is never done at once, and amounts and websites are read from the owner's words. Everything else is a conversation.
 
 Slow work runs on worker threads that get and give plain values. The core and its database stay on the window's thread (`desktop/ui/worker.py`, `ai_desk.py`, `voice_desk.py`).
 

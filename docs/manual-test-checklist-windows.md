@@ -1,4 +1,4 @@
-# Manual test checklist (Windows): E0 to E4
+# Manual test checklist (Windows): E0 to E5
 
 These checks cover what the automated tests cannot: a real key press, the tray, how things look, and keyboard use. They take about 30 minutes. Use made-up reminder text only.
 
@@ -198,7 +198,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e
 | 95 | Settings: show the floating assistant. Drag it to an edge, click it, then lock Eva | It snaps to the edge and opens its controls. While locked it shows no text | |
 | 96 | Settings, **AI on this PC**: switch it on and choose a model. Ask "What is the capital of France?", then "and how many people live there?" | The first answer can take 15 seconds. The second one understands "there". Both say that a local AI model wrote them | |
 | 97 | Ask something long and press **Stop** while it writes. Do it again with **Lock** | The answer ends at once and does not come back | |
-| 98 | Type "nyabagam vachuko naalaikku kaalai 9 manikku bank-ku call pannanum", then "send a WhatsApp message to Ravi" | The first opens the approval window. The second says it isn't available and that nothing was done | |
+| 98 | Type "nyabagam vachuko naalaikku kaalai 9 manikku bank-ku call pannanum", then "call Ravi" | The first opens the approval window. The second says that Eva can't make calls, and nothing happens | |
 | 99 | Type "remember that I like filter coffee" and press **Save**. Then look at **Memory**, change it and delete it. Try to save "my password is abcd1234" | Saved only after the button. The password is refused | |
 | 100 | **Workspaces**: add a small folder of made-up files, open one, ask about it, then close it | Answers are about that file. A line such as "password = abc12345" is taken out | |
 
@@ -259,3 +259,31 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Demo -DataDir D:\eva-e
 | 138 | Type "open notepad and then mute the sound" | Eva shows both steps, and asks for approval at each one. **Stop** ends the rest | |
 | 139 | Type "how much battery is left", "how much memory is free" | Correct numbers | |
 | 140 | On the Reactor try the size button, drag it, and press Esc | Compact, large and full screen. It comes back where you left it. Esc ends the conversation | |
+
+---
+
+## Part I: wake phrase, your voice, people, messages and the internet
+
+The same demo folder. **Made-up people and numbers only**, and don't press Send in WhatsApp or in your mail program. Items 141 to 148 use your microphone.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 141 | Settings, **Voice**, **Talk hands-free**: switch on **Wake phrase**. Close the window. Say each of these three times: "Hey Eva", "Hello Eva", "Eva, turn on", "Eva, wake up" | The Reactor comes up. Count how often each one works, close by and from across the room. "Hey Eva" was missed most in the tests | |
+| 142 | Say "Hey Eva, what time is it?" without a break | It answers at once, without the greeting first | |
+| 143 | With the wake phrase on, have the television, music and an ordinary conversation near it for an hour | Count how often Eva wakes by itself. If often, lower **Wake phrase sensitivity** | |
+| 144 | **Only my voice**, **Set up**: read what is kept, agree, and read the five sentences | Nothing is recorded before you agree. Afterwards the switch is on. In a normal folder Windows Hello asks first | |
+| 145 | Wake Eva and ask something. Then let somebody else ask "what is my day like?" | You get an answer. The other person hears once that Eva answers only its owner, and nothing of yours. If it is wrong about you, write down how often | |
+| 146 | Let the other person say "stop" | It works for anybody | |
+| 147 | Wake Eva: "How much battery is left?", "Increase the volume a little", "Open Notepad", "That's all" | The true number; the volume and Notepad after your approval; then back to waiting | |
+| 148 | Delete the voice profile | Eva answers every voice again and says so | |
+| 149 | **Contacts**: add "Ravi Kumar" with a made-up number and the other name "ரவி", and "Ravi Shankar" with another one. Type "message Ravi: I will be late" | Eva asks which Ravi. The window shows the number and the whole text | |
+| 150 | Change the text, choose Tamil under **Translate to**, then **Put it back**. **Continue to the approval**, approve | The approval shows the number and every word. Your browser opens WhatsApp with the text. **Nothing is sent**: Eva says that you send it | |
+| 151 | Type "draft a mail to Ravi Kumar about the meeting on Friday" with the AI on. Try **Suggest a subject** and **Make it professional**, then approve | Your mail program opens with the finished mail. Nothing is sent | |
+| 152 | Import a small made-up `.vcf` or `.csv` file. Then switch on Private mode | Eva says how many people it found before it saves any. In Private mode the page shows nobody | |
+| 153 | Settings, **Online** is off: type "what's the weather in Chennai?" | Eva says it asked nobody | |
+| 154 | Switch it on (Windows Hello in a normal folder). Ask for the weather in Chennai, "100 dollars in rupees", "today's news" and "who was Bharathiyar?" | Each answer names its source, has a link and the time it was fetched | |
+| 155 | Do 154 again in Private mode, and in a temporary conversation | Nothing is looked up, and Eva says why | |
+| 156 | Type "book a train to Madurai on Friday for two". Answer what it asks. Type two offers with prices to compare | Eva gives no price of its own. It opens a booking site after approval. **Don't enter real details there** | |
+| 157 | Type "what is my day like?", "இன்னைக்கு என்ன வேலை இருக்கு?" and "innaikku enna plan?" | The briefing, with what you chose under Settings, **Daily briefing** | |
+| 158 | Paste a Python or Java error message | Eva explains it from its own rules, marked with the line it is about; with the AI on you can ask further | |
+| 159 | Leave Eva's window open and still for a minute, then click the orb or start talking | The orb stands still while nothing happens and moves again at once | |

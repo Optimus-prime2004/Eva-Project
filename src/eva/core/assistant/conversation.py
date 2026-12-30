@@ -5,6 +5,7 @@ The conversation can create a request awaiting approval. It has no way to approv
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -41,6 +42,7 @@ NOTHING_DONE = "OK. I haven't done anything."
 TO_BE_SURE = "Just to be sure:"
 ASKED_LONG_AGO = "I asked that a while ago, so I've dropped it. Ask me again if you still want it."
 HELD_FOR = timedelta(minutes=5)
+_PLAIN_NO = re.compile(r"(?:no|nope|none|illa|illai|இல்லை|இல்ல)[.!]*", re.I)
 SUBMITTED_REPLY = "Review the details in the approval window. Nothing happens unless you approve."
 
 
@@ -105,7 +107,9 @@ class CommandService:
         self._draft: Draft | None = None
         self._doubtful = False  # whether the message that began the draft held a "no"
         self._held: tuple[datetime, Callable[[], Turn]] | None = None
-        self._open: tuple[datetime, Callable[[str], Turn | None]] | None = None
+        self._open: (
+            tuple[datetime, Callable[[str], Turn | None], Callable[[], Turn | None]] | None
+        ) = None
 
     @property
     def awaiting_answer(self) -> bool:
@@ -146,11 +150,17 @@ class CommandService:
         self._held = self._context().now, offer
         return Turn(question)
 
-    def ask_open(self, question: str, take: Callable[[str], Turn | None]) -> Turn:
+    def ask_open(
+        self,
+        question: str,
+        take: Callable[[str], Turn | None],
+        no: Callable[[], Turn | None] = lambda: None,
+    ) -> Turn:
         """Ask for words: who, or what a message should say. ``take`` gets them as they are; None
-        from it: that was no answer, so it counts as a new message."""
+        from it: that was no answer, so it counts as a new message. ``no``: what a plain "no" means
+        where it is an answer and not a way out."""
         self.reset()
-        self._open = self._context().now, take
+        self._open = self._context().now, take, no
         return Turn(question)
 
     def _answered_open(self, text: str) -> Turn | None:
@@ -160,10 +170,13 @@ class CommandService:
             self._interpreter.interpret(text, ctx.now, ctx.zone, None), Control
         ):
             return None  # Stop, Pause and Lock are never the words of a message
+        asked, take, no = opened
+        in_time = timedelta(0) <= ctx.now - asked <= HELD_FOR
+        if in_time and _PLAIN_NO.fullmatch(text.strip()) and (turn := no()) is not None:
+            return turn
         if declined(text) or refused(text):
             return Turn(NOTHING_DONE)
-        asked, take = opened
-        return take(text) if timedelta(0) <= ctx.now - asked <= HELD_FOR else None
+        return take(text) if in_time else None
 
     def handle(
         self, text: str, origin: Origin = Origin.LOCAL_UI, *, doubtful: bool = False

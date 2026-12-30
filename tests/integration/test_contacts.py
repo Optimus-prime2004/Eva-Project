@@ -198,8 +198,56 @@ def test_a_name_that_only_sounds_the_same_is_asked_about(core, saved, said):
 
 def test_a_damaged_contact_file_is_read_at_once(core):
     start = time.perf_counter()
-    assert from_file("x.vcf", "BEGIN:VCARD\n" * 100_000) == ([], 0)
+    assert from_file("x.vcf", "BEGIN:VCARD\n" * 100_000) == ([], 100_000)
     card = "BEGIN:VCARD\r\nFN:Asha Kumar\r\nTEL;CELL:+919876543210\r\nEND:VCARD\r\n"
     found, _ = from_file("x.vcf", "BEGIN:VCARD\n" * 50_000 + card + "END:VCARD\n" * 50_000)
     assert [c.name for c in found] == ["Asha Kumar"]
     assert time.perf_counter() - start < 3
+
+
+# -- found by the third review ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("end", ["CEAA=", "CEA==", "BDAA"])
+def test_a_contact_with_a_photo_is_not_lost(end):
+    one = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:{}\r\nTEL:98765 4321{}\r\n{}END:VCARD\r\n"
+    photo = f"PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\n AAAA\r\n {end}\r\n"
+    text = (
+        one.format("Ravi Kumar", 0, photo)
+        + one.format("Priya", 1, photo)
+        + one.format("Asha", 2, "")
+    )
+    found, skipped = from_file("phone.vcf", text)
+    assert [c.name for c in found] == ["Ravi Kumar", "Priya", "Asha"] and skipped == 0
+    assert [len(c.phones) for c in found] == [1, 1, 1]
+
+
+def test_a_long_quoted_name_is_still_put_together():
+    name = "=E0=AE=B0=E0=AE=\r\n=B5=E0=AE=BF"
+    card = (
+        f"BEGIN:VCARD\r\nFN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:{name}\r\n"
+        "TEL:9876543210\r\nEND:VCARD"
+    )
+    assert [c.name for c in from_file("old.vcf", card)[0]] == ["ரவி"]
+
+
+def test_a_card_that_never_ends_is_counted():
+    card = "BEGIN:VCARD\nFN:Ravi\nTEL:9876543210\n"
+    good = card.replace("Ravi", "Asha") + "END:VCARD\n"
+    found, skipped = from_file("cut.vcf", card + good + card)
+    assert [c.name for c in found] == ["Asha"] and skipped == 2
+
+
+@pytest.mark.parametrize(
+    ("people", "said"),
+    [
+        ((("Karthik", "brother"), ("Vimal", "younger brother")), "my brother"),
+        ((("Anna", ""), ("Suresh", "elder brother")), "my anna"),
+        ((("Anna", ""), ("Suresh", "elder brother")), "anna"),
+    ],
+)
+def test_two_who_fit_are_asked_about(core, people, said):
+    for name, relation in people:
+        core.contacts.save(Contact(name, relation=relation))
+    found = core.contacts.find(said)
+    assert found.only is None and {c.name for c in found.all} == {name for name, _ in people}

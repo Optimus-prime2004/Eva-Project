@@ -33,8 +33,8 @@ WELCOME_POINTS = (
     (
         "chip",
         "Runs on this PC",
-        "Requests are understood on this computer. Nothing goes to the internet. An AI model on "
-        "this PC is optional, and off until you choose one.",
+        "Requests are understood on this computer. Eva looks nothing up online until you switch "
+        "that on. An AI model on this PC is optional, and off until you choose one.",
     ),
     (
         "shield_check",
@@ -43,9 +43,9 @@ WELCOME_POINTS = (
     ),
     (
         "microphone",
-        "Listens only while you hold Talk",
-        "The microphone is off until you switch it on in Settings. Eva has no camera or screen "
-        "access, and reads only files you choose.",
+        "Listens only when you allow it",
+        "The microphone is off until you switch it on in Settings. Eva never uses the camera, and "
+        "reads only the files, or the part of the screen, that you choose.",
     ),
 )
 CONTROL_POINTS = (

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import time
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from eva.core.application import App, EvaCore
-from eva.core.assistant.booking import Trip, booking, compared, options
+from eva.core.assistant.booking import Trip, booking, compared, filled, options
 from eva.core.clock import ManualClock
 from tests.helpers import T0, ZONE, make_env
 from tests.integration.test_pc_and_web import FakePc
@@ -219,3 +220,99 @@ def test_one_very_long_word_takes_no_time() -> None:
     booking("book train tickets " + "x" * 50_000, T0, ZONE)
     booking("டிக்கெட் புக் பண்ணு ரயில் " + "அ" * 50_000, T0, ZONE)
     assert time.perf_counter() - start < 1.5
+
+
+# -- found by the third review ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("typed", "prices"),
+    [
+        ("IndiGo ₹90k; Air India ₹1.2 lakh", [90_000, 120_000]),
+        ("A ₹1.5 lakh; B ₹90,000", [150_000, 90_000]),
+        ("A ₹1,20,000; B 90 thousand rupees", [120_000, 90_000]),
+        ("IndiGo 6E 2341 ₹4500; AI 540 ₹5200", [4500, 5200]),
+        ("Pixel 8 ₹55,000; Pixel 9 ₹75,000", [55_000, 75_000]),
+        ("Sea View 2000 rs 3 star; Hill View 3000 rs 4 star", [2000, 3000]),
+        ("Rail 499.50 rupees; Bus ₹650", [Decimal("499.50"), 650]),
+    ],
+)
+def test_a_price_is_read_as_it_was_written(typed: str, prices: list[object]) -> None:
+    found = options(f"compare these offers: {typed}")
+    assert isinstance(found, list) and [o.price for o in found] == prices
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "A $450",
+        "A ₹12345678901234",
+        "A ₹45x0",
+        "A €300",
+        "A 500 USD",
+        "A ₹1.2.3",
+        "A ₹4500 or ₹4800",
+    ],
+)
+def test_a_price_that_isnt_clear_is_asked_about(line: str) -> None:
+    assert options(f"compare these offers: {line}; B ₹90,000") == line
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["compare the years 1947; 1950", "compare this code: x = 1000; y = 200",
+     "compare chapter 101; chapter 202"],
+)  # fmt: skip
+def test_numbers_that_are_no_prices_are_left_alone(text: str) -> None:
+    assert options(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "to"),
+    [
+        ("tomorrow book a train to Madurai", "Madurai"),
+        ("yes book a train to Madurai", "Madurai"),
+        ("train ticket Chennai to Madurai", "Madurai"),
+        ("flight tickets Chennai to Delhi 5 January", "Delhi"),
+        ("movie tickets at PVR tonight", "PVR"),
+        ("Madurai ku bus ticket podu", "Madurai"),
+        ("book a flight to Delhi for my project", "Delhi"),
+        ("book tickets for the movie Project K", ""),
+    ],
+)
+def test_ordinary_ways_to_ask_for_a_booking(text: str, to: str) -> None:
+    trip = booking(text, T0, ZONE)
+    assert trip is not None and trip.to == to
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["write a function to book a train from Chennai to Madurai", "explain the bus ticket API",
+     "train tickets are expensive on Friday", "my comic book is about a train to Madurai"],
+)  # fmt: skip
+def test_talk_with_the_same_words_starts_none(text: str) -> None:
+    assert booking(text, T0, ZONE) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "people"),
+    [("2 adults and 1 child", 3), ("a family of four", 4), ("just the two of us", 2),
+     ("me and my wife", 2), ("three adults, two kids", 5)],
+)  # fmt: skip
+def test_how_many_is_understood(said: str, people: int) -> None:
+    trip = filled(Trip("train"), "people", said, T0, ZONE)
+    assert isinstance(trip, Trip) and trip.people == people
+
+
+@pytest.mark.parametrize("said", ["me and my parents", "me and my kids", "about 40 or 50 people"])
+def test_how_many_is_asked_again_and_nothing_is_lost(core: EvaCore, said: str) -> None:
+    core.submit_text("book a train from Chennai to Madurai tomorrow")
+    again = core.submit_text(said)
+    assert "How many" in again.reply_text or "how many" in again.reply_text
+    assert "4 people" in core.submit_text("4").reply_text or core.awaiting_answer
+
+
+def test_no_wishes_is_no_refusal(core: EvaCore) -> None:
+    core.submit_text("book a train from Chennai to Madurai tomorrow for 2 people")
+    turn = core.submit_text("no")
+    assert turn.request is not None and "2 people" in turn.reply_text

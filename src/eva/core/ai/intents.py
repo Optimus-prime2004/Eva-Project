@@ -157,7 +157,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"வாட்ஸ் ?(?:ஆப்|அப்)",
             r"\bwhats ?app\b.*\b(?:sollu|solli)\w*$",
             r"^whats ?app\s+(?:my\s+)?\w+(?:\s+\w+)?\s+(?:that|saying|to say)\b",
-            rf"^(?:message|text|msg)\s+(?!me\b|queues?\b|brokers?\b|passing\b)\w+|\b(?:message|msg)\s+{_SEND}",
+            rf"^(?:message|text|msg)\s+(?!me\b|queues?\b|brokers?\b|passing\b|box(?:es)?\b|loops?\b|types?\b|formats?\b)\w+|\b(?:message|msg)\s+{_SEND}",
         ),
     ),
     (
@@ -171,7 +171,9 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
     (
         Intent.CALL,
         _all(
-            r"^(?:call|phone|ring|dial)\s+(?!me\b|it\b|this\b|a function\b|stacks?\b|"
+            r"^(?:call|phone|ring|dial)\s+(?!me\b|it\b|this\b|stacks?\b|"
+            r"(?:the |an? |my )?\w*\s?(?:function|method|api|endpoint|constructor|procedure|"
+            r"script|class)\b|"
             r"by (?:value|reference)\b)\S+",
             rf"\b(?:call|phone)\s+{_DO}",
             r"(?:கால்|ஃ?போன்)\s*(?:பண்ணு|செய்|போடு)|அழைப்பு|\sஅழை(?:க்கவும்|ங்க)?$",

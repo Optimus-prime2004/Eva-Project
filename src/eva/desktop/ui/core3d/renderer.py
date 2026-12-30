@@ -6,6 +6,7 @@ glow, and a last pass maps the result to colours, like a photograph.
 
 from __future__ import annotations
 
+import time
 from array import array
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -63,6 +64,9 @@ QUALITIES = {
 }
 
 
+TRY_AGAIN = 30.0  # seconds after making it failed
+
+
 class NoGraphicsError(RuntimeError):
     """This PC, or this session, can't draw the core in three dimensions."""
 
@@ -85,15 +89,21 @@ class Renderer:
     _shared: ClassVar[Renderer | None] = None
     _failed: ClassVar[bool] = False
     _let_go: ClassVar[bool] = False
+    _failed_at: ClassVar[float] = 0.0
 
     @classmethod
     def shared(cls) -> Renderer | None:
-        if cls._shared is None and not cls._failed:
+        if cls._shared is None and cls._may_try():
             try:
-                cls._shared = cls()
+                cls._shared, cls._failed = cls(), False
             except NoGraphicsError:
-                cls._failed = True
+                cls._failed, cls._failed_at = True, time.monotonic()
         return cls._shared
+
+    @classmethod
+    def _may_try(cls) -> bool:
+        """If it worked before, the driver may only have been busy: later once more."""
+        return not cls._failed or (cls._let_go and time.monotonic() - cls._failed_at > TRY_AGAIN)
 
     @classmethod
     def usable(cls) -> bool:

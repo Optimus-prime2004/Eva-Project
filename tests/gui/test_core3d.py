@@ -9,8 +9,9 @@ from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from eva.desktop.ui import orb
+from eva.desktop.ui.core3d import renderer
 from eva.desktop.ui.core3d.core import POSES, CoreModel
-from eva.desktop.ui.core3d.renderer import QUALITIES, Renderer
+from eva.desktop.ui.core3d.renderer import QUALITIES, NoGraphicsError, Renderer
 from eva.desktop.ui.orb import OrbState
 from eva.desktop.ui.tokens import THEMES
 from eva.desktop.ui.worker import Worker
@@ -132,3 +133,26 @@ def test_the_graphics_driver_is_given_back_when_nothing_moves(
         for y in range(0, again.height(), 5)
     ]
     assert max(lit) > 120  # drawn anew, not an empty square
+
+
+def test_one_failure_to_make_the_core_again_is_not_for_ever(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [100.0]
+    tries: list[float] = []
+
+    class Broken(Renderer):
+        def __init__(self) -> None:
+            tries.append(now[0])
+            raise NoGraphicsError
+
+    for name, value in (("_shared", None), ("_failed", False), ("_let_go", True)):
+        monkeypatch.setattr(Broken, name, value, raising=False)
+    monkeypatch.setattr(renderer.time, "monotonic", lambda: now[0])
+    assert Broken.shared() is None and Broken.shared() is None
+    assert len(tries) == 1  # not with every picture
+    now[0] += renderer.TRY_AGAIN + 1
+    assert Broken.shared() is None and len(tries) == 2
+    Broken._let_go, Broken._failed = False, True  # it never worked on this PC
+    now[0] += 10_000
+    assert Broken.shared() is None and len(tries) == 2

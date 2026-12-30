@@ -1,18 +1,21 @@
 # EVA — Status
 
-Snapshot: 2026-12-29. **E0 and E1a are on GitHub `main`** (`ef15ea1`). **E1b, E2 and the first parts of E3 and E4 are built on `Vallidev`**, independently reviewed, and wait for the owner's check (`manual-test-checklist-windows.md`, items 91 to 140).
+Snapshot: 2026-12-30. **E0 and E1a are on GitHub `main`** (`ef15ea1`). **E1b, E2 and the first parts of E3, E4 and E5 are built on `Vallidev`**, independently reviewed, and wait for the owner's check (`manual-test-checklist-windows.md`, items 91 to 159).
 
 ## What works, and how well
 
 | Fully working | Experimental: works, often wrong | Not available, and Eva says so |
 |---|---|---|
-| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 18 of 50 new test commands right, 2 of them after "Did you mean ...?" | WhatsApp, calls, email, booking |
-| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** about 1 word in 3 wrong; 13 of 25 commands understood | Wake phrase and "only my voice": built up to the model, which waits for the owner's yes (`DEPENDENCY_REQUEST.md`) |
+| The Reactor look, themes, floating assistant, quick ask, sounds | **Spoken Tanglish:** 18 of 50 new test commands right, 2 of them after "Did you mean ...?" | Calls. Sending a WhatsApp message or a mail by itself: Eva fills it in, you press Send |
+| Typed commands in English, Tamil and Tanglish, by fixed rules | **Spoken Tamil:** about 1 word in 3 wrong; 13 of 25 commands understood | Booking and paying: Eva gathers the details and opens a booking site. It knows no price |
 | Reminders, notes, tasks, calendar entries, focus timer, "what is my day like?" | **Tamil and Tanglish answers and translations from the AI model:** often wrong, sometimes nonsense. Every one carries a warning | Cloud AI: not built, never a fallback |
-| Opening installed programs by name, web pages and searches, closing programs, volume, brightness, media and windows, after approval; several steps in one request | **Voices:** clear enough for the recognisers; nobody has judged how natural they sound | Other calendars, contacts, phone |
+| Opening installed programs by name, web pages and searches, closing programs, volume, brightness, media and windows, after approval; several steps in one request | **Voices:** clear enough for the recognisers; nobody has judged how natural they sound | Gmail and Outlook accounts (groundwork only), other calendars, phone |
 | Files: find, read (text, code, PDF, Word), summarise, ask about; one change after approval, with undo | **Reading text from the screen:** English only, some letters wrong; tried on made-up pictures only | Running code |
 | English speech: 6.4 % wrong words on recordings of people | **Code help:** as good as a small model; check it | Reading Tamil from the screen |
 | Answers in English from a model on this PC | **Secret detection:** by pattern; can miss some | |
+| Contacts, messages and mails to look over and send yourself | **Wake phrase:** about 1 call in 5 missed in the tests, "Hey Eva" most; names like "Ava" can wake it | |
+| Weather, rates, headlines, articles and pages, each with its source, once you allow it | **Only my voice:** tested on recordings, not on you; a recording of you passes | |
+| Daily briefing in three languages; common error messages explained without a model | **Booking help:** tried with made-up trips only | |
 
 Nothing is simulated in a normal folder. In a demo folder the authentication is, and the five sample translations are labelled as samples.
 
@@ -38,11 +41,19 @@ Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and 
 | Files (E3) | Finds files by name, text or "latest" in the folders you added; reads text, code, PDF and Word in a process of its own; changes one file only after you approve every line, keeps the old text for Undo | `test_programs_files.py`, `gui/test_tools.py` |
 | Screen text (E3) | Off until you switch it on. You pick a part of the screen each time; Windows reads the text on this PC and the picture is dropped | `gui/test_tools.py` |
 | Hands-free | Off until switched on. Two claps or Win+Alt+V bring up the Reactor over the desktop; a request, a spoken answer, the next request without waking Eva again, then back to waiting. The microphone closes on Pause, Lock, Lockdown, a Windows lock and exit. A spoken yes approves nothing. **Tried only with a made-up microphone:** real rooms and real claps are for the owner to check | `gui/test_hands_free.py`, `gui/test_whole_flow.py`, `test_activation.py`, `../benchmarks/run_hands_free.py` |
+| Wake phrase | "Hey Eva", "Hello Eva", "Eva, turn on", "Eva, wake up", with a sensitivity, a rest and a sound. Off by default; only starts listening | `test_wake.py`, `gui/test_hands_free.py`, `../benchmarks/run_wake.py` |
+| Only my voice | Five sentences after you agree; the profile is encrypted, the sound dropped. Other voices get no answer and nothing of yours; anybody may say stop. Approves nothing | `test_owner_voice.py`, `gui/test_owner_voice.py`, `../benchmarks/run_owner.py` |
+| Contacts (E5) | Several numbers, other names, relations, Tamil and English; finds likely doubles; imports `.vcf` and `.csv` after showing what is in it. Asks when a name could be two people | `test_contacts.py`, `gui/test_contacts_page.py` |
+| Messages and mails (E5) | Written, translated or made professional in a window; you approve recipient and full text; WhatsApp or your mail program opens with it and **you** send. Files are only listed to remember | `test_messages.py`, `test_sending.py`, `gui/test_contacts_page.py` |
+| Looking things up (E5) | Off until allowed. Weather, exchange rates, headlines, Wikipedia, a page you name. Source, link and time with each answer; never in Private mode, a temporary conversation or a workspace | `test_live_answers.py`, `test_live.py`; tests use made-up answers |
+| Booking help (E5) | Trains, buses, flights, hotels, films: asks what is missing, compares offers you type in, opens a site after approval | `test_booking.py` |
+| Daily briefing | Calendar, reminders, tasks, focus, battery, optional weather; you choose the parts | `test_briefing.py` |
+| Error messages | Common Python, JavaScript and Java errors explained by rules, with the line | `test_errors.py` |
 | PC controls and web pages | Volume, mute, brightness, media keys, windows, Settings pages, PC information. Small controls can run without asking once Windows Hello allowed it. Closing a program and opening a page always ask. An address is built by Eva, never by a model | `test_pc_and_web.py`, `test_windows_control.py`, `test_steps.py`, `gui/test_steps_run.py` |
 | Start with Windows | Off until switched on; starts in the notification area, locked if there is an owner | `test_autostart.py` |
 | Speech (E1b) | Hold to talk; Automatic, English, Tamil or Tanglish; English and Tamil voices with captions. Runs in a process of its own that ends after 90 s, a lock, a pause or Stop | `test_heard.py`, `test_speech.py`, `gui/test_talking.py` |
 | Themes and text | Arc Blue (dark), Royal Violet (dark), Arctic (light) and Match Windows, switchable at runtime from the top bar or Settings; Windows high contrast still wins, in icons, switches and Eva's mark too, and is followed while Eva runs; text size 90, 100, 112 or 125 % | `gui/test_design_system.py`, `gui/test_desktop.py` |
-| Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed | `gui/test_design_system.py` |
+| Orb | Eva's state in the top bar and quick ask: idle, ready, working, waiting for approval, done, error, paused, locked, each with a text label. Animates only while visible and motion is allowed, and gives the graphics driver back after 10 s without movement | `gui/test_design_system.py` |
 | Typed chat | Fixed rules come first: help, reminders, sample translation, stop, pause. With the AI model on, other text is answered by the model on this PC; with it off, it gets help. Suggestions, and the commands in the help reply, fill the input and never send by themselves. A message over 1,000 characters is kept whole and not sent, with a note asking you to shorten it. New conversation forgets an unfinished request. Chat is kept for this session only | `test_interpreter.py`, `test_conversation.py`, `gui/test_redesign.py` |
 | Reminders | Create and cancel through approval; exactly one delivery per reminder; late and missed reminders labelled; survive restart | `test_scheduler.py`, `test_application.py`, walkthrough |
 | Approval window | Separate window; action, exact details, target, where the request came from, countdown and approval method; Deny focused; Approve once armed after 1 s; 2-minute expiry; single use; tied to the exact details shown. Closing it or pressing Esc cancels the request, and it says so. Details scroll on short screens; the buttons stay in view | `test_approvals.py`, `gui/test_desktop.py`, `gui/test_redesign.py`, walkthrough |
@@ -58,7 +69,7 @@ Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and 
 | Key problems | A missing key or a key from another database stops Eva with a recovery message; no new key is made and nothing is changed or deleted. A database from before E0.1 must decrypt one of its own rows with the key before the key is recorded | `test_security_infra.py`, `gui/test_app.py` |
 | Errors | An unexpected error shows a short notice and is logged as type and code location only. If Eva cannot start, it says so and that nothing was deleted, also when its log or data folder can't be opened. A leftover lock file is explained instead of being called a running Eva. A damaged reminder is still announced, without its text, and does not hold back the others; a damaged history entry is reported by Verify | `gui/test_app.py`, `gui/test_surfaces.py`, `test_damaged_data.py` |
 | Crash safety | A crash during execution leaves a consistent state; startup reconciliation marks it failed | `test_crash_and_sweep.py` |
-| No internet | One file may connect, and only to Ollama on this PC, once the owner switches the AI on. Every other file is free of network modules; sockets are disabled in tests | `test_boundaries.py`, `test_ollama.py` |
+| Network | Two files may connect: one to Ollama on this PC, once the AI is on; one to the look-up services, once "Look things up online" is on. Every other file is free of network modules; sockets are disabled in tests | `test_boundaries.py`, `test_ollama.py`, `test_live.py` |
 | Layout and accessibility | Accessible names, 40 px targets, visible focus, keyboard operation, reduced motion (Windows or Eva's setting), sidebar collapses below 900 px; checked at 100 to 200 % scaling for 1366x768, 1920x1080 and 2560x1440 | `gui/test_desktop.py`, `gui/test_redesign.py`, `screenshots/e1a/scaling/results.json` |
 
 ## Demo or limited (labelled in the app)
@@ -68,11 +79,11 @@ Measured results: `../benchmarks/results/speech.md`, `commands-models.json` and 
 
 ## Not in this build
 
-Wake phrase, telling voices apart, camera, cloud AI, connections to other calendars, Android app and pairing, messaging, calls, remote sessions, telephony, updates, packaging and code signing.
+Camera, cloud AI, connections to mail accounts or other calendars, sending messages, calls, making or paying a booking, Android app and pairing, remote sessions, telephony, updates, packaging and code signing.
 
 ## Pending
 
-1. The owner's check of E1b and E2: `manual-test-checklist-windows.md`, items 91 to 120. No real microphone, real screen or real program has been used yet.
+1. The owner's check: `manual-test-checklist-windows.md`, items 91 to 159. No real microphone, real screen or real program has been used yet.
 2. The owner's ear for the voices, and a Tamil speaker's eye for Eva's Tamil words.
 3. The owner's decision on merging into `main`.
 
@@ -147,14 +158,8 @@ Wake phrase, telling voices apart, camera, cloud AI, connections to other calend
 | M18 | Before Windows Hello is set up, the Lockdown button and the tray's Lock didn't say that only setting it up ends the lock | Both say so |
 | M19 | If saving fails while setting up Windows Hello again, the next click said "That took too long" | It says that Eva has to check again that it is you |
 
-### Minor issues found by the hands-free review, not yet fixed
+### Minor issues found by the hands-free review (M20 to M24)
 
-| # | Issue | Effect |
-|---|---|---|
-| M20 | Working out what a misheard command meant runs in the window's own thread | With about 200 programs the window can stand still for up to 0.15 s, once per misheard sentence |
-| M21 | With the wake phrase on and no microphone connected, Eva starts the wake detector again every 15 s before it finds that out | A little processor time until a microphone is there. The wake model isn't on this PC yet |
-| M22 | After the wake detector stalled, the microphone's thread waits up to 15 s while it loads again | Claps and words aren't noticed meanwhile. A lock still closes the microphone at once |
-| M23 | A message typed while Eva is still talking drops its waiting closing words, such as "Several projects fit" | The words don't show; no action is affected |
-| M24 | Calling Eva while a step waits for its approval ends the steps after it, but that approval stays open | "I stopped at step 1 of 2" is true, but could confuse |
+All fixed on 2026-12-30, each with a test: the search for a misheard command no longer runs in the window's thread, a missing microphone is noticed before the wake detector starts, a stalled detector no longer holds up claps, closing words aren't lost when you type meanwhile, and interrupting several steps also withdraws the approval that was waiting.
 
 Full lists: `SECURITY.md` §15.1 and `TEST_REPORT.md`.

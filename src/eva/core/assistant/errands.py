@@ -12,7 +12,15 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from eva.core.ai.intents import Intent, recognise
-from eva.core.assistant.booking import Trip, described, filled, next_question, too_late, where
+from eva.core.assistant.booking import (
+    AGAIN,
+    Trip,
+    described,
+    filled,
+    next_question,
+    too_late,
+    where,
+)
 from eva.core.assistant.conversation import CommandService, Compose, Turn
 from eva.core.assistant.phrases import in_one_script
 from eva.core.assistant.sending import Send
@@ -72,10 +80,17 @@ class Errands:
                     return None  # another request, not the answer
                 now = self._context()
                 more = filled(trip, field, answer, now.now, now.zone)
+                if more is AGAIN:
+                    return self._commands.ask_open(f"As a number, please. {question}", take, no)
                 return None if more is None else self.book(more, origin, doubtful=doubtful)
 
+            def no() -> Turn | None:
+                if field != "wishes":
+                    return None
+                return self.book(replace(trip, wishes=""), origin, doubtful=doubtful)
+
             asked = f"That day has passed. {question}" if late else question
-            return self._commands.ask_open(asked, take)
+            return self._commands.ask_open(asked, take, no)
         site, words = where(trip)
         browser = self._browser()
         head = f"{described(trip)}.\n\n{BOOKS_NOTHING}"
@@ -112,7 +127,9 @@ class Errands:
         try:
             found = self._contacts.find(wanted.who)
         except LockedError:
-            return Turn(NO_CALLS if wanted.how == "call" else SETUP_FOR_CONTACTS)
+            if wanted.how == "call":
+                return Turn(NO_CALLS)
+            return None if wanted.only_if_known else Turn(SETUP_FOR_CONTACTS)
         if wanted.only_if_known and direct is None and not (found.sure or found.named):
             return None
         if wanted.how == "call":
