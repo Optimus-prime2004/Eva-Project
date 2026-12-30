@@ -39,6 +39,7 @@ from eva.core.ai.intents import (
     claims_action,
     plain_request,
     recognise,
+    told_later,
 )
 from eva.core.ai.job import Job, JobKind
 from eva.core.ai.language import Language, detect
@@ -386,6 +387,12 @@ class Assistant:
             return None  # asked about the reminders there are, not for a new one
         if recognise(text) is Intent.REMINDER:
             form = reminder_in_english(plain_request(text))
+            if form is not None and told_later(plain_request(text)) and not ctx.paused:
+                return self._commands.ask_first(
+                    f"Is this a reminder for you: {form.removeprefix('remind me to ')}? "
+                    "Say yes or no.",
+                    lambda: self._commands.handle(form, origin, doubtful=unsure),
+                )
             if form is not None:
                 again = self._commands.handle(form, origin, doubtful=unsure)
                 return again if again.understood else None

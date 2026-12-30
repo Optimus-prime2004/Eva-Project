@@ -26,6 +26,7 @@ _NOT = re.compile(
     r"variable|method|loop)\b|நினைவூட்டு|ஞாபக",
     re.I,
 )
+_WHEN = re.compile(r"(?:.*\s)?\d{1,2}(?:[:.]\d\d)?\s*(?:mani|மணி)", re.I)
 _ASKS = re.compile(
     r"^(?:how|what|why|when|who|which|where|is|are|does|do|did|should|eppadi|epdi|enna|yen|"
     r"எப்படி|என்ன|ஏன்)(?=\W|$)",
@@ -84,6 +85,8 @@ def sending(text: str) -> Send | None:
         about = asked if not words else asked.replace(words, "")
         if _NOT.search(about):  # what the message says may well be about a task
             return None
+        if _WHEN.fullmatch(found["who"].strip()):
+            return None  # "5 manikku ..." says when, not who
         said = f"{found.get('how') or ''} {found.get('via') or ''}"
         short = how.endswith(_SHORT) or how == "call"
         how = how.removesuffix(_SHORT).strip()

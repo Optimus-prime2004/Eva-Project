@@ -75,7 +75,7 @@ Three new sets, each written and committed before the work it judges, and scored
 | `fresh3`, code before the wording was widened | 18 of 50 | 25 of 50 | 9 of 15 | 10 of 15 |
 | `fresh3`, code after it | **21 of 50** | **28 of 50** | **11 of 15** | **12 of 15** |
 
-The sentences that failed were then used to widen the rules again. The rules now get 61 of the 65 right, which proves nothing about new ones.
+The sentences that failed were then used to widen the rules again. The rules now get 59 of the 65 right and one more after a yes, which proves nothing about new ones.
 
 **Spoken, language chosen by Eva, right in the end (after at most one "Did you mean ...?"):**
 
@@ -92,6 +92,25 @@ The sentences that failed were then used to widen the rules again. The rules now
 So spoken Tanglish is right in **24 to 44 %** of new, roundabout commands. The earlier 36 % was measured on easier ones, so this is not a clear improvement. **Hearing is the limit:** the same `fresh3` sentences are right in 56 % when typed, and 45 to 54 % of the sounds in the recognised words are wrong. A wrong suggestion still needs an approval that shows it in full.
 
 **Compared:** Whisper small alone and IndicConformer alone do far worse on Tanglish than Eva's choice between them. For Tamil IndicConformer is the best, with 5 to 6 % of sounds wrong; for English Whisper, with 5 to 6 %. Listening takes 1.2 to 1.4 s with Automatic and 0.2 s with the language chosen (median).
+
+**Twelve conversations in a row** (`run_hands_free.py flow --wait phrase --owner --rounds 12`; Eva's real wake detector, voice check, recogniser and voices, a made-up microphone, one computer voice as the owner, made-up programs, nothing played aloud): all 12 went from the wake phrase through three requests back to waiting. All 36 requests were understood, approved by the script with the window's own button, and done. A different voice was refused and nothing it said was used. File: `flow/wake-and-owner-12.json`.
+
+| Step | Median | Longest |
+|---|---|---|
+| End of the wake phrase to the Reactor on the screen | 0.7 s | 0.7 s |
+| Reactor to "Yes?" | 0.9 s | 0.9 s |
+| End of a request to its words | 1.8 s | 2.2 s |
+| Words to the approval window | 0.05 s | 0.07 s |
+| Words to the spoken question | 1.7 s | 2.2 s |
+| Approval to "Done." | 0.04 s | 0.05 s |
+
+| While talking without a break (8.6 minutes) | |
+|---|---|
+| Processor | 3.0 of 12 cores, Reactor drawn in software because the run is offscreen |
+| Memory of all of Eva's processes | 2.0 GB from the second conversation to the last: 1.77 GB are the two recognisers and the voices, given back after 90 s without use |
+| Eva's own process | 125 MB at first, 156 MB after 12 conversations: about 3 MB each, for the messages in the chat. "New conversation" clears them |
+
+These twelve use one clear computer voice and short English requests. They show that the parts work together for a while, not how well Eva understands people.
 
 ## Speed and memory, with nothing else running
 

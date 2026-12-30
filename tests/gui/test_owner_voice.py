@@ -102,6 +102,19 @@ def test_the_greeting_is_made_again_when_it_changes(eva: Talk, until: Until) -> 
     until(lambda: "Yes, Asha?" in eva.room.voices.said)
 
 
+def test_the_greeting_stays_ready_after_many_changes(eva: Talk, until: Until) -> None:
+    ready(eva, until)
+    for speed in (1, 2, 3, 4, 5, -1, -2, -3, -4, -5):
+        eva.room.voices.said.clear()
+        eva.controller.set_setting("voice.speed", speed)
+        until(lambda: "Yes, Maya?" in eva.room.voices.said)
+        until(lambda: len(eva.room.voices.said) == 3)
+    eva.room.voices.said.clear()
+    eva.controller.hands.activate("clap")
+    until(lambda: listening(eva))
+    assert "Yes, Maya?" not in eva.room.voices.said  # it was ready
+
+
 def test_another_voice_is_told_once_and_then_left(eva: Talk, until: Until) -> None:
     teach(eva)
     talking(eva, until)

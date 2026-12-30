@@ -264,11 +264,11 @@ def flow(home: Path, wake: str, *, owner: bool, rounds: int) -> dict[str, object
             controller.save_voice(prints, lambda ok, why: note("voice profile saved", why))
 
         def wake_up() -> None:
+            greeted = len(log)  # two claps are greeted at once, before the Reactor is noticed
             for sound in [CLAPS] if wake == "claps" else phrases:
                 microphone.said.put(sound)
                 if wait("Reactor on the desktop", window.hands.isVisible, 4):
                     break
-            greeted = len(log)
             wait("greeted", lambda: any(
                 kind == "eva:" and "Yes" in text for _, kind, text in log[greeted:]
             ))  # fmt: skip

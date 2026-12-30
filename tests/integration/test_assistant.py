@@ -735,3 +735,48 @@ def test_a_focus_timer_a_model_suggests_is_asked_about_first(pc: EvaCore) -> Non
     sort(pc, "focus 45 minutes panna mudiyala da", kind="focus_timer", what="")
     pc.submit_text("yes")
     assert pc.focus.left(T0) is not None
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["Raviya 5 minutes la vara sollu", "10 minutes la driver vara sollu",
+     "ellaraiyum 10 minutes la vara sollu", "kumar 10 minutes la varanum nu sollu",
+     "10 minutes la fan off pannanum nu sollu"],
+)  # fmt: skip
+def test_tell_at_a_time_may_be_for_somebody_else_so_it_is_asked(core: EvaCore, said: str) -> None:
+    turn = core.submit_text(said)
+    assert turn.request is None and "reminder for you" in turn.reply_text
+    assert core.submit_text("no").request is None and core.pending() == []
+    core.submit_text(said)
+    turn = core.submit_text("yes")
+    assert turn.request is not None and "reminder" in turn.request.preview.title.casefold()
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["yen 5 manikku varanum nu sollu", "edhuku 5 manikku poganum nu sollu",
+     "5 manikku kelambalama sollu", "10 minutes la varuvaana sollu",
+     "shop 9 manikku mooduvangala sollu", "how 5 minutes la samaikanum nu sollu"],
+)  # fmt: skip
+def test_a_question_about_a_time_is_no_reminder(core: EvaCore, said: str) -> None:
+    turn = core.submit_text(said)
+    assert turn.request is None and "reminder" not in turn.reply_text
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["10 minutes la office ku poganum nu sollu", "10 minutes la school ku kelambanum nu sollu",
+     "10 நிமிஷத்துல மாத்திரை போடணும்னு சொல்லு"],
+)  # fmt: skip
+def test_a_place_or_a_thing_is_nobody(core: EvaCore, said: str) -> None:
+    assert "reminder for you" in core.submit_text(said).reply_text
+
+
+def test_what_must_not_be_forgotten_is_for_the_owner(core: EvaCore) -> None:
+    turn = core.submit_text("10 minutes la maathirai podanum marakkama sollu")
+    assert turn.request is not None and "reminder" in turn.request.preview.title.casefold()
+
+
+def test_a_time_is_never_a_person(core: EvaCore) -> None:
+    for said in ("5 manikku kadai ku poganum nu sollu", "5 mani ku varen nu message pannu"):
+        assert "5 mani in your contacts" not in core.submit_text(said).reply_text

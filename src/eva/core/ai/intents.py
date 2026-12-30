@@ -107,25 +107,40 @@ _AT_A_TIME = re.compile(
     r"\bmani\w*|\bnimi(?:sh|d)\w*|\bminutes?\b|\b\d{1,2} ?(?:am|pm)\b|மணி|நிமிட|நிமிஷ", re.I
 )
 _NOT_LATER = re.compile(
-    r"\b(?:enna|yenna|evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|kitta|ah|ai|whats ?app|"
+    r"\b(?:how|what|why|when|where|who|yen|edhuk+u|enna|yenna|"
+    r"evlo|evvalavu|eppo|enga|edhu|epp?adi|yaar\w*|iruk\w*|kitta|ah|ai|whats ?app|"
     r"sms|message|msg|e-?mail|kadhai?|story|joke)\b|"
     r"என்ன|எவ்வளவு|எப்போ|எங்க|எப்படி|யார்|இருக்|கிட்ட|வாட்ஸ|கதை",
     re.I,
 )
 _TO_DO = re.compile(r"\w{2,}anum|\w{2,}a|\S*(?:ணும்|னும்)(?:னு)?|\S*(?:க்க|ண்ண|ங்க|ச்ச|ட்ட|ட|ர)", re.I)
-_NO_TO_DO = re.compile(r"\w*(?:umaa?|iyaa?|dhaa?|cha|tta)|\S*(?:மா|யா|ாத|ந்தா)", re.I)
+_NO_TO_DO = re.compile(
+    r"\w*(?:umaa?|iyaa?|dhaa?|cha|tta|laa?maa?|vaanaa?|gala)|\S*(?:மா|யா|ாத|ந்தா)", re.I
+)
 _TIME_TO = re.compile(  # "manikku", "naalaikku": a time, where "ravikku" is a person
     r"(?:mani|naa?lai|innai|inniki|nera\w*|nimi\w+|minutes?)k*u|(?:மணி|நாளை|இன்னை|நேரத்து|நிமிஷத்து)\S*",
     re.I,
 )
-_FOR_ONE = re.compile(r"\w{2,}k*ku|\S+(?:க்கு|யை|னை|வை|ளை|ரை|லை)", re.I)
+_FOR_ONE = re.compile(r"\w{2,}k*ku|\S+(?:க்கு|யை|னை|வை|ளை)", re.I)
+_PLACE = re.compile(
+    r"(?:office|school|college|class|bank|hospital|clinic|shop|temple|kovil\w*|station|airport|gym|"
+    r"market|kadai\w*|veet?tu|veedu|oor\w*|ஆபீஸ்|ஸ்கூல்|பள்ளி|கடை|வீட்டு|கோவில்|பேங்க்|வங்கி)"
+    r"(?:k*ku|க்கு|ுக்கு)?",
+    re.I,
+)
+
+
+_UNFORGOTTEN = r"\bmarak+aa?ma?l?u?\s+sollu|மறக்காம(?:ல்)?\s+சொல்"  # "don't forget to tell me"
 
 
 def told_later(text: str) -> bool:
-    """ "45 nimishathula oven off pannanum nu sollu": to be told something then. Not a question,
-    not on a condition, and not a message for somebody else ("Ravi ku 5 manikku vara sollu")."""
+    """ "45 nimishathula oven off pannanum nu sollu": to be told something then. What is plainly a
+    question, on a condition or for somebody else ("Ravi ku 5 manikku vara sollu") isn't. "Driver
+    vara sollu" has the same form, so whoever uses this asks the owner first."""
     if len(text) > 300 or not _AT_A_TIME.search(text) or _NOT_LATER.search(text):
         return False
+    if re.search(_UNFORGOTTEN, text, re.I):
+        return False  # a reminder for the owner without a doubt
     words = [w.strip(".,!?\"'") for w in text.casefold().split()]
     if len(words) < 4 or not re.fullmatch(r"sollu(?:nga|da|di)?|சொல்லு(?:ங்க)?", words.pop()):
         return False
@@ -136,7 +151,7 @@ def told_later(text: str) -> bool:
     for before, word in zip(["", *words], words, strict=False):
         if word in ("ku", "kku"):
             word = before + "ku"
-        if _FOR_ONE.fullmatch(word) and not _TIME_TO.fullmatch(word):
+        if _FOR_ONE.fullmatch(word) and not (_TIME_TO.fullmatch(word) or _PLACE.fullmatch(word)):
             return False
     return True
 
@@ -175,7 +190,7 @@ _RULES: tuple[tuple[Intent, tuple[re.Pattern[str], ...]], ...] = (
             r"^(?:set|create|make|put|add)\b.{0,12}\balarm\b|^wake me\b",
             r"\balarm\s+(?:ah\s+)?(?:vai|vei|podu|set)\w*|அலாரம்\s*(?:வை|செட்|போடு)",
             r"\bezhup+[iu]\w*(?:\s+vidu\w*)?$|எழுப்ப?ு?\S*(?:\s+விடு\S*)?$",
-            r"\bmarak+aa?ma?l?u?\s+sollu|மறக்காம(?:ல்)?\s+சொல்",
+            _UNFORGOTTEN,
         ),
     ),
     (Intent.FORGET, _all(r"^forget (?:this|the|our) (?:conversation|chat)\b", r"^forget this$")),

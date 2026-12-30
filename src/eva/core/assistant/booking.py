@@ -297,9 +297,9 @@ _ABOUT_MONEY = re.compile(
     re.I,
 )
 _TIMES = {"k": 1000, "thousand": 1000, "lakh": 100_000, "lac": 100_000, "crore": 10_000_000,
-          "cr": 10_000_000, "million": 1_000_000}  # fmt: skip
+          "cr": 10_000_000, "million": 1_000_000, "l": 100_000}  # fmt: skip
 _AMOUNT = re.compile(
-    r"(?<![^\W_])(?<![\d][.,])(?<!-)(?P<n>\d[\d,]*(?:\.\d{1,2})?)\s*(?P<times>k|thousand|la(?:kh|c)s?|crores?|cr|millions?)?"
+    r"(?<![^\W_])(?<![\d][.,])(?<!-)(?P<n>\d[\d,]*(?:\.\d{1,2})?)\s*(?P<times>k|thousand|la(?:kh|c)s?|crores?|cr|millions?|(?-i:L))?"
     r"(?![^\W_]|[.,]\d)",
     re.I,
 )
@@ -310,9 +310,12 @@ _OTHER_MONEY = re.compile(
     r"[$€£¥]|(?<![^\W_])(?:usd|eur|gbp|aed|sgd|myr|dollars?|euros?|pounds?|dirhams?|ringgit)(?![^\W_])",
     re.I,
 )
-# "₹ 4 500", "₹4500-5000", "₹4500 to 5000"
+# "₹ 4 500", "₹4500-5000", "₹4500 or 5000", "₹2 billion", "₹1 lakh 20 thousand"
+_SIZE = r"(?:k|thousand|la(?:kh|c)s?|crores?|cr|millions?|(?-i:L))"
 _UNCLEAR = re.compile(
-    r"(?:₹|\brs\.?|\binr)\s*\d[\d,.]*(?:\s\d{3}(?![\d:])|\s*(?:-|–|to)\s*(?:₹|rs\.?)?\s*\d)|"
+    r"(?:₹|\brs\.?|\binr)\s*\d[\d,.]*(?:\s(?:\d{1,2}\s)?\d{3}(?![\d:])|"
+    r"\s*(?:-|–|/|to|or)\s*(?:₹|rs\.?)?\s*\d|\s*(?:billions?|bn|mn|trillions?|arab)(?![^\W_])|"
+    rf"\s*{_SIZE}\s+(?:and\s+)?(?:\d[\d,]*\s*{_SIZE}(?![^\W_])|\d[\d,]{{2,}}(?![\d:])))|"
     r"\d\s*(?:-|–|to)\s*\d[\d,]*\s*(?:₹|rs\b)",
     re.I,
 )

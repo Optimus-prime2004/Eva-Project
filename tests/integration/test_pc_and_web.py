@@ -187,7 +187,7 @@ def test_small_controls_run_at_once_only_when_that_is_switched_on(world: World) 
     "said",
     ["volume kuraikadha", "volume yethudha", "mute edukadha", "next song vendam",
      "screen 2 la podu", "volume koraikanuma", "paattu niruthiten", "satham adhigama irukku",
-     "konjam volume yethu"],
+     "konjam volume yethu", "mute pannen", "volume decrease pannen", "next song pannen"],
 )  # fmt: skip
 def test_loose_words_never_act_at_once(world: World, said: str) -> None:
     world.core.settings.set("pc.quick", True)

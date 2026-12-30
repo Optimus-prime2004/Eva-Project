@@ -99,7 +99,7 @@ Camera, cloud AI, connections to mail accounts or other calendars, sending messa
 | L4 | Withdrawn: the E0 report said Enter does nothing in the approval window. In fact Enter presses the focused button (Deny when the window opens), and a test proves it | — |
 | L5 | Tested on a Windows 11 Insider build only | Retest on a stable release before packaging (E7) |
 | L6 | Runs from source; no installer, no code signing, no auto-update | E7 |
-| L7 | Resolved in E0.1; idle CPU with the window open is 0.27 % of one core (0.02 % of the whole machine), the median of 10 runs | — |
+| L7 | Resolved. Idle CPU with the window open is 0.31 % of one core, the median of 6 runs, 0.55 % at most (2026-12-30). The runs above 1 % came from Intel's graphics driver; Eva gives it back after 10 s without movement | — |
 | L8 | Decided (Q8): reminders still come due while paused; the card hides the text until Resume | — |
 | L9 | A second start cannot bring the first window forward (no local IPC is allowed); it tells you to look in the tray | Not planned |
 | L10 | Resolved in E0.1: a missing or mismatched key stops Eva with a recovery message and no new key | — |

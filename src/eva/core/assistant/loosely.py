@@ -20,7 +20,8 @@ _SCREEN = "screen|display|thirai|ஸ்கிரீன்|திரை"
 _MUSIC = "song|music|track|paatt?[ua]|paatt?ukku|paatt?uku|paadal|padal|பாட்டு|பாட்டை|பாடல்|பாடலை"
 _WINDOW = "windows?|விண்டோ|விண்டோஸ்"
 # "pannu", "pannunga", "pannidu" ask for something; "pannadha", "pannanuma" and "pannitten" don't.
-PANNU = r"pann(?:u|unga|unge|uda|udi|upa|idu|idunga|iru|irunga|en)"
+PANNU = r"pann(?:u|unga|unge|uda|udi|upa|idu|idunga|iru|irunga)"
+_PANNU = rf"(?:{PANNU}|pannen)"  # that one may also say it is done
 _ASK = r"(?:u|unga|idu|idunga|i|udu)"
 _KINDS = {
     "volume": _VOLUME,
@@ -45,7 +46,7 @@ _KINDS = {
     "little": r"iruttaa?|இருட்டா|kammi(?:yaa?)?|low|dim|dull|கம்மி|கம்மியா",
     "lacking": r"kekk?ala|kekk?alai|pathala|paththala|கேக்கல|கேட்கல|பத்தல|பத்தலை",
     "is": r"iruk(?:ku|u|kudhu|kuthu|udhu)|இருக்கு|இருக்குது",
-    "do": rf"{PANNU}|podu|podunga|பண்ணு|பண்ணுங்க|பண்ணிடு|போடு",
+    "do": rf"{_PANNU}|podu|podunga|பண்ணு|பண்ணுங்க|பண்ணிடு|போடு",
     # What somebody doesn't want, before what they do want
     "not this": r"pidikk?ala|venda(?:a?m)?|வேண்டாம்|வேணாம்|பிடிக்கல",
     # Words that change nothing
@@ -157,7 +158,7 @@ def hinted(said: str) -> Level | None:
 
 # "pannidu", "pannen", "pannitu vaa": all of them ask for the same.
 _POLITE = re.compile(
-    rf"\b(?:{PANNU}|pann(?:i\s+(?:vidu|vai|kudu)|i?t{{1,2}}u(?:\s+(?:vaa?|vai))?|anum|a\s+mudiyumaa?))$",
+    rf"\b(?:{_PANNU}|pann(?:i\s+(?:vidu|vai|kudu)|i?t{{1,2}}u(?:\s+(?:vaa?|vai))?|anum|a\s+mudiyumaa?))$",
     re.I,
 )
 _SHUT = re.compile(r"\bmood(?:u|idu|idunga|i\s+vidu|unga)$", re.I)
@@ -204,7 +205,7 @@ _WISHES = (
     re.compile(r"(?:naan\s+)?(?P<a>.+?)(?:\s+(?:ah|ai))?\s+use\s+pann?a(?:num|nu)", re.I),
     re.compile(
         r"(?P<a>.+?)(?:\s+(?:ah|ai))?\s+(?:aarambi(?:nga)?|start\s+(?:"
-        + PANNU
+        + _PANNU
         + r"|pannitu\s+vaa?))",
         re.I,
     ),

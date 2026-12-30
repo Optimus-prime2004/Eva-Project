@@ -335,3 +335,22 @@ def test_a_price_with_rs_right_behind_it() -> None:
 def test_a_million_is_read_as_one() -> None:
     found = options("compare: A ₹5 million; B ₹90 lakh")
     assert isinstance(found, list) and [o.price for o in found] == [5_000_000, 9_000_000]
+
+
+def test_a_capital_l_is_a_lakh() -> None:
+    found = options("compare: A ₹5 L; B ₹90,000; C ₹1.5L")
+    assert isinstance(found, list) and [o.price for o in found] == [500_000, 90_000, 150_000]
+
+
+@pytest.mark.parametrize(
+    "price",
+    ["₹2 billion", "₹2bn", "₹ 1 20 000", "₹1 lakh 20 thousand", "₹1 lakh 20,000", "₹4500 or 5000",
+     "₹4500/5000"],
+)  # fmt: skip
+def test_half_a_price_is_never_taken_for_the_whole(price: str) -> None:
+    assert options(f"compare: A {price}; B ₹90,000") == f"A {price}"
+
+
+def test_other_numbers_behind_a_price_are_no_part_of_it() -> None:
+    found = options("compare: A ₹1.2 lakh 2 nights; B ₹4500 6E 2341; C ₹550 21:40")
+    assert isinstance(found, list) and [o.price for o in found] == [120_000, 4500, 550]

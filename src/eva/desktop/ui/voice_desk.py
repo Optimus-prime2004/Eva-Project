@@ -418,10 +418,13 @@ class VoiceDesk(QObject):
                 if voice is None or self._turn != turn or not self._open:
                     return
                 key = (text, voice.id, settings.speed)
-                if key not in self._known:
+                speech = self._known.pop(key, None)  # back in as the newest
+                if speech is None:
                     speech = engine.say(text, voice.id, settings.speed, lambda: not self._open)
-                    if self._open and len(self._known) < 3 * KNOWN:
-                        self._known[key] = speech
+                if self._open:
+                    self._known[key] = speech
+                while len(self._known) > 3 * KNOWN:
+                    self._known.pop(next(iter(self._known)), None)
 
         self._mouth.submit(work)  # if it fails, the sentence is made when it is needed
 
