@@ -29,7 +29,7 @@ from eva.core.voice import (
 from eva.core.voice.claps import Clap, ClapDetector, ClapSettings
 from eva.core.voice.session import ACTIVE, Said, Stage, heard
 from eva.core.voice.turns import Event, Room, TurnTaker
-from eva.desktop.ui.voice_desk import SURE, VoiceDesk
+from eva.desktop.ui.voice_desk import NOT_THE_OWNER, SURE, VoiceDesk
 from eva.desktop.ui.worker import Worker
 
 AGAIN_MS = 15_000  # until a microphone that failed is tried once more
@@ -142,6 +142,7 @@ class HandsFree(QObject):
         self._ear = _Ear()
         self._unsure = ""  # words Eva asked about
         self._missed = 0
+        self._recognised = False  # the owner's voice, in this conversation
         self._finding: object | None = None  # the request whose meaning is being worked out
         self._told = False  # that the microphone doesn't work; the next tries are silent
         self._recognising = False  # the owner's sentence; nothing goes on before it is known
@@ -285,6 +286,8 @@ class HandsFree(QObject):
 
     def _piece(self, run: int, pcm: bytes, spectrum: Spectrum) -> None:
         ear, voice = self._ear, self._voice
+        if voice.sampling:
+            return
         itself = voice.hears_itself()
         if voice.talking or (itself and not (self.settings.headphones and self.active)):
             # Eva's own sound: it must neither wake Eva nor count as the owner's words. Only the
@@ -414,6 +417,7 @@ class HandsFree(QObject):
             self._hear(_Ear())
         self._unsure = ""
         self._leaving = False
+        self._recognised = False
         self._soon.stop()
 
     def _hear(self, ear: _Ear) -> None:
@@ -439,7 +443,8 @@ class HandsFree(QObject):
         self._tell(self.greeting())
 
     def greeting(self) -> str:
-        name = self._eva.name_aloud
+        # Before anything was said it could be anybody, so no name then.
+        name = self._eva.name_aloud if self._voice.only is None else ""
         return f"Yes, {name}?" if name else "Yes?"
 
     def _speaking(self, on: bool) -> None:
@@ -526,6 +531,7 @@ class HandsFree(QObject):
         if ear.dropped or not self.active or recogniser is None:
             return
         turn, stage, language = self._turn, self.stage, self._voice.settings.language
+        known = self._recognised
         if stage is Stage.LISTENING:
             # Making out the words takes a while. A "stop" said meanwhile must not be lost.
             self._hear(_Ear(self._taker(math.inf)))
@@ -535,11 +541,16 @@ class HandsFree(QObject):
         def canceled() -> bool:
             return self._turn != turn or not self._voice.is_open
 
-        def work() -> Heard | None:
+        def work() -> tuple[Heard, bool] | None:
             speech = speech_only(said)
-            return recogniser.hear(speech, canceled, language) if speech else None
+            if not speech:
+                return None
+            # A stranger's words are made out too: anybody may say stop.
+            owner = self._voice.is_owner(speech, canceled, known=known)
+            return recogniser.hear(speech, canceled, language), owner
 
-        def done(result: Heard | None, problem: Exception | None) -> None:
+        def done(found: tuple[Heard, bool] | None, problem: Exception | None) -> None:
+            result, owner = found or (None, True)
             if self._turn != turn or not self.active:
                 return
             self._recognising = False
@@ -553,7 +564,7 @@ class HandsFree(QObject):
             if result is None or problem is not None or not result.text.strip():
                 self._not_caught(stage)
             else:
-                self._understood(result, stage)
+                self._understood(result, stage, owner=owner)
 
         self._mind.submit(work, done)
 
@@ -572,9 +583,24 @@ class HandsFree(QObject):
         else:
             self._tell(NOT_CAUGHT)
 
-    def _understood(self, result: Heard, stage: Stage) -> None:
+    def _stranger(self, stage: Stage) -> None:
+        """Another voice gets no answer, is told so once, and nothing it said is shown."""
+        if stage is not Stage.LISTENING:
+            self._still_there()
+            return
+        self._missed += 1
+        if self._missed > 1:
+            self._leave()
+        else:
+            self._tell(NOT_THE_OWNER)
+
+    def _understood(self, result: Heard, stage: Stage, *, owner: bool = True) -> None:
         kind, words = heard(result.text)
         waiting = stage is not Stage.LISTENING
+        if not owner and kind not in (Said.STOP, Said.NO, Said.DONE, Said.OFF):
+            self._stranger(stage)
+            return
+        self._recognised = self._recognised or (owner and self._voice.only is not None)
         if kind is Said.OFF:
             self.said.emit("you", result.text.strip())
             self._eva.stop_all()

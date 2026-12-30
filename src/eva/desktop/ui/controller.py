@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import secrets
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -24,10 +25,13 @@ from eva.core.application import (
     CONFIRM_CLOCK,
     DELETE_HISTORY,
     DELETE_REMINDERS,
+    DELETE_VOICE,
     ENROL_AGAIN,
     FACTORY_RESET,
     LEAVE_PRIVATE,
     NEW_RECOVERY_CODE,
+    OWNER_LEVEL,
+    OWNER_ONLY,
     RESUME,
     SCREEN_ID,
     ActivityEntry,
@@ -68,11 +72,13 @@ from eva.core.application import (
     approval_of,
     format_when,
     open_folder,
+    save_voice,
     setting_change,
 )
 from eva.core.domain.models import JsonValue, Origin
 from eva.core.domain.states import RequestState
 from eva.core.voice.claps import ClapSettings
+from eva.core.voice.owner import OwnerFilter, Print, VoiceProfile
 from eva.core.voice.session import Stage
 from eva.core.voice.spoken import DONE
 from eva.desktop.ui.ai_desk import AiDesk, LocalModel
@@ -968,6 +974,7 @@ class DesktopController(QObject):
         is_open = not (self._core.locked or self._core.paused)
         if not is_open:
             self.files.forget()
+        self._set_owner_filter()  # first: nothing may be heard without it
         self.voice.set_open(is_open)
         if is_open:
             self.hands.sync()
@@ -977,6 +984,56 @@ class DesktopController(QObject):
             self.hands.forget()
             self.tools.cancel()
             self._drop_answer()
+
+    # -- the owner's voice ----------------------------------------------------------------------
+
+    def _set_owner_filter(self) -> None:
+        """Without a profile that can be read, the filter knows nobody rather than everybody."""
+        if self.setting(OWNER_ONLY) is not True:
+            self.voice.only = None
+            return
+        level = self.setting(OWNER_LEVEL)
+        profile = None
+        with suppress(LockedError, SetupNeededError):
+            profile = self._core.voice_profile.profile()
+        self.voice.only = OwnerFilter(
+            self.voice.kit.speaker, profile, level if isinstance(level, int) else 5
+        )
+
+    @property
+    def can_know_voice(self) -> bool:
+        return self.voice.kit.speaker is not None
+
+    def voice_made(self) -> datetime | None:
+        """When the voice profile was made; None without one, or while Eva is closed."""
+        try:
+            return self._core.voice_profile.made()
+        except LockedError, SetupNeededError:
+            return None
+
+    def save_voice(self, prints: tuple[Print, ...], done: Done[bool] = _ignore) -> None:
+        """Keep the profile and answer only this voice from now on."""
+        speaker = self.voice.kit.speaker
+        if speaker is None:
+            done(None, FAILED_PROBLEM)
+            return
+        profile = VoiceProfile(speaker.name, prints)
+
+        def save(proof: Proof | None) -> bool:
+            self._core.voice_profile.save(profile, proof)
+            self._core.settings.set(OWNER_ONLY, True)
+            self.settings_changed.emit(OWNER_ONLY)
+            return True
+
+        self.with_owner(save_voice(profile), save, done)
+
+    def delete_voice(self, done: Done[bool] = _ignore) -> None:
+        def delete(proof: Proof | None) -> bool:
+            self._core.voice_profile.delete(proof)
+            self.settings_changed.emit(OWNER_ONLY)
+            return True
+
+        self.with_owner(DELETE_VOICE, delete, done)
 
     def _silence(self) -> None:
         self.voice.silence()
@@ -994,6 +1051,8 @@ class DesktopController(QObject):
                     self.setting("core.saver") is True,
                 )
             )
+        if key == "*" or key.startswith(OWNER_ONLY):
+            self._set_owner_filter()
         if key == "*" or key.startswith(("voice.", "sound.")):
             self.voice.configure(self._voice_settings())
             self.voice.set_open(not (self._core.locked or self._core.paused))

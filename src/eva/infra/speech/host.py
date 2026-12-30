@@ -66,6 +66,7 @@ class Engines:
         self._spotter: Any = None
         self._listened: Any = None
         self._how = (0.0, 0.0)  # how readily it wakes
+        self._speaker: Any = None
 
     def _path(self, *parts: str) -> str:
         return os.path.join(self._models, *parts)
@@ -158,6 +159,19 @@ class Engines:
                 return str(found)
         return ""
 
+    def print_of(self, pcm: bytes) -> bytes:
+        """What the voice sounds like, as 32-bit numbers."""
+        if self._speaker is None:
+            self._speaker = self._sherpa.SpeakerEmbeddingExtractor(
+                self._sherpa.SpeakerEmbeddingExtractorConfig(
+                    model=self._path("speaker", "model.onnx"), num_threads=THREADS
+                )
+            )
+        stream = self._speaker.create_stream()
+        stream.accept_waveform(16_000, to_floats(pcm))
+        stream.input_finished()
+        return array.array("f", self._speaker.compute(stream)).tobytes()
+
     def _voice(self, engine: str) -> Any:
         if self._mouth[0] != engine:
             self._mouth = ("", None)
@@ -216,6 +230,8 @@ def main() -> None:
                 write(answers, {"ok": True})
             elif message["do"] == "wake":
                 write(answers, {"ok": True, "name": engines.wake(message, sound)})
+            elif message["do"] == "print":
+                write(answers, {"ok": True}, engines.print_of(sound))
             elif message["do"] == "say":
                 facts, pcm = engines.say(message)
                 write(answers, {"ok": True, **facts}, pcm)

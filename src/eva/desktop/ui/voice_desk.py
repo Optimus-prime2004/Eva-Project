@@ -37,11 +37,13 @@ from eva.core.voice import (
     speakable,
     speech_only,
 )
+from eva.core.voice.owner import OwnerFilter, Print, SpeakerModel, seconds
 from eva.desktop.ui.sounds import clip
 from eva.desktop.ui.worker import Worker
 
 ECHO = 0.35  # seconds a room goes on sounding after Eva stops
 KNOWN = 8  # short sentences kept ready
+NOT_THE_OWNER = "I don't recognise this voice. Please say it again."
 SURE = 0.6  # below this the owner checks the words before they are sent
 
 
@@ -89,6 +91,7 @@ class VoiceKit:
     # Makes the detector, when its model is here. It is given what tells it to give up at once, how
     # readily it wakes (1 to 5), and for how many seconds it then rests.
     wake: Callable[[Callable[[], bool], int, float], WakePhrases] | None = None
+    speaker: SpeakerModel | None = None  # tells voices apart, when its model is here
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,20 @@ class Caption:
     length: int = 0
 
 
+def _told(problem: Exception | None) -> str:
+    """What to say about it, or "" when the owner stopped it."""
+    if problem is None:
+        return PROBLEM_TEXT[VoiceProblem.NOTHING_HEARD]
+    if not isinstance(problem, VoiceError):
+        return PROBLEM_TEXT[VoiceProblem.FAILED]
+    return "" if problem.problem is VoiceProblem.CANCELED else PROBLEM_TEXT[problem.problem]
+
+
+def _raise_unknown(problem: Exception | None) -> None:
+    if problem is not None and not isinstance(problem, VoiceError):
+        raise problem  # for the log
+
+
 class VoiceDesk(QObject):
     listening_changed = Signal(bool)
     interrupted = Signal()  # Talk is held: the owner breaks in
@@ -135,6 +152,8 @@ class VoiceDesk(QObject):
         self._mouth = Worker("eva-voice", self)
         self._bell = Worker("eva-sounds", self)
         self.settings = VoiceSettings()
+        self.sampling = False  # the owner is teaching Eva their voice: nothing else listens
+        self.only: OwnerFilter | None = None  # set: other voices get no answer
         self._open = False  # unlocked and not paused; set by the controller
         self._held = threading.Event()
         self._hold = 0  # each press of Talk is its own
@@ -252,8 +271,58 @@ class VoiceDesk(QObject):
 
     # -- hearing ----------------------------------------------------------------------------------
 
+    def is_owner(self, pcm: bytes, canceled: Callable[[], bool], *, known: bool = False) -> bool:
+        """Always, unless only the owner's voice counts. Asked on a worker thread."""
+        only = self.only
+        return only is None or only.is_owner(pcm, canceled, known=known)
+
     def listen(self) -> bool:
         """Talk is held. False when the microphone may not be used."""
+        recogniser, language = self._kit.recogniser, self.settings.language
+
+        def make_out(speech: bytes, canceled: Callable[[], bool]) -> Heard | None:
+            if recogniser is None or not self.is_owner(speech, canceled):
+                return None
+            return recogniser.hear(speech, canceled, language)
+
+        def done(heard: Heard | None, problem: Exception | None) -> None:
+            if problem is None and heard is None:
+                self.problem.emit(NOT_THE_OWNER)
+            elif heard is not None and heard.text.strip():
+                self.understood.emit(heard.text.strip(), heard.confidence >= SURE)
+            elif text := _told(problem):
+                self.problem.emit(text)
+            _raise_unknown(problem)
+
+        return self._record(make_out, done)
+
+    def sample(self, done: Callable[[tuple[Print, float] | None, str], None]) -> bool:
+        """The owner reads a sentence for the voice profile, until ``release``. ``done`` gets what
+        the voice sounds like and how long they spoke, or what went wrong. No words are made out,
+        and the sound is gone afterwards."""
+        speaker = self._kit.speaker
+        if speaker is None:
+            return False
+
+        def finished(found: tuple[Print, float] | None, problem: Exception | None) -> None:
+            done(found, "" if found else _told(problem) or PROBLEM_TEXT[VoiceProblem.CANCELED])
+            _raise_unknown(problem)
+
+        return self._record(
+            lambda speech, canceled: (speaker.print_of(speech, canceled), seconds(speech)),
+            finished,
+        )
+
+    def stop_sample(self) -> None:
+        """The window closed: whatever is still being read counts for nothing."""
+        self.sampling = False
+        self._end_listening()
+
+    def _record[T](
+        self,
+        make_out: Callable[[bytes, Callable[[], bool]], T],
+        done: Callable[[T | None, Exception | None], None],
+    ) -> bool:
         microphone, recogniser = self._kit.microphone, self._kit.recogniser
         if self._held.is_set():
             return True
@@ -269,7 +338,7 @@ class VoiceDesk(QObject):
         turn, hold = self._turn, self._hold
         held = self._held = threading.Event()
         held.set()
-        device, language = self.settings.input, self.settings.language
+        device = self.settings.input
 
         def allowed() -> bool:
             return self._turn == turn and self.settings.microphone and self._open
@@ -294,27 +363,15 @@ class VoiceDesk(QObject):
             held.clear()  # also when it ended by itself: at its longest, or unplugged
             self._recorded(hold)
             if speech is None:
-                done(None, problem)
+                told(None, problem)
             elif not speech:
-                done(None, VoiceError(VoiceProblem.NOTHING_HEARD))
+                told(None, VoiceError(VoiceProblem.NOTHING_HEARD))
             elif self._turn == turn:
-                self._mind.submit(
-                    lambda: recogniser.hear(speech, lambda: not allowed(), language), done
-                )
+                self._mind.submit(lambda: make_out(speech, lambda: not allowed()), told)
 
-        def done(heard: Heard | None, problem: Exception | None) -> None:
-            if self._turn != turn:
-                return  # locked, paused or stopped meanwhile: it counts for nothing
-            if heard is not None and heard.text.strip():
-                self.understood.emit(heard.text.strip(), heard.confidence >= SURE)
-                return
-            if problem is None:
-                self.problem.emit(PROBLEM_TEXT[VoiceProblem.NOTHING_HEARD])
-            elif not isinstance(problem, VoiceError):
-                self.problem.emit(PROBLEM_TEXT[VoiceProblem.FAILED])
-                raise problem  # for the log
-            elif problem.problem is not VoiceProblem.CANCELED:
-                self.problem.emit(PROBLEM_TEXT[problem.problem])
+        def told(made: T | None, problem: Exception | None) -> None:
+            if self._turn == turn:  # else locked, paused or stopped: it counts for nothing
+                done(made, problem)
 
         self._ears.submit(record, recorded)
         return True

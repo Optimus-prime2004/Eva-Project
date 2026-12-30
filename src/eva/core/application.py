@@ -117,6 +117,8 @@ from eva.core.services.settings import (
     DISPLAY_NAME_MAX,
     HOTKEY_CHOICES,
     MICROPHONE,
+    OWNER_LEVEL,
+    OWNER_ONLY,
     QUICK,
     RETENTION_CHOICES,
     SCREEN,
@@ -127,6 +129,12 @@ from eva.core.services.settings import (
     SettingError,
     SettingsService,
     valid_hotkey,
+)
+from eva.core.services.voice_profile import (
+    DELETE_VOICE,
+    VoiceProfileService,
+    save_voice,
+    switch_off,
 )
 from eva.core.services.workspaces import (
     SCREEN_ID,
@@ -346,6 +354,9 @@ class EvaCore:
         self._workspaces = WorkspaceService(
             store, clock, recorder, folders, self._require_visible, self._authorize
         )
+        self._voice_profile = VoiceProfileService(
+            store, clock, recorder, self._require_open, self._authorize
+        )
         self._planner = PlannerService(store, clock, recorder, self._require_visible)
         self._focus = FocusTimer()
         self._assistant = Assistant(
@@ -401,6 +412,10 @@ class EvaCore:
     @property
     def settings(self) -> SettingsService:
         return self._settings
+
+    @property
+    def voice_profile(self) -> VoiceProfileService:
+        return self._voice_profile
 
     @property
     def awaiting_answer(self) -> bool:
@@ -783,6 +798,7 @@ class EvaCore:
         now = self._clock.now()
         with self._store.transaction() as tx:
             tx.delete_personal_records()
+            switch_off(tx)  # without its voice profile the filter would answer nobody
             self._activity.clear_in(tx, now, "data.clear_personal")
 
     def _remove_backups(self) -> bool:
@@ -1294,6 +1310,7 @@ __all__ = [
     "DEFAULT_HOTKEY",
     "DELETE_HISTORY",
     "DELETE_REMINDERS",
+    "DELETE_VOICE",
     "DISPLAY_NAME_MAX",
     "ENROL_AGAIN",
     "FACTORY_RESET",
@@ -1307,6 +1324,8 @@ __all__ = [
     "MAX_INPUT",
     "MICROPHONE",
     "NEW_RECOVERY_CODE",
+    "OWNER_LEVEL",
+    "OWNER_ONLY",
     "PROBLEM_TEXT",
     "RESUME",
     "RETENTION_CHOICES",
@@ -1375,6 +1394,7 @@ __all__ = [
     "matching",
     "message_length",
     "open_folder",
+    "save_voice",
     "setting_change",
     "valid_hotkey",
 ]
